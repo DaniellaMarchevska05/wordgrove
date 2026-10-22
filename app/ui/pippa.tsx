@@ -41,6 +41,17 @@ export default function Pippa({
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Outfit>(state.companion.selected);
   const [hop, setHop] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      setReducedMotion(media.matches);
+      if (media.matches) setHop(false);
+    };
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   useEffect(
     () => setSelected(state.companion.selected),
     [
@@ -57,12 +68,20 @@ export default function Pippa({
     } catch {
       /* Storage is optional; learning state stays on the server. */
     }
-    if (welcome || celebrate) {
+    setHop(false);
+    if (
+      (welcome || celebrate) &&
+      !reducedMotion &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       setHop(true);
       const timer = setTimeout(() => setHop(false), 260);
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        setHop(false);
+      };
     }
-  }, [celebrate]);
+  }, [celebrate, reducedMotion]);
   async function choose(outfit: Outfit) {
     if (saving.current) return;
     saving.current = true;
@@ -83,7 +102,13 @@ export default function Pippa({
     }
   }
   const pose =
-    selected === "plain" && mood === "curious" ? "curious" : selected;
+    selected === "plain"
+      ? hop && !reducedMotion
+        ? "hop"
+        : mood === "curious"
+          ? "curious"
+          : "plain"
+      : selected;
   return (
     <aside className="pippa" aria-label="Your companion">
       <button
@@ -93,10 +118,10 @@ export default function Pippa({
         onClick={() => dialog.current?.showModal()}
       >
         <img
-          className={hop ? "pippa-hop" : ""}
-          src={`/illustrations/pippa/${pose}.webp`}
-          width={196}
-          height={196}
+          className={hop && !reducedMotion ? "pippa-hop" : ""}
+          src={`/illustrations/pippa-pixel/${pose}.png`}
+          width={192}
+          height={192}
           alt=""
         />
         <span>
@@ -139,7 +164,7 @@ export default function Pippa({
                 onClick={() => void choose(outfit.id)}
               >
                 <img
-                  src={`/illustrations/pippa/${outfit.id}.webp`}
+                  src={`/illustrations/pippa-pixel/${outfit.id}.png`}
                   width={96}
                   height={96}
                   alt=""

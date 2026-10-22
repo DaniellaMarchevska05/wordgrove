@@ -44,3 +44,16 @@ node tests/pippa-interactions.browser.mjs
 No credentialed OpenAI calls or remote Langfuse export were tested. Tracing tests use the real processor with a mock exporter. Browser speech mocks prove UI/error handling, not physical microphone capture, pronunciation or vendor recognition quality. Compact viewport testing is not a physical mobile-keyboard test. This remains a single-process loopback app.
 
 Real `./data`, `.env.local` and the preexisting user server on 3000 were untouched. Preview 3300 uses its existing isolated `test-artifacts/silver-v0` data. Atlas work is archived locally, not shipped. The original user-generated `next-env.d.ts` diff is preserved separately in stashes and `/tmp/lantern-atlas-preserved-next-env.patch`; it is excluded from the implementation commit. Environment files, databases, build output and browser artifacts are ignored.
+
+## Approved baby-chick asset update — 2026-10-22
+
+This later visual-only update replaces Pippa’s artwork with the approved yellow baby chick. Outfit IDs, rewards, APIs and databases are unchanged. The earlier full-suite results above remain the baseline; this round ran the affected checks only:
+
+- Production rebuild and nonincremental typecheck passed.
+- Targeted production Playwright: **2/2 passed** (`--grep 'wardrobe persistence|mobile navigation'`), including wardrobe/reload, keyboard/focus, mobile overflow and actual reduced-motion sprite-path checks.
+- Focused interaction script: **6/6 passed** on a fresh isolated production3102 database.
+- Native asset checks: all nine PNGs are48×48, use alpha0/255 and at most11 colors, retain transparent margins and share foot row42 (pleased hop row40). One common export scale preserves body registration.
+- Actual browser probes passed StrictMode cleanup, a still plain frame during reduced-motion welcome and cancellation of an active hop when the preference changes. The first live-change probe missed the brief260ms frame; a request-synchronized probe observed the active frame and passed.
+- Lead independently verified192/144/96px integer display scales, pixelated rendering, bonnet/reload persistence, mobile390px without overflow, Escape/focus restoration and reduced-motion plain-frame stability with no hop request/page errors.
+
+No paid integration, physical microphone, backend migration or new gameplay claim is added. Production3300 retains the same isolated preview data; user3000/data/env and the preserved original next-env diff remain untouched.

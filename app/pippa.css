@@ -277,8 +277,9 @@
   border-radius: 8px;
 }
 .pippa-trigger img {
-  width: 176px;
-  height: 176px;
+  image-rendering: pixelated;
+  width: 192px;
+  height: 192px;
   object-fit: contain;
 }
 .pippa-trigger > span {
@@ -304,7 +305,7 @@
     transform: translateY(0);
   }
   45% {
-    transform: translateY(-8px) rotate(-3deg);
+    transform: translateY(-8px);
   }
 }
 .wardrobe-dialog {
@@ -333,6 +334,7 @@
   opacity: 0.65;
 }
 .wardrobe-options img {
+  image-rendering: pixelated;
   width: 96px;
   height: 96px;
   object-fit: contain;

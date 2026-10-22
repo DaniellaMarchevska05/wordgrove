@@ -445,7 +445,7 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
   await page.reload();
   await expect(page.locator(".pippa-trigger img")).toHaveAttribute(
     "src",
-    "/illustrations/pippa/bonnet.webp",
+    "/illustrations/pippa-pixel/bonnet.png",
   );
   await page
     .getByRole("button", { name: "Start practice", exact: true })
@@ -510,6 +510,26 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
   await expect(page.locator(".silver-options input").first()).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await trigger.click();
+  await wardrobe.getByRole("button", { name: /Just Pippa/ }).click();
+  await page.keyboard.press("Escape");
+  let hopRequests = 0;
+  await page.route("**/illustrations/pippa-pixel/hop.png", async (route) => {
+    hopRequests++;
+    await route.continue();
+  });
+  await page.evaluate(() => localStorage.removeItem("wordgrove-pippa-welcome"));
+  await page.reload();
+  await expect(page.locator(".pippa-trigger img")).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/plain.png",
+  );
+  await page.waitForTimeout(300); // Observe the whole one-shot welcome window.
+  expect(hopRequests).toBe(0);
+  await expect(page.locator(".pippa-trigger img")).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/plain.png",
+  );
   expect(
     await page
       .locator(".pippa-trigger img")
