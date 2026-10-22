@@ -2,18 +2,20 @@
 import { useState } from "react";
 import { Check, LockKeyhole } from "lucide-react";
 import { languages } from "@/lib/validation";
-import { api, type PanelProps } from "./types";
-export default function Settings({ state, refresh, notify }: PanelProps) {
+import { type PanelProps } from "./types";
+export default function Settings({ state, changePreferences }: PanelProps) {
   const [pair, setPair] = useState(state.preferences);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function save() {
+    if (pair.learning === pair.native) {
+      setError("Choose different learning and native languages.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await api("preferences", pair);
-      await refresh();
-      notify("Language preferences saved.");
+      await changePreferences(pair);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -25,11 +27,8 @@ export default function Settings({ state, refresh, notify }: PanelProps) {
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">YOUR GARDEN, YOUR WAY</span>
-        <h1>
-          A few little preferences<span>.</span>
-        </h1>
-        <p>Made for one learner, on one device. Everything starts here.</p>
+        <h1>Settings</h1>
+        <p>Languages, privacy and local AI usage.</p>
       </div>
       <section className="card">
         <h2>Your languages</h2>
@@ -85,7 +84,7 @@ export default function Settings({ state, refresh, notify }: PanelProps) {
         <span className="icon-box sage">
           <LockKeyhole />
         </span>
-        <h2>Local roots. Clear boundaries.</h2>
+        <h2>Local data & live AI</h2>
         <p>
           Vocabulary, schedules, XP and tutor conversations are stored in local
           SQLite files. This is a single-user app bound to 127.0.0.1, with no
@@ -111,7 +110,6 @@ export default function Settings({ state, refresh, notify }: PanelProps) {
       <section className="card">
         <div className="section-heading">
           <div>
-            <span className="eyebrow">TRANSPARENT BY DEFAULT</span>
             <h2>Recent AI usage</h2>
           </div>
           <span className="pill">Last 50 calls</span>

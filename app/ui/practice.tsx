@@ -1,8 +1,12 @@
 "use client";
-import { useRef, useState } from "react";
-import { ArrowRight, Check, RotateCcw, Sprout, Trophy } from "lucide-react";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import type { Rating } from "@/lib/validation";
 import { api, type PanelProps } from "./types";
+import Pippa, { wardrobe } from "./pippa";
+import QuickAdd from "./quick-add";
+
 type Session = {
   id: string;
   kind: "review" | "quiz";
@@ -14,15 +18,24 @@ type Result = {
   rating: Rating;
   due: number;
   xp: number;
+  earned?: string[];
 };
-export default function Practice({
-  state,
-  refresh,
-  notify,
-  go,
-  kind,
-}: { kind: "review" | "quiz" } & PanelProps) {
+type Attempt = {
+  sessionId: string;
+  itemId: string;
+  answer: string;
+  rating: Rating;
+};
+
+export default function Practice(
+  props: PanelProps & { kind: "review" | "quiz" },
+) {
+  const { state, refresh, notify, go, kind } = props;
   const inFlight = useRef(false);
+  const retryPayload = useRef<Attempt | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const nextButton = useRef<HTMLButtonElement>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
@@ -30,18 +43,60 @@ export default function Practice({
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [refreshNote, setRefreshNote] = useState("");
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
+  const active = session && !done;
+  const item = session?.items[index];
+  const noWords = state.progress.total === 0;
+  const available =
+    kind === "review" ? state.progress.due : state.progress.total;
+  const currentWords = state.words.filter(
+    (w) =>
+      w.learning === state.preferences.learning &&
+      w.native === state.preferences.native,
+  );
+  const nextDue = currentWords.length
+    ? Math.min(...currentWords.map((w) => w.due))
+    : null;
+  const sampleSession = Boolean(
+    session &&
+    session.items.every((i) =>
+      currentWords.some((w) => w.term === i.term && w.source === "demo"),
+    ),
+  );
+
+  useEffect(() => {
+    if (busy) return;
+    if (session && !done && !result) input.current?.focus();
+    if (result) nextButton.current?.focus();
+  }, [session?.id, index, result, done, busy]);
+
+  async function updateCounts() {
+    try {
+      await refresh();
+      setRefreshNote("");
+    } catch {
+      setRefreshNote("Your answer is saved. Counts could not refresh yet.");
+    }
+  }
+
   async function start() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      setSession(await api<Session>("practice", { kind }));
+      const value = await api<Session>("practice", { kind });
+      retryPayload.current = null;
+      setSession(value);
       setIndex(0);
       setScore(0);
       setDone(false);
       setResult(null);
       setAnswer("");
+      setRating("Good");
+      setRefreshNote("");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -49,21 +104,27 @@ export default function Practice({
       setBusy(false);
     }
   }
+
   async function submit() {
-    if (!session || inFlight.current || busy || result) return;
+    if (!session || !item || inFlight.current || result) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
+    // If the response is lost after commit, retry the exact same attempt.
+    const payload = retryPayload.current ?? {
+      sessionId: session.id,
+      itemId: item.id,
+      answer,
+      rating,
+    };
+    retryPayload.current = payload;
     try {
-      const value = await api<Result>("answer", {
-        sessionId: session.id,
-        itemId: session.items[index].id,
-        answer,
-        rating,
-      });
+      const value = await api<Result>("answer", payload);
+      retryPayload.current = null;
       setResult(value);
       if (value.correct) setScore((s) => s + 1);
-      await refresh();
+      // The authoritative save already succeeded. A refresh is independent.
+      void updateCounts();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -71,224 +132,395 @@ export default function Practice({
       setBusy(false);
     }
   }
+
   function next() {
-    if (!session) return;
+    if (!session || !result || inFlight.current) return;
     if (index + 1 === session.items.length) {
       setDone(true);
-      notify("Practice saved. A little more rooted.");
+      notify("Practice saved.");
     } else {
       setIndex((i) => i + 1);
       setResult(null);
       setAnswer("");
       setRating("Good");
+      setError("");
     }
   }
+
+  function end() {
+    if (inFlight.current) return;
+    setSession(null);
+    setResult(null);
+    setDone(false);
+    retryPayload.current = null;
+    setError("");
+    void refresh().catch(() =>
+      setRefreshNote("Reload to update your due count."),
+    );
+    requestAnimationFrame(() => startButton.current?.focus());
+  }
+
+  async function sample() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await api("demo", {});
+      try {
+        await refresh();
+        notify(
+          "6 English → Ukrainian sample words are ready. Free demo, no AI call.",
+        );
+      } catch {
+        notify("Sample words saved. Reload to update your word count.");
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
   return (
-    <>
-      <div className="page-heading">
-        <span className="eyebrow">
-          {kind === "review"
-            ? "WATER WHAT YOU’VE PLANTED"
-            : "A FRIENDLY LITTLE CHALLENGE"}
-        </span>
-        <h1>
-          {kind === "review"
-            ? "A little daily tending"
-            : "Let’s see what’s growing"}
-          <span>.</span>
-        </h1>
-        <p>
-          {state.preferences.learning} → {state.preferences.native} ·{" "}
-          {kind === "review"
-            ? "Up to 10 due words. Honest answers make stronger roots."
-            : "Up to 10 saved words. Your answers are checked on the server."}
-        </p>
+    <section className="silver-practice" aria-labelledby="practice-title">
+      <div className="practice-heading">
+        <h1 id="practice-title">Practice</h1>
+        <button className="practice-pair" onClick={() => go("Settings")}>
+          {state.preferences.learning} <span aria-hidden="true">→</span>{" "}
+          {state.preferences.native}
+          <ChevronDown size={16} />
+        </button>
       </div>
-      {!session ? (
-        <section className="card practice-intro">
-          <Sprout size={48} />
-          <h2>
-            {kind === "review"
-              ? `${state.progress.due} words ready for a little care`
-              : "Ready to meet your words again?"}
-          </h2>
-          <p>
-            {kind === "review"
-              ? "Type the translation, then choose how recalling it felt. A missed answer always comes back sooner."
-              : "Choose the right translation. With one saved word, type your answer instead."}
-          </p>
-          <button className="primary" disabled={busy} onClick={start}>
-            {busy
-              ? "Preparing…"
-              : kind === "review"
-                ? "Start review"
-                : "Start quiz"}
-            <ArrowRight size={18} />
-          </button>
-          <button className="text-link" onClick={() => go("Import")}>
-            Plant more words
-          </button>
-        </section>
-      ) : done ? (
-        <section className="card practice-intro">
-          <Trophy size={52} />
-          <span className="eyebrow">A LITTLE WIN, WELL EARNED</span>
-          <h2>
-            {score} / {session.items.length} correct
-          </h2>
-          <p>
-            Your practice and next review dates are saved. Come back when your
-            words are ready for another drink.
-          </p>
-          <div className="row wrap">
-            <button className="primary" onClick={() => go("Garden")}>
-              Back to the garden <Sprout size={18} />
-            </button>
-            <button className="secondary" onClick={start}>
-              <RotateCcw size={17} /> Another session
-            </button>
-          </div>
-        </section>
-      ) : (
-        <section className="card practice-card">
-          <div className="row spread">
-            <span className="eyebrow">
-              WORD {index + 1} OF {session.items.length}
-            </span>
-            <span className="pill">
-              {kind === "review" ? "Recall & reflect" : "Translation quiz"}
-            </span>
-          </div>
-          <div className="progress-track">
-            <span
-              style={{ width: `${(index / session.items.length) * 100}%` }}
-            />
-          </div>
-          <div className="question">
-            <span className="quiet">
-              How would you say this in {state.preferences.native}?
-            </span>
-            <h2>{session.items[index].term}</h2>
-            {kind === "review" && session.items[index].example && (
-              <p>“{session.items[index].example}”</p>
-            )}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!result) void submit();
-              else next();
-            }}
+      <div className="practice-mode-row">
+        <nav className="practice-modes" aria-label="Practice mode">
+          <button
+            aria-current={kind === "review" ? "page" : undefined}
+            onClick={() => go("Review")}
           >
-            {kind === "quiz" && session.items[index].options.length > 1 ? (
-              <div className="quiz-options">
-                {session.items[index].options.map((option) => (
-                  <label
-                    className={answer === option ? "selected" : ""}
-                    key={option}
-                  >
-                    <input
-                      type="radio"
-                      name="answer"
-                      value={option}
-                      checked={answer === option}
-                      disabled={Boolean(result)}
-                      onChange={() => setAnswer(option)}
-                    />
-                    {option}
-                  </label>
-                ))}
-              </div>
-            ) : (
-              <label>
-                Your translation
-                <input
-                  autoFocus
-                  autoComplete="off"
-                  maxLength={300}
-                  value={answer}
-                  disabled={Boolean(result)}
-                  onChange={(e) => setAnswer(e.target.value)}
-                  placeholder="Let it come back to you…"
-                />
-              </label>
-            )}
-            {kind === "review" && !result && (
-              <fieldset className="rating-field">
-                <legend>How did recalling it feel?</legend>
-                <div className="ratings">
-                  {(["Again", "Hard", "Good", "Easy"] as const).map((r) => (
-                    <label className={rating === r ? "selected" : ""} key={r}>
-                      <input
-                        type="radio"
-                        name="rating"
-                        value={r}
-                        checked={rating === r}
-                        onChange={() => setRating(r)}
-                      />
-                      <strong>{r}</strong>
-                      <small>
-                        {r === "Again"
-                          ? "Try soon"
-                          : r === "Hard"
-                            ? "A little effort"
-                            : r === "Good"
-                              ? "Got it"
-                              : "Felt natural"}
-                      </small>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {result ? (
-              <div
-                className={`answer-result ${result.correct ? "correct" : "incorrect"}`}
-                role="status"
-              >
-                <strong>
-                  {result.correct ? (
-                    <>
-                      <Check size={19} /> Lovely, that’s right!
-                    </>
-                  ) : (
-                    "A chance to grow."
-                  )}
-                </strong>
-                <p>
-                  Expected: <b>{result.expected}</b>
-                </p>
-                <span>
-                  +{result.xp} XP ·{" "}
-                  {kind === "review" ? `Applied ${result.rating} · ` : ""}Next
-                  review {new Date(result.due).toLocaleString()}
-                </span>
-              </div>
-            ) : null}
-            <button
-              className="primary"
-              disabled={busy || (!result && !answer.trim())}
-            >
-              {busy
-                ? "Checking…"
-                : result
-                  ? index + 1 === session.items.length
-                    ? "Finish practice"
-                    : "Next word"
-                  : "Check answer"}
-              <ArrowRight size={18} />
-            </button>
-          </form>
-        </section>
-      )}
-      {error && (
-        <div className="error" role="alert">
-          {error}
-          <button className="text-link" onClick={start}>
-            Start a fresh session →
+            Review
           </button>
+          <button
+            aria-current={kind === "quiz" ? "page" : undefined}
+            onClick={() => go("Quiz")}
+          >
+            Quiz
+          </button>
+        </nav>
+        <span>{state.progress.due} due</span>
+      </div>
+      <div className="practice-layout">
+        <div className="practice-work">
+          {!session ? (
+            <div className="practice-ready">
+              {noWords ? (
+                <>
+                  <h2>Add a word to begin</h2>
+                  <p>
+                    Save a word and its translation. You can practice it right
+                    away.
+                  </p>
+                  <QuickAdd {...props} />
+                  <div className="practice-demo-option">
+                    <button
+                      className="silver-link"
+                      disabled={busy}
+                      onClick={() => void sample()}
+                    >
+                      {busy ? "Adding samples…" : "Try 6 sample words"}
+                    </button>
+                    <span>English → Ukrainian · free demo</span>
+                  </div>
+                </>
+              ) : available > 0 ? (
+                <>
+                  <h2>
+                    {kind === "review"
+                      ? `${available} ${available === 1 ? "word" : "words"} ready to review`
+                      : "Practice with a quiz"}
+                  </h2>
+                  <p>
+                    {kind === "review"
+                      ? `Recall the ${state.preferences.native} translation, one word at a time.`
+                      : "Choose the translation for each of your saved words."}
+                  </p>
+                  <button
+                    ref={startButton}
+                    className="silver-primary"
+                    disabled={busy}
+                    onClick={() => void start()}
+                  >
+                    {busy
+                      ? "Preparing…"
+                      : kind === "review"
+                        ? "Start practice"
+                        : "Start quiz"}
+                    <ArrowRight size={18} />
+                  </button>
+                  <p className="practice-ready-note">
+                    {Math.min(available, 10)}{" "}
+                    {Math.min(available, 10) === 1 ? "word" : "words"} in this
+                    session · stop any time
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2>You’re up to date</h2>
+                  <p>
+                    {nextDue
+                      ? `Your next review is ${new Date(nextDue).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
+                      : "No words are due for this language pair."}
+                  </p>
+                  <button className="silver-primary" onClick={() => go("Quiz")}>
+                    Try a quiz
+                    <ArrowRight size={18} />
+                  </button>
+                  <button
+                    className="silver-link ready-add"
+                    onClick={() => go("Import")}
+                  >
+                    Add more words
+                  </button>
+                </>
+              )}
+            </div>
+          ) : done ? (
+            <div className="practice-ready" role="status">
+              <span className="practice-saved">
+                <Check size={18} /> Session saved
+              </span>
+              <h2>
+                {score} of {session.items.length} correct
+              </h2>
+              <p>
+                Your answers and next review dates are saved. You can leave it
+                here.
+              </p>
+              <button className="silver-primary" onClick={end}>
+                Done
+                <Check size={18} />
+              </button>
+            </div>
+          ) : item ? (
+            <>
+              <div className="practice-session-line">
+                <span>
+                  Word {index + 1} of {session.items.length}
+                </span>
+                <button className="silver-link" disabled={busy} onClick={end}>
+                  End session
+                </button>
+              </div>
+              <progress
+                className="practice-progress"
+                aria-label="Session progress"
+                max={session.items.length}
+                value={index + Number(Boolean(result))}
+              />
+              <div className="practice-cue">
+                <p>Translate into {state.preferences.native}</p>
+                <h2>{item.term}</h2>
+                {kind === "review" && item.example && (
+                  <p className="practice-example">{item.example}</p>
+                )}
+              </div>
+              <form
+                className="recall-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!result) void submit();
+                }}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    (e.repeat || e.nativeEvent.isComposing)
+                  )
+                    e.preventDefault();
+                }}
+              >
+                {kind === "quiz" && item.options.length > 1 ? (
+                  <fieldset
+                    className="silver-options"
+                    disabled={
+                      busy || Boolean(result) || Boolean(retryPayload.current)
+                    }
+                  >
+                    <legend>Choose the translation</legend>
+                    {item.options.map((option, optionIndex) => (
+                      <label key={option}>
+                        <input
+                          ref={optionIndex === 0 ? input : undefined}
+                          type="radio"
+                          name="answer"
+                          value={option}
+                          checked={answer === option}
+                          onChange={() => setAnswer(option)}
+                        />
+                        <span>{option}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                ) : (
+                  <label className="recall-label">
+                    Your translation
+                    <input
+                      ref={input}
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={300}
+                      value={answer}
+                      readOnly={
+                        busy || Boolean(result) || Boolean(retryPayload.current)
+                      }
+                      onChange={(e) => setAnswer(e.target.value)}
+                      placeholder={`Type in ${state.preferences.native}`}
+                      aria-describedby={result ? "recall-result" : undefined}
+                    />
+                  </label>
+                )}
+                <div className="recall-response">
+                  {result ? (
+                    <div
+                      id="recall-result"
+                      className={`recall-result ${result.correct ? "is-correct" : "is-incorrect"}`}
+                      role="status"
+                    >
+                      <strong>
+                        {result.correct ? (
+                          <>
+                            <Check size={18} /> Correct · saved
+                          </>
+                        ) : (
+                          "Not quite · saved"
+                        )}
+                      </strong>
+                      <p>
+                        Translation: <b>{result.expected}</b>
+                      </p>
+                      <span>
+                        Next review{" "}
+                        {new Date(result.due).toLocaleString([], {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                        {kind === "review" ? ` · ${result.rating}` : ""}
+                      </span>
+                      {Boolean(result.earned?.length) && (
+                        <p className="earned-note">
+                          Pippa earned{" "}
+                          {result
+                            .earned!.map(
+                              (id) => wardrobe.find((o) => o.id === id)?.name,
+                            )
+                            .join(", ")}
+                          . Open her wardrobe any time.
+                        </p>
+                      )}
+                    </div>
+                  ) : kind === "review" ? (
+                    <fieldset
+                      className="recall-rating"
+                      disabled={busy || Boolean(retryPayload.current)}
+                    >
+                      <legend>How did recall feel?</legend>
+                      <div>
+                        {(["Again", "Hard", "Good", "Easy"] as const).map(
+                          (value) => (
+                            <label key={value}>
+                              <input
+                                type="radio"
+                                name="rating"
+                                value={value}
+                                checked={rating === value}
+                                onChange={() => setRating(value)}
+                              />
+                              <span>{value}</span>
+                            </label>
+                          ),
+                        )}
+                      </div>
+                    </fieldset>
+                  ) : null}
+                </div>
+                {error && (
+                  <p className="silver-error" role="alert">
+                    {error} Your answer is kept for retry.
+                  </p>
+                )}
+                <div className="practice-action-row">
+                  {result ? (
+                    <button
+                      ref={nextButton}
+                      type="button"
+                      className="silver-primary"
+                      disabled={busy}
+                      onClick={(e) => {
+                        if (e.detail <= 1) next();
+                      }}
+                    >
+                      {index + 1 === session.items.length
+                        ? "Finish practice"
+                        : "Next word"}
+                      <ArrowRight size={18} />
+                    </button>
+                  ) : (
+                    <button
+                      className="silver-primary"
+                      disabled={busy || !answer.trim()}
+                    >
+                      {busy
+                        ? "Saving…"
+                        : retryPayload.current
+                          ? "Retry answer"
+                          : "Check answer"}
+                      <ArrowRight size={18} />
+                    </button>
+                  )}
+                  <span className="keyboard-hint">
+                    <kbd>↵</kbd> Enter
+                  </span>
+                </div>
+                {sampleSession && (
+                  <p className="practice-fixture-note">
+                    Sample vocabulary · answers save automatically
+                  </p>
+                )}
+                {refreshNote && (
+                  <p className="practice-refresh-note" role="status">
+                    {refreshNote}{" "}
+                    <button
+                      type="button"
+                      className="silver-link"
+                      onClick={() => void updateCounts()}
+                    >
+                      Refresh counts
+                    </button>
+                  </p>
+                )}
+              </form>
+            </>
+          ) : null}
+          {!active && error && (
+            <p className="silver-error" role="alert">
+              {error}
+            </p>
+          )}
         </div>
-      )}
-    </>
+        <Pippa
+          {...props}
+          mood={result && !result.correct ? "curious" : "calm"}
+          celebrate={
+            done
+              ? `${session?.id}:complete`
+              : result?.earned?.length
+                ? `${session?.id}:${index}`
+                : ""
+          }
+        />
+      </div>
+    </section>
   );
 }

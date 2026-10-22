@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Mic, Volume2 } from "lucide-react";
-import type { PanelProps } from "./types";
+import { api, ApiError, type PanelProps } from "./types";
+
 type Recognition = {
   lang: string;
   start: () => void;
@@ -11,21 +12,36 @@ type Recognition = {
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
 };
-type RecognitionConstructor = new () => Recognition;
-export default function Speaking({ state, go }: PanelProps) {
-  const [supported, setSupported] = useState(false);
-  const [speechSupported, setSpeechSupported] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  const [checked, setChecked] = useState(false);
-  const recognition = useRef<Recognition | null>(null);
+type Challenge = { id: string; term: string; translation: string };
+type Saved = {
+  saved: boolean;
+  credited: boolean;
+  expressionDays: number;
+  earned: string[];
+};
+type Payload = { id: string; sentence: string; source: "typed" | "browser" };
+
+export default function Speaking({ state, go, refresh, notify }: PanelProps) {
   const pair = state.preferences;
   const candidates = state.words.filter(
     (w) => w.learning === pair.learning && w.native === pair.native,
   );
   const [wordId, setWordId] = useState("");
   const word = candidates.find((w) => w.id === wordId) || candidates[0];
+  const [supported, setSupported] = useState(false);
+  const [speechSupported, setSpeechSupported] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [text, setText] = useState("");
+  const [source, setSource] = useState<"typed" | "browser">("typed");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [result, setResult] = useState<Saved | null>(null);
+  const recognition = useRef<Recognition | null>(null);
+  const inFlight = useRef(false);
+  const retry = useRef<Payload | null>(null);
+  const generation = useRef(0);
+  const field = useRef<HTMLTextAreaElement>(null);
   const languageCode = (
     {
       English: "en-US",
@@ -36,10 +52,21 @@ export default function Speaking({ state, go }: PanelProps) {
       Polish: "pl-PL",
     } as Record<string, string>
   )[pair.learning];
+
+  function abortRecognition() {
+    const r = recognition.current;
+    if (r) {
+      r.onresult = null;
+      r.onerror = null;
+      r.onend = null;
+      r.abort();
+    }
+    setListening(false);
+  }
   useEffect(() => {
     const browser = window as unknown as {
-      SpeechRecognition?: RecognitionConstructor;
-      webkitSpeechRecognition?: RecognitionConstructor;
+      SpeechRecognition?: new () => Recognition;
+      webkitSpeechRecognition?: new () => Recognition;
     };
     const Constructor =
       browser.SpeechRecognition || browser.webkitSpeechRecognition;
@@ -47,92 +74,144 @@ export default function Speaking({ state, go }: PanelProps) {
     setSpeechSupported("speechSynthesis" in window);
     if (Constructor) recognition.current = new Constructor();
     return () => {
-      const instance = recognition.current;
-      if (instance) {
-        instance.onresult = null;
-        instance.onerror = null;
-        instance.onend = null;
-        instance.abort();
+      const r = recognition.current;
+      if (r) {
+        r.onresult = null;
+        r.onerror = null;
+        r.onend = null;
+        r.abort();
       }
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   }, []);
-  function listen() {
-    const instance = recognition.current;
-    if (!instance) return;
+  async function loadPrompt(keepDraft = false) {
+    if (!word) return;
+    const current = ++generation.current;
+    abortRecognition();
+    retry.current = null;
+    setChallenge(null);
+    setResult(null);
     setError("");
-    setChecked(false);
-    instance.lang = languageCode;
-    instance.onresult = (event) => setText(event.results[0][0].transcript);
-    instance.onerror = (event) => {
+    if (!keepDraft) {
+      setText("");
+      setSource("typed");
+    }
+    try {
+      const next = await api<Challenge>("expression-start", {
+        wordId: word.id,
+      });
+      if (current === generation.current) {
+        setChallenge(next);
+        if (
+          keepDraft &&
+          (next.term !== word.term || next.translation !== word.translation)
+        ) {
+          setText("");
+          setSource("typed");
+        }
+      }
+    } catch (e) {
+      if (current === generation.current) setError((e as Error).message);
+    }
+  }
+  useEffect(() => {
+    void loadPrompt();
+    return () => {
+      generation.current++;
+    };
+    // The prompt binds the selected immutable meaning and language pair.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [word?.id, word?.term, word?.translation, pair.learning, pair.native]);
+
+  function listen() {
+    const r = recognition.current;
+    if (!r || busy || result || retry.current) return;
+    setError("");
+    r.lang = languageCode;
+    r.onresult = (event) => {
+      setText(event.results[0][0].transcript);
+      setSource("browser");
+    };
+    r.onerror = (event) => {
       setError(
         event.error === "not-allowed"
           ? "Microphone permission was declined. You can type your sentence below."
-          : "Speech recognition could not finish. Please try again or type below.",
+          : "Speech recognition could not finish. Try again or type below.",
       );
       setListening(false);
     };
-    instance.onend = () => setListening(false);
+    r.onend = () => setListening(false);
     try {
-      instance.start();
+      r.start();
       setListening(true);
     } catch {
       setError("Microphone is busy. Type below or try again.");
     }
   }
-  const tokenize = (value: string) =>
-    value
-      .normalize("NFKC")
-      .toLocaleLowerCase()
-      .match(/[\p{L}\p{N}]+/gu)
-      ?.join(" ") || "";
-  const included =
-    word &&
-    (" " + tokenize(text) + " ").includes(" " + tokenize(word.term) + " ");
+  async function submit() {
+    if (!challenge || inFlight.current || result) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    abortRecognition();
+    const payload = retry.current || {
+      id: challenge.id,
+      sentence: text,
+      source,
+    };
+    retry.current = payload;
+    try {
+      const saved = await api<Saved>("expression-answer", payload);
+      retry.current = null;
+      setResult(saved);
+      void refresh().catch(() =>
+        notify("Sentence saved. Reload to refresh progress."),
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 400) retry.current = null;
+      setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
   return (
-    <>
+    <section className="speak-page">
       <div className="page-heading">
-        <span className="eyebrow">GIVE YOUR WORDS A VOICE</span>
-        <h1>
-          A little out-loud practice<span>.</span>
-        </h1>
-        <p>
-          Make a sentence with a word you’ve planted. Trying is the whole point.
-        </p>
+        <h1>Speak</h1>
+        <p>Use a saved word in your own sentence. Typing works too.</p>
       </div>
-      <section className="card speaking-card">
-        {word ? (
-          <>
-            <label className="inline-label">
-              Practice word
-              <select
-                value={word.id}
-                onChange={(e) => {
-                  setWordId(e.target.value);
-                  setText("");
-                  setChecked(false);
-                  recognition.current?.stop();
-                }}
-              >
-                {candidates.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.term}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <span className="icon-box peach">
-              <Mic size={26} />
-            </span>
-            <span className="eyebrow">
-              TODAY’S SPEAKING SEED · {pair.learning.toUpperCase()}
-            </span>
-            <h2>{word.term}</h2>
-            <p>{word.translation}</p>
-            <p className="example">{word.example}</p>
+      {!word ? (
+        <div className="empty">
+          <h2>Add a word to practice</h2>
+          <p>Save a word in {pair.learning} first.</p>
+          <button className="primary" onClick={() => go("Import")}>
+            Add words
+          </button>
+        </div>
+      ) : (
+        <div className="expression-work">
+          <label className="expression-picker">
+            Practice word · {pair.learning}
+            <select
+              value={word.id}
+              disabled={busy || listening || Boolean(retry.current)}
+              onChange={(e) => setWordId(e.target.value)}
+            >
+              {candidates.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.term}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="expression-cue">
+            <h2>{challenge?.term || word.term}</h2>
+            <p>{challenge?.translation || word.translation}</p>
+            {word.example && <p className="example">{word.example}</p>}
             {speechSupported && (
               <button
-                className="secondary"
+                className="text-link"
                 onClick={() => {
                   window.speechSynthesis.cancel();
                   const utterance = new SpeechSynthesisUtterance(
@@ -145,74 +224,124 @@ export default function Speaking({ state, go }: PanelProps) {
                 <Volume2 size={18} /> Hear an example
               </button>
             )}
-            <div className="speaking-input">
-              <label htmlFor="spoken-text">Your sentence · speak or type</label>
-              <textarea
-                id="spoken-text"
-                maxLength={2000}
-                rows={3}
-                value={text}
-                onChange={(e) => {
-                  setText(e.target.value);
-                  setChecked(false);
-                }}
-                placeholder={`Try a sentence using “${word.term}”…`}
-              />
-              <div className="row wrap">
-                {supported ? (
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      listening ? recognition.current?.stop() : listen()
-                    }
-                  >
-                    <Mic size={18} />
-                    {listening ? "Stop listening" : "Use microphone"}
-                  </button>
-                ) : (
-                  <span className="pill">
-                    Speech recognition unavailable · typing works here
-                  </span>
-                )}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <label htmlFor="spoken-text">
+              Your sentence{" "}
+              <span className="input-source">
+                {source === "typed" ? "Typed practice" : "Browser transcript"}
+              </span>
+            </label>
+            <textarea
+              ref={field}
+              id="spoken-text"
+              rows={4}
+              maxLength={2000}
+              value={text}
+              readOnly={
+                busy || Boolean(result) || Boolean(retry.current) || listening
+              }
+              onChange={(e) => {
+                setText(e.target.value);
+                setSource("typed");
+              }}
+              placeholder={`Use “${word.term}” and at least two other words.`}
+            />
+            <div className="expression-actions">
+              {result ? (
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => {
+                    void loadPrompt();
+                    field.current?.focus();
+                  }}
+                >
+                  Try another sentence
+                </button>
+              ) : (
                 <button
                   className="primary"
-                  disabled={!text.trim()}
-                  onClick={() => setChecked(true)}
+                  disabled={!challenge || !text.trim() || busy || listening}
                 >
-                  Check word use
+                  {busy
+                    ? "Saving…"
+                    : retry.current
+                      ? "Retry sentence"
+                      : "Check & save sentence"}
                 </button>
-              </div>
+              )}
+              {supported && (
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy || Boolean(result) || Boolean(retry.current)}
+                  onClick={() =>
+                    listening ? recognition.current?.stop() : listen()
+                  }
+                >
+                  <Mic size={18} />
+                  {listening ? "Stop listening" : "Use microphone"}
+                </button>
+              )}
             </div>
-            {error && (
-              <p className="error" role="alert">
-                {error}
-              </p>
-            )}
-            {checked && (
-              <p className="answer-result" role="status">
-                {included
-                  ? "Your sentence includes the saved word. Lovely start!"
-                  : "Try including the saved word in your sentence."}{" "}
-                This checks text only, not grammar or pronunciation.
-              </p>
-            )}
+          </form>
+          {!supported && (
             <p className="hint">
-              Browser speech recognition may send audio to your browser’s speech
-              service and may need internet. This is transcript practice, not
-              phonetic pronunciation assessment. Speaking does not award XP or
-              change review dates.
+              Speech recognition is unavailable in this browser. Typed practice
+              earns the same expression credit.
             </p>
-          </>
-        ) : (
-          <>
-            <h2>Give Sprout a word to work with.</h2>
-            <p>Add a word in {pair.learning} first.</p>
-            <button className="primary" onClick={() => go("Import")}>
-              Plant words
+          )}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+              {retry.current ? " Your exact sentence is kept for retry." : ""}
+            </p>
+          )}
+          {error && challenge && !retry.current && !busy && (
+            <button className="text-link" onClick={() => void loadPrompt(true)}>
+              Get fresh prompt
             </button>
-          </>
-        )}
-      </section>
-    </>
+          )}
+          {!challenge && (
+            <button className="text-link" onClick={() => void loadPrompt()}>
+              Reload prompt
+            </button>
+          )}
+          {result && (
+            <div className="expression-result" role="status">
+              <strong>Sentence saved</strong>
+              <p>
+                {result.credited
+                  ? "Expression day recorded."
+                  : "Today’s expression credit was already recorded."}{" "}
+                {result.expressionDays} UTC{" "}
+                {result.expressionDays === 1 ? "day" : "days"} so far.
+              </p>
+              {result.earned.length > 0 && (
+                <p>
+                  Pippa’s little daisy is now yours. Find it in her wardrobe.
+                </p>
+              )}
+              <p className="hint">
+                The saved word is included. This checks text only, not grammar
+                or pronunciation.
+              </p>
+            </div>
+          )}
+          <p className="hint expression-privacy">
+            Browser recognition may send audio to your browser’s speech service.
+            Both typed text and browser transcripts are unverified text. One
+            expression credit per UTC day; three days earn a daisy. No AI API
+            call, review credit or schedule change.
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

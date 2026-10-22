@@ -4,6 +4,11 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import {
+  migrateCompanion,
+  recordRecall,
+  resetRecallMeaning,
+} from "./companion";
+import {
   answerKey,
   normalize,
   schedule,
@@ -46,8 +51,9 @@ CREATE TABLE IF NOT EXISTS usage (id TEXT PRIMARY KEY, operation TEXT NOT NULL, 
  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, latency INTEGER NOT NULL, success INTEGER NOT NULL, created INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS words_due ON words(due);
 CREATE INDEX IF NOT EXISTS events_created ON events(created);
-PRAGMA user_version = 1;
 `);
+// An existing prototype may have additive tables. Never downgrade its version.
+migrateCompanion(db);
 export type Word = WordInput & {
   id: string;
   learning: string;
@@ -116,12 +122,17 @@ export function addWords(
   })();
 }
 export function updateWord(id: string, w: WordInput) {
-  const result = db
-    .prepare(
-      "UPDATE words SET term=?,normalized=?,translation=?,example=?,part=? WHERE id=?",
-    )
-    .run(w.term, normalize(w.term), w.translation, w.example, w.part, id);
-  if (!result.changes) throw new HttpError(400, "Word not found.");
+  return db
+    .transaction(() => {
+      const result = db
+        .prepare(
+          "UPDATE words SET term=?,normalized=?,translation=?,example=?,part=? WHERE id=?",
+        )
+        .run(w.term, normalize(w.term), w.translation, w.example, w.part, id);
+      if (!result.changes) throw new HttpError(400, "Word not found.");
+      resetRecallMeaning(db, id, w.term, w.translation);
+    })
+    .immediate();
 }
 export function deleteWord(id: string) {
   if (!db.prepare("DELETE FROM words WHERE id=?").run(id).changes)
@@ -205,7 +216,7 @@ export function startPractice(kind: "review" | "quiz", now = Date.now()) {
       throw new HttpError(
         400,
         kind === "review"
-          ? "Your garden is watered! No words are due for these languages."
+          ? "No words are due for these languages."
           : "Save some words in these languages first.",
       );
     const id = randomUUID();
@@ -299,6 +310,12 @@ export function submitPractice(
           400,
           "This word was deleted. Start a fresh session.",
         );
+      const pair = preferences();
+      if (w.learning !== pair.learning || w.native !== pair.native)
+        throw new HttpError(
+          400,
+          "This session belongs to different languages. Start a fresh session.",
+        );
       if (w.term !== item.prompt || w.translation !== item.expected)
         throw new HttpError(
           400,
@@ -322,8 +339,19 @@ export function submitPractice(
         rating: applied,
         due: next.due,
         xp: correct ? 10 : 2,
+        earned: recordRecall(
+          db,
+          w as Word & Preferences,
+          itemId,
+          item.kind,
+          correct,
+          rating,
+          now,
+        ),
       };
-      db.prepare("INSERT INTO attempts VALUES(?,?,?,?,?,?,?,?,?,?)").run(
+      db.prepare(
+        "INSERT INTO attempts(id,word_id,answer,requested_rating,rating,correct,created,result,learning,native) VALUES(?,?,?,?,?,?,?,?,?,?)",
+      ).run(
         itemId,
         w.id,
         answer,

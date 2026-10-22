@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, MessageCircle, Plus, Sparkles } from "lucide-react";
-import Companion from "./companion";
 import { api, type PanelProps } from "./types";
 type Message = { role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh }: PanelProps) {
@@ -40,7 +39,8 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     }
   }
   async function send() {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || loading.current) return;
+    loading.current = true;
     setBusy(true);
     setError("");
     try {
@@ -65,7 +65,11 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         { role: "assistant", content: result.reply },
       ]);
       setText("");
-      await refresh();
+      void refresh().catch(() =>
+        setError(
+          "Your reply is saved. Reload to refresh the conversation list.",
+        ),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -76,10 +80,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">A PATIENT LITTLE PRACTICE BUDDY</span>
-        <h1>
-          Say hello to Sprout<span>.</span>
-        </h1>
+        <h1>Tutor</h1>
         <p>
           Practice {state.preferences.learning} with your saved words. Your
           conversation grows with you.
@@ -92,9 +93,9 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
               <MessageCircle size={20} />
             </span>
             <div>
-              <strong>Sprout</strong>
+              <strong>Pippa · vocabulary tutor</strong>
               <span className="quiet block">
-                A little encouragement, always
+                Practice with your saved words
               </span>
             </div>
           </div>
@@ -153,8 +154,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         <div className="messages" aria-live="polite" aria-busy={busy}>
           {!messages.length ? (
             <div className="tutor-welcome">
-              <Companion small />
-              <h2>A safe place to try, and try again.</h2>
+              <h2>Practice a conversation</h2>
               <p>
                 {mode === "demo"
                   ? "Try the free scripted tutor. It reads real saved words and progress, and remembers earlier turns, without calling a model."
@@ -170,12 +170,12 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           ) : (
             messages.map((message, i) => (
               <div className={`message ${message.role}`} key={i}>
-                <span>{message.role === "user" ? "YOU" : "SPROUT"}</span>
+                <span>{message.role === "user" ? "YOU" : "PIPPA"}</span>
                 <p>{message.content}</p>
               </div>
             ))
           )}
-          {busy && <p className="quiet">Sprout is tending to your words…</p>}
+          {busy && <p className="quiet">Preparing a reply…</p>}
         </div>
         {error && (
           <p className="error" role="alert">
@@ -190,7 +190,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           }}
         >
           <label className="sr-only" htmlFor="tutor-message">
-            Message Sprout
+            Message tutor
           </label>
           <input
             disabled={busy}
@@ -199,7 +199,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             autoComplete="off"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Let’s try a little conversation…"
+            placeholder="Write a message…"
           />
           <button
             className="primary icon-button"

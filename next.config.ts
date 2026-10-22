@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
+  devIndicators: false,
+  distDir: process.env.WORDGROVE_NEXT_DIST_DIR || ".next",
   serverExternalPackages: [
     "better-sqlite3",
     "@langchain/langgraph-checkpoint-sqlite",

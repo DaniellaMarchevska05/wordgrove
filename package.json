@@ -1,7 +1,7 @@
 {
   "name": "wordgrove",
   "version": "1.0.0",
-  "description": "Local-first AI vocabulary garden",
+  "description": "Local vocabulary practice with Pippa and durable learning progress",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",

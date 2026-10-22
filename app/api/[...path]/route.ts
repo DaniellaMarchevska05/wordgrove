@@ -1,6 +1,7 @@
 import { z, ZodError } from "zod";
 import { guard, boundedBody, jsonBody, HttpError } from "@/lib/security";
 import {
+  db,
   addWords,
   deleteWord,
   preferences,
@@ -12,6 +13,13 @@ import {
   usageList,
   words,
 } from "@/lib/db";
+import {
+  companionState,
+  outfits,
+  selectOutfit,
+  startExpression,
+  submitExpression,
+} from "@/lib/companion";
 import {
   extractionSchema,
   preferencesSchema,
@@ -48,6 +56,7 @@ async function handle(request: Request, mutation: boolean) {
         return reply({
           words: words(),
           progress: progress(),
+          companion: companionState(db, preferences()),
           preferences: preferences(),
           liveConfigured: Boolean(process.env.OPENAI_API_KEY),
           usage: usageList(),
@@ -123,6 +132,30 @@ async function handle(request: Request, mutation: boolean) {
       }
     }
     const body = await jsonBody(request);
+    if (path === "outfit") {
+      const v = z
+        .object({ outfit: z.enum(outfits) })
+        .strict()
+        .parse(body);
+      return reply(selectOutfit(db, preferences(), v.outfit));
+    }
+    if (path === "expression-start") {
+      const v = z.object({ wordId: id }).strict().parse(body);
+      return reply(startExpression(db, preferences(), v.wordId));
+    }
+    if (path === "expression-answer") {
+      const v = z
+        .object({
+          id,
+          sentence: z.string().trim().min(1).max(2000),
+          source: z.enum(["typed", "browser"]),
+        })
+        .strict()
+        .parse(body);
+      return reply(
+        submitExpression(db, preferences(), v.id, v.sentence, v.source),
+      );
+    }
     if (path === "preferences") {
       const p = preferencesSchema.parse(body);
       setPreferences(p);

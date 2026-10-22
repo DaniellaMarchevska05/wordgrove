@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Plus, Search, Sprout, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { api, type PanelProps, type Word } from "./types";
 export default function Library({ state, refresh, notify, go }: PanelProps) {
   const [query, setQuery] = useState("");
@@ -35,9 +35,11 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
         example: editing.example,
         part: editing.part,
       });
-      await refresh();
       dialog.current?.close();
       notify("Word updated.");
+      void refresh().catch(() =>
+        notify("Word updated. Reload to refresh your collection."),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -50,10 +52,12 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
     setError("");
     try {
       await api("delete", { id: deleting.id });
-      await refresh();
       deletion.current?.close();
       searchField.current?.focus();
       notify("Word removed. Your practice history is kept.");
+      void refresh().catch(() =>
+        notify("Word removed. Reload to refresh your collection."),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -64,17 +68,14 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
     <>
       <div className="page-heading row spread wrap">
         <div>
-          <span className="eyebrow">YOUR COLLECTION OF POSSIBILITIES</span>
-          <h1>
-            The word garden<span>.</span>
-          </h1>
+          <h1>Words</h1>
           <p>
             {current.length} words · {state.preferences.learning} →{" "}
             {state.preferences.native}
           </p>
         </div>
         <button className="primary" onClick={() => go("Import")}>
-          <Plus size={18} /> Plant words
+          <Plus size={18} /> Add words
         </button>
       </div>
       <label className="search">
@@ -82,21 +83,18 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
         <input
           ref={searchField}
           aria-label="Search words"
-          placeholder="Find a word in your garden…"
+          placeholder="Search your words…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
       {!filtered.length ? (
         <div className="card empty">
-          <Sprout size={42} />
-          <h2>
-            {query ? "No matching words yet" : "A fresh patch of possibility"}
-          </h2>
+          <h2>{query ? "No matching words yet" : "No words yet"}</h2>
           <p>
             {query
               ? "Try a different search."
-              : "Collect your first words to start growing."}
+              : "Save your first word to start practicing."}
           </p>
           <button className="secondary" onClick={() => go("Import")}>
             Add your first words
@@ -111,8 +109,8 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                   {w.due <= Date.now()
                     ? "Ready to review"
                     : w.interval >= 7
-                      ? "Flourishing"
-                      : "Growing"}
+                      ? "7+ day interval"
+                      : "Learning"}
                 </span>
                 <span className="word-actions">
                   <button
@@ -144,7 +142,6 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                 {w.example || "Add an example to make this word your own."}
               </p>
               <div className="word-footer">
-                <Sprout size={16} />
                 {w.reviews} review{w.reviews === 1 ? "" : "s"}
                 <span>
                   {w.source === "demo"
@@ -164,7 +161,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
         onCancel={() => setError("")}
       >
         <div className="row spread">
-          <h2 id="edit-title">Tend to your word</h2>
+          <h2 id="edit-title">Edit word</h2>
           <button
             aria-label="Close edit dialog"
             onClick={() => dialog.current?.close()}
@@ -228,7 +225,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
         <h2 id="delete-title">Remove “{deleting?.term}”?</h2>
         <p>
           The word will leave your library. Past XP and practice history stay in
-          your garden.
+          your saved words.
         </p>
         {error && (
           <p className="error" role="alert">

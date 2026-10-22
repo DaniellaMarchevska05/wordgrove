@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./silver.css";
+import "./pippa.css";
 export const metadata: Metadata = {
-  title: "Wordgrove · A little practice. A growing world.",
+  title: "Wordgrove · Vocabulary practice with Pippa",
   description:
-    "Your private vocabulary garden. Collect words, practice daily, and grow with Sprout.",
+    "Save useful words and make time to remember them. Local vocabulary practice with a small companion.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

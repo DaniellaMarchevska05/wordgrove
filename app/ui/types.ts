@@ -1,5 +1,6 @@
 import type { Word } from "@/lib/db";
 import type { Preferences, WordInput } from "@/lib/validation";
+import type { companionState } from "@/lib/companion";
 export type { Word, Preferences, WordInput };
 export type Progress = {
   total: number;
@@ -16,6 +17,7 @@ export type AppState = {
   words: Word[];
   preferences: Preferences;
   progress: Progress;
+  companion: ReturnType<typeof companionState>;
   liveConfigured: boolean;
   conversations: { id: string; mode: "demo" | "live"; created: number }[];
   usage: {
@@ -43,6 +45,7 @@ export type PanelProps = {
   refresh: () => Promise<void>;
   notify: (message: string) => void;
   go: (tab: Tab) => void;
+  changePreferences: (pair: Preferences) => Promise<void>;
 };
 export async function api<T = Record<string, unknown>>(
   route: string,
@@ -68,6 +71,17 @@ export async function api<T = Record<string, unknown>>(
     throw new Error("The server could not finish this request. Please retry.");
   }
   if (!response.ok)
-    throw new Error(result.error || "Something went wrong. Please retry.");
+    throw new ApiError(
+      result.error || "Something went wrong. Please retry.",
+      response.status,
+    );
   return result as T;
+}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
 }

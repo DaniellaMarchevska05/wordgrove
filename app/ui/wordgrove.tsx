@@ -1,44 +1,83 @@
 "use client";
-import { useEffect, useState } from "react";
-import {
-  BookOpen,
-  ChevronRight,
-  House,
-  Leaf,
-  MessageCircle,
-  Mic,
-  Plus,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  Sprout,
-  Target,
-  X,
-} from "lucide-react";
-import Dashboard from "./dashboard";
+
+import { useEffect, useRef, useState } from "react";
+import { Settings2, X } from "lucide-react";
 import Importer from "./importer";
 import Library from "./library";
 import Practice from "./practice";
 import TutorPanel from "./tutor-panel";
 import Speaking from "./speaking";
 import Settings from "./settings";
-import { api, type AppState, type Tab } from "./types";
+import ProgressPanel from "./progress";
+import { api, type AppState, type Preferences, type Tab } from "./types";
+
 const navigation = [
-  { tab: "Garden", icon: House },
-  { tab: "Library", icon: BookOpen },
-  { tab: "Import", icon: Plus },
-  { tab: "Review", icon: Sprout },
-  { tab: "Quiz", icon: Target },
-  { tab: "Tutor", icon: MessageCircle },
-  { tab: "Speaking", icon: Mic },
+  { tab: "Review", label: "Practice" },
+  { tab: "Library", label: "Words" },
+  { tab: "Speaking", label: "Speak" },
+  { tab: "Tutor", label: "Tutor" },
+  { tab: "Garden", label: "Progress" },
 ] as const;
+
 export default function Wordgrove() {
   const [state, setState] = useState<AppState | null>(null);
-  const [tab, setTab] = useState<Tab>("Garden");
+  const [tab, setTab] = useState<Tab>("Review");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const generation = useRef(0);
+  const pairUncertain = useRef(false);
+  const syncInFlight = useRef(false);
+  const [synchronizing, setSynchronizing] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncMessage, setSyncMessage] = useState("");
   async function refresh() {
-    setState(await api<AppState>("state"));
+    if (pairUncertain.current) return;
+    const request = ++generation.current;
+    const next = await api<AppState>("state");
+    if (request === generation.current) setState(next);
+  }
+  async function synchronizePair(confirmed = false) {
+    if (syncInFlight.current) return;
+    syncInFlight.current = true;
+    setSyncBusy(true);
+    try {
+      ++generation.current;
+      const next = await api<AppState>("state");
+      setState(next);
+      pairUncertain.current = false;
+      setSynchronizing(false);
+      setNotice(
+        confirmed
+          ? "Language preferences saved."
+          : "Languages synchronized with your saved data.",
+      );
+    } catch {
+      setSyncMessage(
+        confirmed
+          ? "Preferences saved. Your words could not synchronize yet."
+          : "The saved language pair could not be confirmed yet.",
+      );
+    } finally {
+      syncInFlight.current = false;
+      setSyncBusy(false);
+    }
+  }
+  async function changePreferences(pair: Preferences) {
+    if (pairUncertain.current) return;
+    pairUncertain.current = true;
+    ++generation.current;
+    setSynchronizing(true);
+    setSyncBusy(true);
+    setSyncMessage("Saving languages and synchronizing your words…");
+    let confirmed = false;
+    try {
+      await api("preferences", pair);
+      confirmed = true;
+      setSyncMessage("Preferences saved. Synchronizing your words…");
+    } catch {
+      setSyncMessage("Checking which language pair is saved…");
+    }
+    await synchronizePair(confirmed);
   }
   useEffect(() => {
     void refresh().catch((e) => setError((e as Error).message));
@@ -52,165 +91,111 @@ export default function Wordgrove() {
     setTab(next);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
-  const props = state ? { state, refresh, notify: setNotice, go } : null;
+  const props = state
+    ? { state, refresh, notify: setNotice, go, changePreferences }
+    : null;
+  const practice = tab === "Review" || tab === "Quiz";
   return (
-    <div className="app-shell">
+    <div className="silver-shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <aside className="sidebar">
-        <a className="brand" href="/" aria-label="Wordgrove home">
-          <span className="brand-icon">
-            <Sprout size={28} />
-          </span>
-          wordgrove<span className="brand-period">.</span>
-        </a>
-        <span className="brand-subtitle">
-          A LITTLE PRACTICE. A GROWING WORLD.
-        </span>
+      <header className="silver-header">
+        <button
+          className="silver-brand"
+          disabled={synchronizing}
+          onClick={() => go("Review")}
+        >
+          Wordgrove
+        </button>
         <nav aria-label="Main navigation">
-          {navigation.map(({ tab: label, icon: Icon }) => (
+          {navigation.map(({ tab: destination, label }) => (
             <button
-              key={label}
-              aria-current={tab === label ? "page" : undefined}
-              onClick={() => go(label)}
+              key={destination}
+              disabled={synchronizing}
+              aria-current={
+                tab === destination ||
+                (destination === "Review" && practice) ||
+                (destination === "Library" && tab === "Import")
+                  ? "page"
+                  : undefined
+              }
+              onClick={() => go(destination)}
             >
-              <Icon size={20} />
-              <span>
-                {label === "Garden"
-                  ? "My garden"
-                  : label === "Import"
-                    ? "Plant words"
-                    : label === "Review"
-                      ? "Daily review"
-                      : label === "Tutor"
-                        ? "AI tutor"
-                        : label}
-              </span>
-              {label === "Review" && Boolean(state?.progress.due) && (
-                <span className="nav-count">{state?.progress.due}</span>
-              )}
+              {label}
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-quote">
-            <Leaf size={20} />
+        <button
+          className="silver-settings"
+          disabled={synchronizing}
+          aria-label="Settings"
+          aria-current={tab === "Settings" ? "page" : undefined}
+          onClick={() => go("Settings")}
+        >
+          <Settings2 size={20} />
+        </button>
+      </header>
+      <main id="main" className="silver-main" tabIndex={-1}>
+        {synchronizing ? (
+          <section className="silver-loading" aria-live="polite">
+            <h1>Synchronizing languages</h1>
             <p>
-              “Little by little,
-              <br />a little becomes a lot.”
+              {syncMessage} Practice will be available as soon as the saved pair
+              is confirmed.
             </p>
-            <span>KEEP GROWING AT YOUR OWN PACE</span>
-          </div>
-          <button
-            className={tab === "Settings" ? "active" : ""}
-            onClick={() => go("Settings")}
-          >
-            <Settings2 size={19} /> Preferences
-          </button>
-          <div className="local-footer">
-            <span className="avatar">Y</span>
-            <div>
-              <strong>Your little space</strong>
-              <span>Single learner · local first</span>
-            </div>
-          </div>
-        </div>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <div className="breadcrumb">
-            My space <ChevronRight size={14} />
-            <strong>{tab === "Garden" ? "My garden" : tab}</strong>
-          </div>
-          <div className="topbar-right">
-            <span className="local-badge">
-              <ShieldCheck size={14} /> Local & private
-            </span>
-            <button className="language-badge" onClick={() => go("Settings")}>
-              {state?.preferences.learning || "English"} <span>→</span>{" "}
-              {state?.preferences.native || "Ukrainian"}
+            <button
+              className="silver-primary"
+              disabled={syncBusy}
+              onClick={() => void synchronizePair()}
+            >
+              {syncBusy ? "Synchronizing…" : "Retry synchronization"}
             </button>
-            <span className="avatar small-avatar">Y</span>
+          </section>
+        ) : !state ? (
+          <section className="silver-loading" aria-live="polite">
+            <h1>
+              {error ? "Could not load your words" : "Loading your words…"}
+            </h1>
+            {error && (
+              <>
+                <p role="alert">{error}</p>
+                <button
+                  className="silver-primary"
+                  onClick={() =>
+                    void refresh()
+                      .then(() => setError(""))
+                      .catch((e) => setError((e as Error).message))
+                  }
+                >
+                  Try again
+                </button>
+              </>
+            )}
+          </section>
+        ) : practice ? (
+          <Practice
+            key={`${tab}:${state.preferences.learning}:${state.preferences.native}`}
+            kind={tab === "Review" ? "review" : "quiz"}
+            {...props!}
+          />
+        ) : tab === "Garden" ? (
+          <ProgressPanel {...props!} />
+        ) : (
+          <div className="silver-existing">
+            {tab === "Library" && <Library {...props!} />}
+            {tab === "Import" && <Importer {...props!} />}
+            {tab === "Tutor" && <TutorPanel {...props!} />}
+            {tab === "Speaking" && <Speaking {...props!} />}
+            {tab === "Settings" && <Settings {...props!} />}
           </div>
-        </header>
-        <main id="main" tabIndex={-1}>
-          {!state ? (
-            <section className="card empty">
-              <Sprout size={40} />
-              <h1>
-                {error
-                  ? "Your garden needs a moment."
-                  : "Getting your garden ready…"}
-              </h1>
-              {error && (
-                <>
-                  <p className="error" role="alert">
-                    {error}
-                  </p>
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      void refresh()
-                        .then(() => setError(""))
-                        .catch((e) => setError((e as Error).message))
-                    }
-                  >
-                    Try again
-                  </button>
-                </>
-              )}
-            </section>
-          ) : (
-            <>
-              {tab === "Garden" && <Dashboard {...props!} />}
-              {tab === "Library" && <Library {...props!} />}
-              {tab === "Import" && <Importer {...props!} />}
-              {(tab === "Review" || tab === "Quiz") && (
-                <Practice
-                  key={tab}
-                  kind={tab === "Review" ? "review" : "quiz"}
-                  {...props!}
-                />
-              )}
-              {tab === "Tutor" && <TutorPanel {...props!} />}
-              {tab === "Speaking" && <Speaking {...props!} />}
-              {tab === "Settings" && <Settings {...props!} />}
-            </>
-          )}
-          <footer className="page-footer">
-            <Sprout size={15} /> Made for small steps and curious minds.
-            <span>WORDGROVE · YOUR WORDS, TAKING ROOT</span>
-          </footer>
-        </main>
-      </div>
-      <nav className="mobile-nav" aria-label="Mobile navigation">
-        {navigation.map(({ tab: label, icon: Icon }) => (
-          <button
-            key={label}
-            aria-current={tab === label ? "page" : undefined}
-            onClick={() => go(label)}
-          >
-            <Icon size={20} />
-            <span>
-              {label === "Garden"
-                ? "Garden"
-                : label === "Import"
-                  ? "Plant"
-                  : label}
-            </span>
-          </button>
-        ))}
-      </nav>
+        )}
+      </main>
       {notice && (
-        <div className="toast" role="status">
-          <Sparkles size={18} />
+        <div className="silver-notice" role="status">
           <span>{notice}</span>
-          <button
-            aria-label="Dismiss notification"
-            onClick={() => setNotice("")}
-          >
-            <X size={16} />
+          <button aria-label="Dismiss message" onClick={() => setNotice("")}>
+            <X size={18} />
           </button>
         </div>
       )}

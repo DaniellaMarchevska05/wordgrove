@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+for (const version of [1, 2])
+  test(`populated v${version} and actual tutor checkpoints survive additive v3 migration and process restart`, () => {
+    const dir = mkdtempSync(join(tmpdir(), `pippa-v${version}-upgrade-`));
+    const run = (phase: string) =>
+      JSON.parse(
+        execFileSync(
+          process.execPath,
+          ["--import", "tsx", "tests/migration-worker.ts", phase],
+          {
+            env: {
+              ...process.env,
+              WORDGROVE_DATA_DIR: dir,
+              OPENAI_API_KEY: "",
+              LANGFUSE_PUBLIC_KEY: "",
+              LANGFUSE_SECRET_KEY: "",
+            },
+            encoding: "utf8",
+          },
+        )
+          .trim()
+          .split("\n")
+          .at(-1)!,
+      );
+    const legacy = run(`v${version}`),
+      upgraded = run("upgrade"),
+      restarted = run("restart");
+    assert.equal(legacy.version, version);
+    assert.equal(upgraded.version, 3);
+    assert.equal(restarted.version, 3);
+    assert.deepEqual(
+      upgraded.snapshot,
+      legacy.snapshot,
+      "All nine legacy tables and any v2 additions stay unchanged on migration.",
+    );
+    assert.deepEqual(
+      upgraded.checkpoints,
+      legacy.checkpoints,
+      "Checkpoint records remain unchanged before new tutor interaction.",
+    );
+    assert.equal(upgraded.history.length, 2);
+    assert.match(
+      upgraded.reply,
+      /Earlier you said: “The little chicken remembers the blue notebook\./,
+    );
+    assert.equal(
+      upgraded.initial.established,
+      0,
+      "Historical intervals/counts cannot backfill reward evidence.",
+    );
+    assert.equal(upgraded.companion.established, 1);
+    assert.equal(upgraded.companion.expressionDays, 3);
+    assert.equal(upgraded.companion.selected, "embroidery");
+    assert.deepEqual(restarted.companion, upgraded.companion);
+    assert.equal(upgraded.xp, 55);
+    assert.equal(restarted.xp, 55);
+    assert.equal(restarted.words, 0);
+    assert.equal(restarted.history, 4);
+    assert.equal(restarted.legacyExtra.length, version === 2 ? 2 : 0);
+    console.log(
+      `v${version} -> v3: three separate Node processes, all legacy rows/checkpoints preserved, checkpoint-only phrase recalled, outfit/rewards survive deletion/restart; no bonus XP.`,
+    );
+  });

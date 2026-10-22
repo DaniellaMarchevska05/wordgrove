@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { FileText, ImagePlus, Mic, Plus, Sprout, Upload } from "lucide-react";
+import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
 import {
   api,
   type PanelProps,
@@ -77,9 +77,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         source,
         preferences: pair,
       });
-      await refresh();
+      void refresh().catch(() =>
+        notify("Words saved. Reload to refresh your collection."),
+      );
       notify(
-        `${result.added} words planted${result.duplicates ? ` · ${result.duplicates} duplicates skipped` : ""}`,
+        `${result.added} words saved${result.duplicates ? ` · ${result.duplicates} duplicates skipped` : ""}`,
       );
       go("Library");
     } catch (e) {
@@ -96,13 +98,10 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   return (
     <>
       <div className="page-heading">
-        <span className="eyebrow">COLLECT LITTLE DISCOVERIES</span>
-        <h1>
-          Plant some new words<span>.</span>
-        </h1>
+        <h1>Add words</h1>
         <p>
-          A line from a book. A photo of a menu. Something you heard. Make it
-          yours.
+          Add words yourself, or review suggestions from text, an image or
+          audio.
         </p>
       </div>
       <section className="card import-card">
@@ -126,7 +125,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         </div>
         {tab === "text" && (
           <>
-            <label htmlFor="source-text">What caught your eye?</label>
+            <label htmlFor="source-text">Text to extract words from</label>
             <textarea
               id="source-text"
               rows={6}
@@ -172,7 +171,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 <ImagePlus />
                 <Mic />
               </span>
-              <h3>A little inspiration, in any format</h3>
+              <h3>Choose one image or recording</h3>
               <p>
                 One PNG, JPEG, WebP image or WAV, MP3, M4A, WebM audio.
                 <br />
@@ -248,7 +247,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               : void extract()
           }
         >
-          {busy ? "Gathering words…" : "Preview words"} <Sprout size={18} />
+          {busy ? "Extracting…" : "Preview words"}
         </button>
       </section>
       {error && (
@@ -260,8 +259,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         <section className="card preview-card">
           <div className="section-heading">
             <div>
-              <span className="eyebrow">A MOMENT TO MAKE IT YOURS</span>
-              <h2>Review before planting</h2>
+              <h2>Review before saving</h2>
               <p>
                 {pair.learning} → {pair.native} ·{" "}
                 <strong>
@@ -319,7 +317,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 </label>
                 {duplicate(w, pair) && (
                   <span className="hint full-width">
-                    Already planted · saving skips this duplicate.
+                    Already saved · saving skips this duplicate.
                   </span>
                 )}
               </div>
@@ -331,9 +329,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             onClick={save}
           >
             {busy
-              ? "Planting…"
+              ? "Saving…"
               : `Save ${selected.size} selected word${selected.size === 1 ? "" : "s"}`}{" "}
-            <Sprout size={18} />
           </button>
         </section>
       )}
