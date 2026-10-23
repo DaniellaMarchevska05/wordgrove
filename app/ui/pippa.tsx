@@ -27,31 +27,67 @@ export const wardrobe: { id: Outfit; name: string; requirement: string }[] = [
   },
 ];
 
+const reactionSource = (outfit: Outfit, verdict: "correct" | "incorrect") =>
+  `/illustrations/pippa-pixel/reactions-v1/${outfit}-${verdict}.png`;
+
 export default function Pippa({
   state,
   refresh,
   notify,
   mood = "calm",
   celebrate = "",
-}: PanelProps & { mood?: "calm" | "curious"; celebrate?: string }) {
+  quizItemId,
+  quizVerdict,
+}: PanelProps & {
+  mood?: "calm" | "curious";
+  celebrate?: string;
+  quizItemId?: string;
+  quizVerdict?: "correct" | "incorrect";
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<Outfit>(state.companion.selected);
-  const [hop, setHop] = useState(false);
+  const [reaction, setReaction] = useState<{
+    key: string;
+    kind: "correct" | "incorrect" | "celebrate";
+    scope?: string;
+    celebration?: string;
+  } | null>(null);
+  const consumedAnswers = useRef(new Set<string>());
+  const consumedCelebrations = useRef(new Set<string>());
+  const welcomeConsumed = useRef(false);
+  const generation = useRef(0);
   const [reducedMotion, setReducedMotion] = useState(false);
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
       setReducedMotion(media.matches);
-      if (media.matches) setHop(false);
+      if (media.matches) setReaction(null);
     };
     update();
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  useEffect(() => {
+    if (
+      reducedMotion ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const frames = (["correct", "incorrect"] as const).map((verdict) => {
+      const image = new Image();
+      image.src = reactionSource(selected, verdict);
+      return image;
+    });
+    return () => {
+      frames.forEach((image) => {
+        image.src = "";
+      });
+    };
+  }, [selected, reducedMotion]);
   useEffect(
     () => setSelected(state.companion.selected),
     [
@@ -61,27 +97,72 @@ export default function Pippa({
     ],
   );
   useEffect(() => {
-    let welcome = false;
+    const run = ++generation.current;
+    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setReaction(null);
+    const cleanup = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      if (generation.current === run) {
+        generation.current++;
+        setReaction(null);
+      }
+    };
+    // A verdict is a primitive server-result signal, not a choice/pending signal.
+    if (quizItemId && quizVerdict && consumedAnswers.current.has(quizItemId))
+      return cleanup;
+    let welcome = !welcomeConsumed.current;
     try {
-      welcome = !localStorage.getItem("wordgrove-pippa-welcome");
-      localStorage.setItem("wordgrove-pippa-welcome", "seen");
+      welcome &&= !localStorage.getItem("wordgrove-pippa-welcome");
     } catch {
-      /* Storage is optional; learning state stays on the server. */
+      /* Local storage is optional. */
     }
-    setHop(false);
+    const candidate =
+      quizItemId && quizVerdict
+        ? { key: `answer:${quizItemId}`, kind: quizVerdict, scope: quizItemId }
+        : celebrate && !consumedCelebrations.current.has(celebrate)
+          ? {
+              key: `celebrate:${celebrate}`,
+              kind: "celebrate" as const,
+              scope: quizItemId,
+              celebration: celebrate,
+            }
+          : welcome
+            ? { key: "welcome", kind: "celebrate" as const, scope: quizItemId }
+            : null;
+    if (!candidate) return cleanup;
+    const consume = () => {
+      if (quizItemId && quizVerdict) consumedAnswers.current.add(quizItemId);
+      if (celebrate) consumedCelebrations.current.add(celebrate);
+      welcomeConsumed.current = true;
+      try {
+        localStorage.setItem("wordgrove-pippa-welcome", "seen");
+      } catch {
+        /* Learning state stays on the server. */
+      }
+    };
     if (
-      (welcome || celebrate) &&
-      !reducedMotion &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      reducedMotion ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
-      setHop(true);
-      const timer = setTimeout(() => setHop(false), 260);
-      return () => {
-        clearTimeout(timer);
-        setHop(false);
-      };
+      consume(); // Enabling motion later must not replay this result.
+      return cleanup;
     }
-  }, [celebrate, reducedMotion]);
+    // Cancelled StrictMode setup does not consume an event before its first frame.
+    frame = requestAnimationFrame(() => {
+      if (generation.current !== run) return;
+      consume();
+      setReaction(candidate);
+      timer = setTimeout(
+        () => {
+          if (generation.current === run) setReaction(null);
+        },
+        candidate.kind === "celebrate" ? 260 : 240,
+      );
+    });
+    return cleanup;
+  }, [quizItemId, quizVerdict, celebrate, reducedMotion]);
   async function choose(outfit: Outfit) {
     if (saving.current) return;
     saving.current = true;
@@ -101,14 +182,27 @@ export default function Pippa({
       setBusy(false);
     }
   }
-  const pose =
-    selected === "plain"
-      ? hop && !reducedMotion
-        ? "hop"
-        : mood === "curious"
-          ? "curious"
-          : "plain"
-      : selected;
+  const activeReaction =
+    reaction &&
+    !reducedMotion &&
+    reaction.scope === quizItemId &&
+    (reaction.key === "welcome" ||
+      (reaction.kind === "celebrate"
+        ? reaction.celebration === celebrate
+        : reaction.kind === quizVerdict))
+      ? reaction
+      : null;
+  const source = activeReaction
+    ? reactionSource(
+        selected,
+        activeReaction.kind === "incorrect" ? "incorrect" : "correct",
+      )
+    : `/illustrations/pippa-pixel/${selected === "plain" && !reducedMotion && mood === "curious" ? "curious" : selected}.png`;
+  const reactionClass = activeReaction
+    ? activeReaction.kind === "celebrate"
+      ? "pippa-hop"
+      : `pippa-answer-${activeReaction.kind}`
+    : "";
   return (
     <aside className="pippa" aria-label="Your companion">
       <button
@@ -118,8 +212,9 @@ export default function Pippa({
         onClick={() => dialog.current?.showModal()}
       >
         <img
-          className={hop && !reducedMotion ? "pippa-hop" : ""}
-          src={`/illustrations/pippa-pixel/${pose}.png`}
+          key={activeReaction?.key || "still"}
+          className={reactionClass}
+          src={source}
           width={192}
           height={192}
           alt=""

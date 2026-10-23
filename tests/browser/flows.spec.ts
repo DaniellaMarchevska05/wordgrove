@@ -505,10 +505,13 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
   await wardrobe.getByRole("button", { name: /Just Pippa/ }).click();
   await page.keyboard.press("Escape");
   let hopRequests = 0;
-  await page.route("**/illustrations/pippa-pixel/hop.png", async (route) => {
-    hopRequests++;
-    await route.continue();
-  });
+  await page.route(
+    "**/illustrations/pippa-pixel/{hop.png,reactions-v1/*.png}",
+    async (route) => {
+      hopRequests++;
+      await route.continue();
+    },
+  );
   await page.evaluate(() => localStorage.removeItem("wordgrove-pippa-welcome"));
   await page.reload();
   await expect(page.locator(".pippa-trigger img")).toHaveAttribute(
@@ -991,6 +994,7 @@ test("typed Review ratings and single-choice typed quiz fallback remain function
   request,
 }) => {
   const [word] = await quizFixture(request, "Ukrainian", "Polish", 1);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page
     .getByRole("button", { name: "Start practice", exact: true })
@@ -1016,6 +1020,10 @@ test("typed Review ratings and single-choice typed quiz fallback remain function
   await expect(
     page.getByText("Correct · saved", { exact: true }),
   ).toBeVisible();
+  await expect(page.locator(".pippa-trigger img")).toHaveCSS("width", "96px");
+  await expect(
+    page.getByRole("button", { name: "Finish practice", exact: true }),
+  ).toBeInViewport();
   await page
     .getByRole("button", { name: "Finish practice", exact: true })
     .click();
@@ -1164,4 +1172,522 @@ test("trailing double-click/tap cannot retarget Continue into a taller next ques
       await context.close();
     }
   }
+});
+
+type PippaReaction = { kind: string; src: string | null; time: number };
+async function recordPippa(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("wordgrove-pippa-welcome", "seen");
+    const events: PippaReaction[] = [];
+    (window as unknown as { pippaReactions: PippaReaction[] }).pippaReactions =
+      events;
+    const frames: { kind: string; time: number }[] = [];
+    (window as unknown as { pippaFrames: typeof frames }).pippaFrames = frames;
+    let previous = "";
+    new MutationObserver(() => {
+      const image = document.querySelector(".pippa-trigger img");
+      const kind = image?.className || "still";
+      if (kind !== previous) {
+        frames.push({ kind, time: performance.now() });
+        previous = kind;
+      }
+    }).observe(document, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "src"],
+    });
+    document.addEventListener("animationstart", (event) => {
+      const image = event.target;
+      if (
+        image instanceof HTMLImageElement &&
+        image.className.includes("pippa-answer-")
+      ) {
+        events.push({
+          kind: image.className,
+          src: image.getAttribute("src"),
+          time: performance.now(),
+        });
+      }
+    });
+  });
+}
+async function pippaEvents(page: Page) {
+  return page.evaluate(
+    () =>
+      (window as unknown as { pippaReactions: PippaReaction[] }).pippaReactions,
+  );
+}
+async function reactionFixture(
+  request: import("@playwright/test").APIRequestContext,
+  learning: string,
+  native: string,
+) {
+  const preferences = { learning, native };
+  await request.post("/api/preferences", {
+    headers: { Origin: origin },
+    data: preferences,
+  });
+  const words = [
+    ["one", "один"],
+    ["two", "два"],
+    ["three", "три"],
+    ["four", "чотири"],
+  ].map(([term, translation]) => ({
+    term,
+    translation,
+    example: "",
+    part: "word",
+  }));
+  expect(
+    (
+      await request.post("/api/save", {
+        headers: { Origin: origin },
+        data: { preferences, words, source: "manual" },
+      })
+    ).ok(),
+  ).toBe(true);
+  return words;
+}
+async function chooseVerdict(
+  page: Page,
+  words: { term: string; translation: string }[],
+  correct: boolean,
+) {
+  const term = await page.locator(".practice-cue h2").innerText();
+  const answer = words.find((w) =>
+    correct ? w.term === term : w.term !== term,
+  )!.translation;
+  await page.getByRole("button", { name: answer, exact: true }).click();
+  await expect(
+    page.getByRole("status", { name: "Quiz feedback" }),
+  ).toContainText(correct ? "Correct · saved" : "Not quite · saved");
+}
+
+test("Pippa reacts once for each correct-correct and wrong-wrong server result", async ({
+  page,
+  request,
+}) => {
+  const words = await reactionFixture(request, "German", "Ukrainian");
+  await recordPippa(page);
+  await openQuiz(page);
+  const sprite = page.locator(".pippa-trigger img");
+  for (let i = 0; i < 4; i++) {
+    const correct = i < 2;
+    await chooseVerdict(page, words, correct);
+    await expect.poll(async () => (await pippaEvents(page)).length).toBe(i + 1);
+    const events = await pippaEvents(page);
+    expect(events[i].kind).toBe(
+      correct ? "pippa-answer-correct" : "pippa-answer-incorrect",
+    );
+    expect(events[i].src).toBe(
+      `/illustrations/pippa-pixel/reactions-v1/plain-${correct ? "correct" : "incorrect"}.png`,
+    );
+    await expect(sprite).not.toHaveClass(/pippa-answer-/);
+    await expect(sprite).toHaveAttribute(
+      "src",
+      "/illustrations/pippa-pixel/plain.png",
+    );
+    expect((await pippaEvents(page)).length).toBe(i + 1);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+  }
+  await expect(
+    page.getByRole("heading", { name: "2 of 4 correct", exact: true }),
+  ).toBeVisible();
+  expect((await pippaEvents(page)).length).toBe(4);
+});
+
+test("Pippa stays still for pending/HTTP error/lost response; recovered retry reacts once despite count refresh", async ({
+  page,
+  request,
+}) => {
+  const words = await reactionFixture(request, "Polish", "German");
+  await recordPippa(page);
+  await openQuiz(page);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  const payloads: unknown[] = [];
+  await page.route("**/api/answer", async (route) => {
+    payloads.push(route.request().postDataJSON());
+    if (payloads.length === 1) {
+      await pending;
+      await route.fulfill({ status: 503, json: { error: "Try again." } });
+    } else if (payloads.length === 2) {
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  const term = await page.locator(".practice-cue h2").innerText();
+  await page
+    .getByRole("button", {
+      name: words.find((w) => w.term === term)!.translation,
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("status", { name: "Quiz feedback" }),
+  ).toContainText("Saving your answer");
+  await page.waitForTimeout(280);
+  expect(await pippaEvents(page)).toEqual([]);
+  await expect(page.locator(".pippa-trigger img")).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/plain.png",
+  );
+  release();
+  const retry = page.getByRole("button", { name: "Retry answer", exact: true });
+  await expect(retry).toBeVisible();
+  expect(await pippaEvents(page)).toEqual([]);
+  await retry.click();
+  await expect(retry).toBeVisible();
+  expect(await pippaEvents(page)).toEqual([]);
+  let refresh!: () => void;
+  const delayedRefresh = new Promise<void>((resolve) => (refresh = resolve));
+  await page.route("**/api/state", async (route) => {
+    await delayedRefresh;
+    await route.continue();
+  });
+  await retry.click();
+  await expect(
+    page.getByRole("button", { name: "Continue", exact: true }),
+  ).toBeEnabled();
+  await expect.poll(async () => (await pippaEvents(page)).length).toBe(1);
+  expect(payloads).toHaveLength(3);
+  expect(payloads[1]).toEqual(payloads[0]);
+  expect(payloads[2]).toEqual(payloads[0]);
+  await expect(page.locator(".pippa-trigger img")).not.toHaveClass(
+    /pippa-answer-/,
+  );
+  const refreshed = page.waitForResponse((r) => r.url().endsWith("/api/state"));
+  refresh();
+  await refreshed;
+  await page.waitForTimeout(280);
+  expect((await pippaEvents(page)).length).toBe(1);
+});
+
+test("Continue cancels Pippa without waiting; outfits stay visible and stale timers cannot clear next reaction", async ({
+  page,
+  request,
+}) => {
+  const words = await reactionFixture(request, "Polish", "French");
+  await request.post("/api/outfit", {
+    headers: { Origin: origin },
+    data: { outfit: "bonnet" },
+  });
+  await recordPippa(page);
+  await openQuiz(page);
+  const sprite = page.locator(".pippa-trigger img");
+  await chooseVerdict(page, words, true);
+  await expect.poll(async () => (await pippaEvents(page)).length).toBe(1);
+  await expect(sprite).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/reactions-v1/bonnet-correct.png",
+  );
+  await expect(sprite).toHaveClass("pippa-answer-correct");
+  await expect(
+    page.getByRole("button", { name: "Continue", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator(".silver-options button").first()).toBeFocused();
+  await expect(sprite).not.toHaveClass(/pippa-answer-/);
+  await chooseVerdict(page, words, false);
+  await expect.poll(async () => (await pippaEvents(page)).length).toBe(2);
+  await expect(sprite).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/reactions-v1/bonnet-incorrect.png",
+  );
+  expect(
+    (await pippaEvents(page)).every((event) =>
+      event.src?.startsWith("/illustrations/pippa-pixel/reactions-v1/bonnet-"),
+    ),
+  ).toBe(true);
+  await expect(sprite).not.toHaveClass(/pippa-answer-/);
+  const frames = await page.evaluate(
+    () =>
+      (window as unknown as { pippaFrames: { kind: string; time: number }[] })
+        .pippaFrames,
+  );
+  const correctStart = frames.findIndex(
+    (frame) => frame.kind === "pippa-answer-correct",
+  );
+  const incorrectStart = frames.findIndex(
+    (frame) => frame.kind === "pippa-answer-incorrect",
+  );
+  expect(
+    frames[correctStart + 1].time - frames[correctStart].time,
+  ).toBeLessThan(240);
+  expect(
+    frames[incorrectStart + 1].time - frames[incorrectStart].time,
+  ).toBeGreaterThanOrEqual(200);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await chooseVerdict(page, words, true);
+  await expect.poll(async () => (await pippaEvents(page)).length).toBe(3);
+  await expect(sprite).toHaveClass("pippa-answer-correct");
+  await page.getByRole("button", { name: "End session", exact: true }).click();
+  await expect(sprite).not.toHaveClass(/pippa-answer-/);
+  await page.waitForTimeout(280);
+  expect((await pippaEvents(page)).length).toBe(3);
+  await page.getByRole("button", { name: "Start quiz", exact: true }).click();
+  await chooseVerdict(page, words, true);
+  await expect.poll(async () => (await pippaEvents(page)).length).toBe(4);
+  await go(page, "Progress");
+  await expect(sprite).not.toHaveClass(/pippa-answer-/);
+  await page.waitForTimeout(280);
+  expect((await pippaEvents(page)).length).toBe(4);
+  await page.reload();
+  await expect(sprite).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/bonnet.png",
+  );
+  expect(await pippaEvents(page)).toEqual([]);
+});
+
+test("Pippa reduced-motion answers stay still; live cancellation and re-enabling never replay consumed results", async ({
+  page,
+  request,
+}) => {
+  const words = await reactionFixture(request, "Ukrainian", "French");
+  await recordPippa(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openQuiz(page);
+  const sprite = page.locator(".pippa-trigger img");
+  await chooseVerdict(page, words, true);
+  await page.waitForTimeout(280);
+  expect(await pippaEvents(page)).toEqual([]);
+  await expect(sprite).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/plain.png",
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForTimeout(280);
+  expect(await pippaEvents(page)).toEqual([]);
+  await page
+    .getByRole("button", { name: "Continue", exact: true })
+    .press("Enter");
+  await chooseVerdict(page, words, false);
+  await expect.poll(async () => (await pippaEvents(page)).length).toBe(1);
+  expect(
+    await sprite.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--pippa-pixel").trim(),
+    ),
+  ).toBe("2px");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(sprite).not.toHaveClass(/pippa-answer-/);
+  await expect(sprite).toHaveAttribute(
+    "src",
+    "/illustrations/pippa-pixel/plain.png",
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForTimeout(280);
+  expect((await pippaEvents(page)).length).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page
+    .getByRole("button", { name: "Continue", exact: true })
+    .press("Enter");
+  await expect(page.locator(".silver-options button").first()).toBeFocused();
+});
+
+test("two-choice mobile quiz keeps the same compact Pippa fully visible before Continue", async ({
+  page,
+  request,
+}) => {
+  await reactionFixture(request, "Ukrainian", "German");
+  await recordPippa(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/practice", (route) =>
+    route.fulfill({
+      json: {
+        id: "compact-mobile",
+        kind: "quiz",
+        items: [
+          {
+            id: "compact-one",
+            term: "word-1",
+            example: "",
+            options: ["right", "wrong"],
+          },
+          {
+            id: "compact-two",
+            term: "word-2",
+            example: "",
+            options: ["right", "wrong"],
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/answer", (route) =>
+    route.fulfill({
+      json: {
+        correct: route.request().postDataJSON().answer === "right",
+        expected: "right",
+        rating: "Good",
+        due: Date.now() + 86400000,
+        xp: 10,
+      },
+    }),
+  );
+  await openQuiz(page);
+  await page.locator(".pippa").evaluate((node) => {
+    (window as unknown as { pippaNode: Element }).pippaNode = node;
+  });
+  const sprite = page.locator(".pippa-trigger img");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  for (let i = 0; i < 2; i++) {
+    await page
+      .getByRole("button", { name: i === 0 ? "right" : "wrong", exact: true })
+      .click();
+    await expect.poll(async () => (await pippaEvents(page)).length).toBe(i + 1);
+    for (let frame = 0; frame < 6; frame++) {
+      const rect = (await sprite.boundingBox())!;
+      const action = (await next.boundingBox())!;
+      expect(rect.width).toBe(96);
+      expect(rect.height).toBe(96);
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(844);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(action.y);
+      expect(action.y + action.height).toBeLessThanOrEqual(844);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(390);
+      expect(
+        await page
+          .locator(".pippa")
+          .evaluate(
+            (node) =>
+              node === (window as unknown as { pippaNode: Element }).pippaNode,
+          ),
+      ).toBe(true);
+      await page.waitForTimeout(40);
+    }
+    if (i === 0) await next.click();
+  }
+  await page.getByRole("button", { name: "Pippa’s wardrobe" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Pippa’s wardrobe" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Pippa’s wardrobe" }),
+  ).toBeFocused();
+  expect((await pippaEvents(page)).length).toBe(2);
+  await page.screenshot({
+    path: "test-artifacts/pippa-mobile-inline.png",
+    fullPage: true,
+  });
+});
+
+test("all seven outfits render both complete reaction frames without plain flashes or fake learning unlocks", async ({
+  page,
+  request,
+}) => {
+  const words = await reactionFixture(request, "French", "English");
+  const outfits = [
+    ["plain", "Just Pippa"],
+    ["bonnet", "Linen bonnet"],
+    ["neckerchief", "Gingham scarf"],
+    ["embroidery", "Embroidered scarf"],
+    ["satchel", "Book satchel"],
+    ["ribbon", "Ribbon bonnet"],
+    ["flower", "Little daisy"],
+  ] as const;
+  let selected = "plain";
+  // Only cosmetic availability/selection are mocked. Sessions, scoring and learning state are real.
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json();
+    state.companion.available = outfits.map(([id]) => id);
+    state.companion.selected = selected;
+    await route.fulfill({ response, json: state });
+  });
+  await page.route("**/api/outfit", (route) => {
+    selected = route.request().postDataJSON().outfit;
+    return route.fulfill({ json: { selected } });
+  });
+  await recordPippa(page);
+  await page.addInitScript(() => {
+    (window as unknown as { outfitSources: string[] }).outfitSources = [];
+    new MutationObserver(() => {
+      const src = document
+        .querySelector(".pippa-trigger img")
+        ?.getAttribute("src");
+      if (src)
+        (window as unknown as { outfitSources: string[] }).outfitSources.push(
+          src,
+        );
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["src", "class"],
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Practice mode" })
+    .getByRole("button", { name: "Quiz", exact: true })
+    .click();
+  const sprite = page.locator(".pippa-trigger img");
+  let starts = 0;
+  for (const [outfit, label] of outfits) {
+    await page.getByRole("button", { name: "Pippa’s wardrobe" }).click();
+    await page
+      .getByRole("dialog", { name: "Pippa’s wardrobe" })
+      .getByRole("button", { name: new RegExp(`^${label}`) })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(sprite).toHaveAttribute(
+      "src",
+      `/illustrations/pippa-pixel/${outfit}.png`,
+    );
+    await page.evaluate(() => {
+      (window as unknown as { outfitSources: string[] }).outfitSources = [];
+    });
+    await page.getByRole("button", { name: "Start quiz", exact: true }).click();
+    for (const correct of [true, false]) {
+      await chooseVerdict(page, words, correct);
+      await expect
+        .poll(async () => (await pippaEvents(page)).length)
+        .toBe(++starts);
+      const url = `/illustrations/pippa-pixel/reactions-v1/${outfit}-${correct ? "correct" : "incorrect"}.png`;
+      await expect(sprite).toHaveAttribute("src", url);
+      expect((await request.get(url)).status()).toBe(200);
+      const decoded = await sprite.evaluate(async (element) => {
+        const image = element as HTMLImageElement;
+        await image.decode();
+        return {
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+          src: image.getAttribute("src"),
+        };
+      });
+      expect(decoded).toEqual({ width: 48, height: 48, src: url });
+      if (correct)
+        await page
+          .getByRole("button", { name: "Continue", exact: true })
+          .click();
+      else
+        await page
+          .getByRole("button", { name: "End session", exact: true })
+          .click();
+      await expect(sprite).toHaveAttribute(
+        "src",
+        `/illustrations/pippa-pixel/${outfit}.png`,
+      );
+    }
+    const sources = await page.evaluate(
+      () => (window as unknown as { outfitSources: string[] }).outfitSources,
+    );
+    expect(
+      sources.every(
+        (src) =>
+          src === `/illustrations/pippa-pixel/${outfit}.png` ||
+          src.startsWith(`/illustrations/pippa-pixel/reactions-v1/${outfit}-`),
+      ),
+      outfit,
+    ).toBe(true);
+  }
+  expect(starts).toBe(14);
 });
