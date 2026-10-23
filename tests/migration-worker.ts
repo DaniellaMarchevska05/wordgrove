@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Database from "better-sqlite3";
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
@@ -25,6 +25,17 @@ const legacyTables = [
 function snapshot(db: Database.Database) {
   const tables = [
     ...legacyTables,
+    ...(readFileSync(resolve(dir, "baseline-version.txt"), "utf8") === "3"
+      ? [
+          "recall_cycles",
+          "recall_evidence",
+          "recall_milestones",
+          "companion_unlocks",
+          "companion_settings",
+          "expression_challenges",
+          "expression_days",
+        ]
+      : []),
     ...["story_rewards", "sentence_encounters"].filter((name) =>
       db
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?")
@@ -38,12 +49,13 @@ function snapshot(db: Database.Database) {
     ]),
   );
 }
-if (process.argv[2] === "v1" || process.argv[2] === "v2") {
+if (["v1", "v2", "v3"].includes(process.argv[2])) {
   mkdirSync(dir, { recursive: true });
+  writeFileSync(resolve(dir, "baseline-version.txt"), process.argv[2].slice(1));
   const db = new Database(resolve(dir, "wordgrove.sqlite"));
   db.pragma("journal_mode=WAL");
   db.exec(readFileSync("tests/fixtures/schema-v1.sql", "utf8"));
-  if (process.argv[2] === "v2")
+  if (process.argv[2] === "v2" || process.argv[2] === "v3")
     db.exec(readFileSync("tests/fixtures/schema-v2-additions.sql", "utf8"));
   db.prepare(
     "INSERT INTO words (id,term,normalized,translation,example,part,learning,native,source,created,due,interval,ease,reviews) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -139,6 +151,47 @@ if (process.argv[2] === "v1" || process.argv[2] === "v2") {
     1,
     1710000000001,
   );
+  if (process.argv[2] === "v3") {
+    const {
+      migrateCompanion,
+      recordRecall,
+      startExpression,
+      submitExpression,
+      selectOutfit,
+    } = await import("../lib/companion");
+    migrateCompanion(db);
+    const pair = { learning: "English", native: "Ukrainian" } as const;
+    const word = {
+      id: "legacy-word",
+      term: "nurture",
+      translation: "плекати",
+      ...pair,
+      due: 1710000000000,
+    };
+    for (const offset of [0, 8, 16])
+      recordRecall(
+        db,
+        word,
+        `prior-${offset}`,
+        "review",
+        true,
+        "Good",
+        1710000000000 + offset * 86400000,
+      );
+    for (const offset of [0, 1, 2]) {
+      const now = 1710000000000 + offset * 86400000,
+        c = startExpression(db, pair, word.id, now);
+      submitExpression(
+        db,
+        pair,
+        c.id,
+        "I nurture a quiet garden.",
+        "typed",
+        now,
+      );
+    }
+    selectOutfit(db, pair, "embroidery");
+  }
   const saver = SqliteSaver.fromConnString(resolve(dir, "tutor.sqlite"));
   const graph = new StateGraph(MessagesAnnotation)
     .addNode("model", () => ({ messages: [new AIMessage("A legacy reply.")] }))
@@ -164,8 +217,15 @@ if (process.argv[2] === "v1" || process.argv[2] === "v2") {
   db.close();
   saver.db.close();
 } else {
-  const { db, words, progress, deleteWord, startPractice, submitPractice } =
-    await import("../lib/db");
+  const {
+    db,
+    words,
+    progress,
+    deleteWord,
+    startPractice,
+    submitPractice,
+    addWords,
+  } = await import("../lib/db");
   const { tutorTurn, conversationHistory } = await import("../lib/tutor");
   const {
     companionState,
@@ -210,8 +270,61 @@ if (process.argv[2] === "v1" || process.argv[2] === "v2") {
       );
     }
     selectOutfit(db, pair, "embroidery");
+    addWords(
+      [
+        {
+          term: "resilient",
+          translation: "стійкий",
+          example: "I remain resilient in winter.",
+          part: "adjective",
+        },
+      ],
+      "manual",
+      pair,
+    );
+    const store = await import("../lib/lesson-store");
+    const lr = store.reserveLesson(db, "upgrade-lesson", "free", pair, T);
+    const content = (await import("../lib/lesson-content")).freeContent(
+      store.lessonTargets(db, lr.id, pair),
+    );
+    store.publishLesson(
+      db,
+      lr.id,
+      pair,
+      content,
+      [
+        {
+          kind: "context",
+          title: "Read",
+          prompt: "Read your words",
+          text: "A saved context.",
+        },
+        {
+          kind: "translation",
+          wordId: words().find((w) => w.term === "resilient")!.id,
+          title: "Recall",
+          prompt: "стійкий",
+          expected: "resilient",
+          skill: "recall",
+        },
+      ],
+      T,
+    );
+    const current = store.readLesson(db, lr.id, pair).step!;
+    store.submitLessonStep(db, lr.id, current.id, pair, "", T);
+    const job = store.reservePaidJob(
+      db,
+      lr.id,
+      "audio",
+      "fixture",
+      "digest",
+      pair,
+      store.lessonTargets(db, lr.id, pair),
+      T,
+    );
+    store.dispatchPaidJob(db, job.id, T);
     const xp = progress().xp;
-    deleteWord(words()[0].id);
+    deleteWord("legacy-word");
     migrateCompanion(db);
     console.log(
       JSON.stringify({
@@ -226,12 +339,25 @@ if (process.argv[2] === "v1" || process.argv[2] === "v2") {
       }),
     );
   } else {
+    const store = await import("../lib/lesson-store");
+    store.migrateLessons(db);
+    store.recoverPaidJobs(db, Date.UTC(2033, 0, 2));
+    const active = store.activeLesson(db, pair)!;
+    const resumed = store.readLesson(db, active.id, pair);
     console.log(
       JSON.stringify({
         version: db.pragma("user_version", { simple: true }),
         companion: companionState(db, pair),
         xp: progress().xp,
         words: words().length,
+        resumed: {
+          cursor: resumed.cursor,
+          kind: resumed.step?.kind,
+          stale: resumed.stale,
+        },
+        paidState: (
+          db.prepare("SELECT state FROM paid_jobs").get() as { state: string }
+        ).state,
         history: conversationHistory(thread).length,
         legacyExtra: db
           .prepare(

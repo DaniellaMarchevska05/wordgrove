@@ -1,17 +1,34 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, MessageCircle, Plus, Sparkles } from "lucide-react";
+import { useDictation, useBrowserVoice } from "./browser-speech";
 import { api, type PanelProps } from "./types";
 type Message = { role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh }: PanelProps) {
+  const [focusWordId, setFocusWordId] = useState("");
+  const focusWords = state.words.filter(
+    (w) =>
+      w.learning === state.preferences.learning &&
+      w.native === state.preferences.native,
+  );
   const [id, setId] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [mode, setMode] = useState<"demo" | "live">("demo");
   const [text, setText] = useState("");
+  const [transcriptSource, setTranscriptSource] = useState(false);
+  const dictation = useDictation(state.preferences.learning, (transcript) => {
+    setText((previous) =>
+      previous ? previous + " " + transcript : transcript,
+    );
+    setTranscriptSource(true);
+  });
+  const voice = useBrowserVoice(state.preferences.learning);
   const loading = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
+    const focus = sessionStorage.getItem("wordgrove-lesson-focus");
+    if (focus && focusWords.some((w) => w.id === focus)) setFocusWordId(focus);
     const stored = localStorage.getItem("wordgrove-conversation");
     if (stored && state.conversations.some((c) => c.id === stored))
       void load(stored);
@@ -39,7 +56,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     }
   }
   async function send() {
-    if (!text.trim() || loading.current) return;
+    if (!text.trim() || loading.current || dictation.listening) return;
     loading.current = true;
     setBusy(true);
     setError("");
@@ -58,6 +75,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       const result = await api<{ reply: string }>("tutor", {
         id: activeId,
         text,
+        ...(focusWordId ? { focusWordId } : {}),
       });
       setMessages((previous) => [
         ...previous,
@@ -133,6 +151,26 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             </button>
           </div>
         </div>
+        <label className="inline-label">
+          Focus word (optional)
+          <select
+            value={focusWordId}
+            disabled={busy}
+            onChange={(e) => setFocusWordId(e.target.value)}
+          >
+            <option value="">Choose a saved word</option>
+            {focusWords.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.term}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="hint">
+          Live feedback can suggest grammar corrections and approximate
+          pronunciation guidance. It is model advice, not a verified
+          pronunciation score. The free demo is scripted.
+        </p>
         {state.conversations.length > 0 && (
           <label className="inline-label conversation-picker">
             Continue a conversation
@@ -182,6 +220,45 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             {error}
           </p>
         )}
+        <div className="tutor-voice">
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy || !dictation.supported || dictation.finalizing}
+            onClick={() =>
+              dictation.listening ? dictation.stop() : dictation.start()
+            }
+          >
+            {dictation.finalizing
+              ? "Finishing dictation…"
+              : dictation.listening
+                ? "Stop dictation"
+                : "Dictate message"}
+          </button>
+          <span>
+            {transcriptSource
+              ? "Browser transcript · editable"
+              : dictation.supported
+                ? "Microphone transcription may use your browser vendor’s servers. Edit, then Send."
+                : "Microphone transcription unavailable · type instead."}
+          </span>
+          {dictation.error && <p role="status">{dictation.error}</p>}
+          {voice.available && messages.some((m) => m.role === "assistant") && (
+            <button
+              type="button"
+              className="silver-link"
+              onClick={() =>
+                voice.speak(
+                  [...messages].reverse().find((m) => m.role === "assistant")!
+                    .content,
+                )
+              }
+            >
+              Listen to reply
+            </button>
+          )}
+          {voice.note && <p role="status">{voice.note}</p>}
+        </div>
         <form
           className="chat-input"
           onSubmit={(e) => {
@@ -198,13 +275,16 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             maxLength={2000}
             autoComplete="off"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setTranscriptSource(false);
+            }}
             placeholder="Write a message…"
           />
           <button
             className="primary icon-button"
             aria-label="Send message"
-            disabled={busy || !text.trim()}
+            disabled={busy || dictation.listening || !text.trim()}
           >
             <ArrowUp size={21} />
           </button>

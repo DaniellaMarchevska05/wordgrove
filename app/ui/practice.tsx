@@ -241,6 +241,7 @@ export default function Practice(
           >
             Quiz
           </button>
+          <button onClick={() => go("Lesson")}>Lesson</button>
         </nav>
         <span>{state.progress.due} due</span>
       </div>

@@ -5,8 +5,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-for (const version of [1, 2])
-  test(`populated v${version} and actual tutor checkpoints survive additive v3 migration and process restart`, () => {
+for (const version of [1, 2, 3])
+  test(`populated v${version} and actual tutor checkpoints survive additive v4 migration and process restart`, () => {
     const dir = mkdtempSync(join(tmpdir(), `pippa-v${version}-upgrade-`));
     const run = (phase: string) =>
       JSON.parse(
@@ -32,8 +32,8 @@ for (const version of [1, 2])
       upgraded = run("upgrade"),
       restarted = run("restart");
     assert.equal(legacy.version, version);
-    assert.equal(upgraded.version, 3);
-    assert.equal(restarted.version, 3);
+    assert.equal(upgraded.version, 4);
+    assert.equal(restarted.version, 4);
     assert.deepEqual(
       upgraded.snapshot,
       legacy.snapshot,
@@ -51,19 +51,25 @@ for (const version of [1, 2])
     );
     assert.equal(
       upgraded.initial.established,
-      0,
+      version === 3 ? 1 : 0,
       "Historical intervals/counts cannot backfill reward evidence.",
     );
     assert.equal(upgraded.companion.established, 1);
-    assert.equal(upgraded.companion.expressionDays, 3);
+    assert.equal(upgraded.companion.expressionDays, version === 3 ? 6 : 3);
     assert.equal(upgraded.companion.selected, "embroidery");
     assert.deepEqual(restarted.companion, upgraded.companion);
-    assert.equal(upgraded.xp, 55);
-    assert.equal(restarted.xp, 55);
-    assert.equal(restarted.words, 0);
+    assert.equal(upgraded.xp, 60);
+    assert.equal(restarted.xp, 60);
+    assert.equal(restarted.words, 1);
     assert.equal(restarted.history, 4);
-    assert.equal(restarted.legacyExtra.length, version === 2 ? 2 : 0);
+    assert.equal(restarted.legacyExtra.length, version >= 2 ? 2 : 0);
+    assert.deepEqual(restarted.resumed, {
+      cursor: 1,
+      kind: "translation",
+      stale: false,
+    });
+    assert.equal(restarted.paidState, "unknown");
     console.log(
-      `v${version} -> v3: three separate Node processes, all legacy rows/checkpoints preserved, checkpoint-only phrase recalled, outfit/rewards survive deletion/restart; no bonus XP.`,
+      `v${version} -> v4: three separate Node processes, all legacy rows/checkpoints preserved, checkpoint-only phrase recalled, outfit/rewards survive deletion/restart; no bonus XP.`,
     );
   });

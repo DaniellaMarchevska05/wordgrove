@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import AudioCoach from "./audio-coach";
 import { Mic, Volume2 } from "lucide-react";
 import { api, ApiError, type PanelProps } from "./types";
 
@@ -217,7 +218,28 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
                   const utterance = new SpeechSynthesisUtterance(
                     word.example || word.term,
                   );
-                  utterance.lang = languageCode;
+                  const voice = window.speechSynthesis
+                    .getVoices()
+                    .filter(
+                      (v) =>
+                        v.lang.toLowerCase().split("-")[0] ===
+                        languageCode.split("-")[0],
+                    )
+                    .sort(
+                      (a, b) => Number(b.localService) - Number(a.localService),
+                    )[0];
+                  if (!voice) {
+                    setError(
+                      "No browser voice is available for this language. Read the example instead.",
+                    );
+                    return;
+                  }
+                  utterance.lang = voice.lang;
+                  utterance.voice = voice;
+                  utterance.onerror = () =>
+                    setError(
+                      "Browser speech playback failed. Read the example instead.",
+                    );
                   window.speechSynthesis.speak(utterance);
                 }}
               >
@@ -342,6 +364,11 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
           </p>
         </div>
       )}
+      <AudioCoach
+        key={`${pair.learning}:${pair.native}`}
+        wordId={word?.id}
+        configured={state.liveConfigured}
+      />
     </section>
   );
 }
