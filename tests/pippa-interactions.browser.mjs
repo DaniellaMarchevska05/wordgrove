@@ -209,7 +209,7 @@ try {
     },
   );
   await scenario(
-    "quiz focuses the first native radio on start and after each item",
+    "quiz answer buttons submit on Space and focus the first choice after Continue",
     async () => {
       await page
         .getByRole("navigation", { name: "Practice mode" })
@@ -218,15 +218,16 @@ try {
       await page
         .getByRole("button", { name: "Start quiz", exact: true })
         .click();
-      const first = page.locator(".silver-options input").first();
+      const first = page.locator(".silver-options button").first();
       await expect(first).toBeFocused();
       await first.press("Space");
-      await first.press("Enter");
       await expect(page.locator(".recall-result")).toBeVisible();
       await page
-        .getByRole("button", { name: "Next word", exact: true })
+        .getByRole("button", { name: "Continue", exact: true })
         .press("Enter");
-      await expect(page.locator(".silver-options input").first()).toBeFocused();
+      await expect(
+        page.locator(".silver-options button").first(),
+      ).toBeFocused();
       await expect(
         page.getByText("Word 2 of 7", { exact: true }),
       ).toBeVisible();

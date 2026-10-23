@@ -22,7 +22,7 @@ For optional paid AI, copy `.env.example` to `.env.local`, set server-only `OPEN
 ## Features
 
 - **Words:** manual entry, search, edit/delete, pasted-text extraction and preview/edit/select/dedupe before saving. Live image/audio import accepts one validated file up to 5 MB. Images are static PNG/JPEG/WebP, at most 16 MP and 6000 px per side; audio WAV/MP3/M4A/WebM must be readable and at most 120 seconds. Uploads require live AI and are not stored.
-- **Practice:** up to ten due words, typed translations and Again/Hard/Good/Easy ratings. The server grades stored expected answers, owns schedules and prevents duplicate/conflicting submissions. Incorrect answers apply Again. Matching normalizes case, whitespace, Unicode and terminal punctuation; it does not infer synonyms. Quiz mode uses saved vocabulary and also updates the existing schedule.
+- **Practice:** up to ten due words, typed translations and Again/Hard/Good/Easy ratings. The server grades stored expected answers, owns schedules and prevents duplicate/conflicting submissions. Incorrect answers apply Again. Matching normalizes case, whitespace, Unicode and terminal punctuation; it does not infer synonyms. Quiz mode uses saved vocabulary and also updates the existing schedule. Tap a multiple-choice answer to submit immediately, read the server-graded feedback, then press Continue. A one-choice quiz keeps typed answers.
 - **Speak:** use a server-issued saved-word prompt in a sentence. Typed practice and browser transcripts are equally untrusted text. Validation checks Unicode word/phrase inclusion and two additional alphabetic tokens, not grammar or pronunciation. Unsupported/denied microphone access keeps typing available; browser recognition may use a vendor service.
 - **Tutor:** Pippa’s clearly scripted demo or explicitly selected live AI, with saved vocabulary/progress tools and durable conversations. Reload and actual process restart retain context.
 - **Progress and wardrobe:** real persisted practice history, permanent optional cosmetics and pair-specific outfit selection. Plain Pippa, bonnet and neckerchief are available immediately. Small one-shot reactions never delay input; reduced motion disables them.
@@ -63,11 +63,11 @@ Tutor limits: 55-second run, 25-second model timeout, no automatic retries, at m
 ```sh
 npm test
 npx tsc --noEmit --incremental false
-WORDGROVE_NEXT_DIST_DIR=.next-pippa-prod npm run build
+npm run build
 npm run test:e2e
 npm audit --omit=dev
 ```
 
-E2E uses isolated fresh data and production port 3101, with provider/tracing keys blank. It defaults to installed Chrome; alternatively run `npx playwright install chromium` and `PLAYWRIGHT_CHANNEL=chromium npm run test:e2e`. The focused interaction script requires a separately started fresh production server on 3102; see [verification](docs/verification.md).
+E2E uses the normal `.next` production build, isolated fresh data and production port 3101. For a separate build, use the same `WORDGROVE_NEXT_DIST_DIR` override for build and E2E. Tests run with provider/tracing keys blank. It defaults to installed Chrome; alternatively run `npx playwright install chromium` and `PLAYWRIGHT_CHANNEL=chromium npm run test:e2e`. The focused interaction script requires a separately started fresh production server on 3102; see [verification](docs/verification.md).
 
-Current results: **26 unit/restart tests, 9 E2E tests and 6 focused interaction scenarios pass**. Paid OpenAI, remote Langfuse export and physical microphone behavior remain unverified. Next steps are opt-in credentialed/device checks, accepted-answer variants and export/restore UI. See [asset/font provenance](docs/assets.md).
+Current results: **26 unit/restart tests, 14 E2E tests and 6 focused interaction scenarios pass**. Paid OpenAI, remote Langfuse export and physical microphone behavior remain unverified. Next steps are opt-in credentialed/device checks, accepted-answer variants and export/restore UI. See [asset/font provenance](docs/assets.md).

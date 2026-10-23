@@ -20,7 +20,7 @@ export default defineConfig({
       LANGFUSE_PUBLIC_KEY: "",
       LANGFUSE_SECRET_KEY: "",
       NEXT_TELEMETRY_DISABLED: "1",
-      WORDGROVE_NEXT_DIST_DIR: ".next-pippa-prod",
+      WORDGROVE_NEXT_DIST_DIR: process.env.WORDGROVE_NEXT_DIST_DIR || ".next",
     },
   },
   reporter: [["list"], ["html", { open: "never" }]],

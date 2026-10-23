@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import type { Rating } from "@/lib/validation";
 import { api, type PanelProps } from "./types";
 import Pippa, { wardrobe } from "./pippa";
@@ -34,7 +34,11 @@ export default function Practice(
   const inFlight = useRef(false);
   const retryPayload = useRef<Attempt | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const firstChoice = useRef<HTMLButtonElement>(null);
+  const advancedItem = useRef<string | null>(null);
+  const heldKeys = useRef(new Set<string>());
   const nextButton = useRef<HTMLButtonElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
   const startButton = useRef<HTMLButtonElement>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [index, setIndex] = useState(0);
@@ -48,6 +52,8 @@ export default function Practice(
   const [done, setDone] = useState(false);
   const active = session && !done;
   const item = session?.items[index];
+  const multipleChoice =
+    kind === "quiz" && Boolean(item && item.options.length > 1);
   const noWords = state.progress.total === 0;
   const available =
     kind === "review" ? state.progress.due : state.progress.total;
@@ -67,10 +73,26 @@ export default function Practice(
   );
 
   useEffect(() => {
+    const release = (event: KeyboardEvent) =>
+      heldKeys.current.delete(event.key);
+    const clear = () => heldKeys.current.clear();
+    window.addEventListener("keyup", release);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keyup", release);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+
+  useEffect(() => {
     if (busy) return;
-    if (session && !done && !result) input.current?.focus();
+    if (session && !done && !result) {
+      if (multipleChoice && retryPayload.current) retryButton.current?.focus();
+      else if (multipleChoice) firstChoice.current?.focus();
+      else input.current?.focus();
+    }
     if (result) nextButton.current?.focus();
-  }, [session?.id, index, result, done, busy]);
+  }, [session?.id, index, result, done, busy, multipleChoice]);
 
   async function updateCounts() {
     try {
@@ -89,6 +111,7 @@ export default function Practice(
     try {
       const value = await api<Session>("practice", { kind });
       retryPayload.current = null;
+      advancedItem.current = null;
       setSession(value);
       setIndex(0);
       setScore(0);
@@ -105,18 +128,21 @@ export default function Practice(
     }
   }
 
-  async function submit() {
+  async function submit(clickedAnswer?: string) {
     if (!session || !item || inFlight.current || result) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
     // If the response is lost after commit, retry the exact same attempt.
-    const payload = retryPayload.current ?? {
-      sessionId: session.id,
-      itemId: item.id,
-      answer,
-      rating,
-    };
+    const payload =
+      retryPayload.current ??
+      Object.freeze({
+        sessionId: session.id,
+        itemId: item.id,
+        answer: clickedAnswer ?? answer,
+        rating,
+      });
+    setAnswer(payload.answer);
     retryPayload.current = payload;
     try {
       const value = await api<Result>("answer", payload);
@@ -134,7 +160,15 @@ export default function Practice(
   }
 
   function next() {
-    if (!session || !result || inFlight.current) return;
+    if (
+      !session ||
+      !item ||
+      !result ||
+      inFlight.current ||
+      advancedItem.current === item.id
+    )
+      return;
+    advancedItem.current = item.id;
     if (index + 1 === session.items.length) {
       setDone(true);
       notify("Practice saved.");
@@ -326,40 +360,69 @@ export default function Practice(
                 )}
               </div>
               <form
-                className="recall-form"
+                className={`recall-form ${multipleChoice ? "quiz-form" : ""}`}
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!result) void submit();
+                  if (!result && (!multipleChoice || retryPayload.current))
+                    void submit();
                 }}
                 onKeyDown={(e) => {
+                  if (e.key !== "Enter" && !(multipleChoice && e.key === " "))
+                    return;
                   if (
-                    e.key === "Enter" &&
-                    (e.repeat || e.nativeEvent.isComposing)
-                  )
+                    e.repeat ||
+                    e.nativeEvent.isComposing ||
+                    heldKeys.current.has(e.key)
+                  ) {
                     e.preventDefault();
+                  } else {
+                    heldKeys.current.add(e.key);
+                  }
                 }}
               >
-                {kind === "quiz" && item.options.length > 1 ? (
+                {multipleChoice ? (
                   <fieldset
                     className="silver-options"
                     disabled={
                       busy || Boolean(result) || Boolean(retryPayload.current)
                     }
+                    aria-busy={busy}
                   >
                     <legend>Choose the translation</legend>
-                    {item.options.map((option, optionIndex) => (
-                      <label key={option}>
-                        <input
-                          ref={optionIndex === 0 ? input : undefined}
-                          type="radio"
-                          name="answer"
-                          value={option}
-                          checked={answer === option}
-                          onChange={() => setAnswer(option)}
-                        />
-                        <span>{option}</span>
-                      </label>
-                    ))}
+                    {item.options.map((option, optionIndex) => {
+                      const selected = answer === option;
+                      const correct = Boolean(
+                        result &&
+                        ((selected && result.correct) ||
+                          option === result.expected),
+                      );
+                      const incorrect = Boolean(
+                        result && selected && !result.correct,
+                      );
+                      return (
+                        <button
+                          key={option}
+                          ref={optionIndex === 0 ? firstChoice : undefined}
+                          type="button"
+                          className={`quiz-choice ${correct ? "is-correct" : incorrect ? "is-incorrect" : ""}`}
+                          aria-pressed={selected}
+                          onClick={(event) => {
+                            if (event.detail <= 1) void submit(option);
+                          }}
+                        >
+                          <span>{option}</span>
+                          <span className="quiz-choice-icon" aria-hidden="true">
+                            {correct ? (
+                              <Check size={20} />
+                            ) : incorrect ? (
+                              <X size={20} />
+                            ) : selected && busy ? (
+                              "…"
+                            ) : null}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </fieldset>
                 ) : (
                   <label className="recall-label">
@@ -379,12 +442,31 @@ export default function Practice(
                     />
                   </label>
                 )}
-                <div className="recall-response">
+                <div
+                  className="recall-response"
+                  role={multipleChoice ? "status" : undefined}
+                  aria-label={multipleChoice ? "Quiz feedback" : undefined}
+                  aria-live={multipleChoice ? "polite" : undefined}
+                  aria-atomic={multipleChoice || undefined}
+                >
+                  {multipleChoice && (
+                    <div className="quiz-feedback-sizing" aria-hidden="true">
+                      {item.options.map((option) => (
+                        <div className="quiz-feedback-shape" key={option}>
+                          <strong>&nbsp;</strong>
+                          <p>
+                            Translation: <b>{option}</b>
+                          </p>
+                          <span>&nbsp;</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   {result ? (
                     <div
                       id="recall-result"
                       className={`recall-result ${result.correct ? "is-correct" : "is-incorrect"}`}
-                      role="status"
+                      role={multipleChoice ? undefined : "status"}
                     >
                       <strong>
                         {result.correct ? (
@@ -392,7 +474,9 @@ export default function Practice(
                             <Check size={18} /> Correct · saved
                           </>
                         ) : (
-                          "Not quite · saved"
+                          <>
+                            <X size={18} /> Not quite · saved
+                          </>
                         )}
                       </strong>
                       <p>
@@ -420,6 +504,14 @@ export default function Practice(
                         </p>
                       )}
                     </div>
+                  ) : multipleChoice ? (
+                    <p className={error ? "silver-error" : "quiz-pending"}>
+                      {error
+                        ? `${error} Your answer is kept for retry.`
+                        : busy
+                          ? "Saving your answer…"
+                          : "Choose an answer above."}
+                    </p>
                   ) : kind === "review" ? (
                     <fieldset
                       className="recall-rating"
@@ -445,7 +537,7 @@ export default function Practice(
                     </fieldset>
                   ) : null}
                 </div>
-                {error && (
+                {error && !multipleChoice && (
                   <p className="silver-error" role="alert">
                     {error} Your answer is kept for retry.
                   </p>
@@ -461,21 +553,31 @@ export default function Practice(
                         if (e.detail <= 1) next();
                       }}
                     >
-                      {index + 1 === session.items.length
-                        ? "Finish practice"
-                        : "Next word"}
+                      {multipleChoice
+                        ? "Continue"
+                        : index + 1 === session.items.length
+                          ? "Finish practice"
+                          : "Next word"}
                       <ArrowRight size={18} />
                     </button>
                   ) : (
                     <button
+                      ref={retryButton}
+                      type="submit"
                       className="silver-primary"
-                      disabled={busy || !answer.trim()}
+                      disabled={
+                        busy ||
+                        !answer.trim() ||
+                        (multipleChoice && !retryPayload.current)
+                      }
                     >
                       {busy
                         ? "Saving…"
                         : retryPayload.current
                           ? "Retry answer"
-                          : "Check answer"}
+                          : multipleChoice
+                            ? "Continue"
+                            : "Check answer"}
                       <ArrowRight size={18} />
                     </button>
                   )}
@@ -511,7 +613,9 @@ export default function Practice(
         </div>
         <Pippa
           {...props}
-          mood={result && !result.correct ? "curious" : "calm"}
+          mood={
+            kind === "review" && result && !result.correct ? "curious" : "calm"
+          }
           celebrate={
             done
               ? `${session?.id}:complete`
