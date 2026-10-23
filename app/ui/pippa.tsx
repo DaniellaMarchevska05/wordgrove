@@ -27,6 +27,9 @@ export const wardrobe: { id: Outfit; name: string; requirement: string }[] = [
   },
 ];
 
+const reactionSource = (outfit: Outfit, verdict: "correct" | "incorrect") =>
+  `/illustrations/pippa-pixel/reactions-v1/${outfit}-${verdict}.png`;
+
 export default function Pippa({
   state,
   refresh,
@@ -68,6 +71,23 @@ export default function Pippa({
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  useEffect(() => {
+    if (
+      reducedMotion ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const frames = (["correct", "incorrect"] as const).map((verdict) => {
+      const image = new Image();
+      image.src = reactionSource(selected, verdict);
+      return image;
+    });
+    return () => {
+      frames.forEach((image) => {
+        image.src = "";
+      });
+    };
+  }, [selected, reducedMotion]);
   useEffect(
     () => setSelected(state.companion.selected),
     [
@@ -172,16 +192,12 @@ export default function Pippa({
         : reaction.kind === quizVerdict))
       ? reaction
       : null;
-  const pose =
-    selected !== "plain"
-      ? selected
-      : activeReaction
-        ? activeReaction.kind === "incorrect"
-          ? "curious"
-          : "hop"
-        : !reducedMotion && mood === "curious"
-          ? "curious"
-          : "plain";
+  const source = activeReaction
+    ? reactionSource(
+        selected,
+        activeReaction.kind === "incorrect" ? "incorrect" : "correct",
+      )
+    : `/illustrations/pippa-pixel/${selected === "plain" && !reducedMotion && mood === "curious" ? "curious" : selected}.png`;
   const reactionClass = activeReaction
     ? activeReaction.kind === "celebrate"
       ? "pippa-hop"
@@ -198,7 +214,7 @@ export default function Pippa({
         <img
           key={activeReaction?.key || "still"}
           className={reactionClass}
-          src={`/illustrations/pippa-pixel/${pose}.png`}
+          src={source}
           width={192}
           height={192}
           alt=""

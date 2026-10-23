@@ -505,10 +505,13 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
   await wardrobe.getByRole("button", { name: /Just Pippa/ }).click();
   await page.keyboard.press("Escape");
   let hopRequests = 0;
-  await page.route("**/illustrations/pippa-pixel/hop.png", async (route) => {
-    hopRequests++;
-    await route.continue();
-  });
+  await page.route(
+    "**/illustrations/pippa-pixel/{hop.png,reactions-v1/*.png}",
+    async (route) => {
+      hopRequests++;
+      await route.continue();
+    },
+  );
   await page.evaluate(() => localStorage.removeItem("wordgrove-pippa-welcome"));
   await page.reload();
   await expect(page.locator(".pippa-trigger img")).toHaveAttribute(
@@ -1278,7 +1281,7 @@ test("Pippa reacts once for each correct-correct and wrong-wrong server result",
       correct ? "pippa-answer-correct" : "pippa-answer-incorrect",
     );
     expect(events[i].src).toBe(
-      `/illustrations/pippa-pixel/${correct ? "hop" : "curious"}.png`,
+      `/illustrations/pippa-pixel/reactions-v1/plain-${correct ? "correct" : "incorrect"}.png`,
     );
     await expect(sprite).not.toHaveClass(/pippa-answer-/);
     await expect(sprite).toHaveAttribute(
@@ -1377,7 +1380,7 @@ test("Continue cancels Pippa without waiting; outfits stay visible and stale tim
   await expect.poll(async () => (await pippaEvents(page)).length).toBe(1);
   await expect(sprite).toHaveAttribute(
     "src",
-    "/illustrations/pippa-pixel/bonnet.png",
+    "/illustrations/pippa-pixel/reactions-v1/bonnet-correct.png",
   );
   await expect(sprite).toHaveClass("pippa-answer-correct");
   await expect(
@@ -1390,11 +1393,11 @@ test("Continue cancels Pippa without waiting; outfits stay visible and stale tim
   await expect.poll(async () => (await pippaEvents(page)).length).toBe(2);
   await expect(sprite).toHaveAttribute(
     "src",
-    "/illustrations/pippa-pixel/bonnet.png",
+    "/illustrations/pippa-pixel/reactions-v1/bonnet-incorrect.png",
   );
   expect(
-    (await pippaEvents(page)).every(
-      (event) => event.src === "/illustrations/pippa-pixel/bonnet.png",
+    (await pippaEvents(page)).every((event) =>
+      event.src?.startsWith("/illustrations/pippa-pixel/reactions-v1/bonnet-"),
     ),
   ).toBe(true);
   await expect(sprite).not.toHaveClass(/pippa-answer-/);
@@ -1574,4 +1577,117 @@ test("two-choice mobile quiz keeps the same compact Pippa fully visible before C
     path: "test-artifacts/pippa-mobile-inline.png",
     fullPage: true,
   });
+});
+
+test("all seven outfits render both complete reaction frames without plain flashes or fake learning unlocks", async ({
+  page,
+  request,
+}) => {
+  const words = await reactionFixture(request, "French", "English");
+  const outfits = [
+    ["plain", "Just Pippa"],
+    ["bonnet", "Linen bonnet"],
+    ["neckerchief", "Gingham scarf"],
+    ["embroidery", "Embroidered scarf"],
+    ["satchel", "Book satchel"],
+    ["ribbon", "Ribbon bonnet"],
+    ["flower", "Little daisy"],
+  ] as const;
+  let selected = "plain";
+  // Only cosmetic availability/selection are mocked. Sessions, scoring and learning state are real.
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch();
+    const state = await response.json();
+    state.companion.available = outfits.map(([id]) => id);
+    state.companion.selected = selected;
+    await route.fulfill({ response, json: state });
+  });
+  await page.route("**/api/outfit", (route) => {
+    selected = route.request().postDataJSON().outfit;
+    return route.fulfill({ json: { selected } });
+  });
+  await recordPippa(page);
+  await page.addInitScript(() => {
+    (window as unknown as { outfitSources: string[] }).outfitSources = [];
+    new MutationObserver(() => {
+      const src = document
+        .querySelector(".pippa-trigger img")
+        ?.getAttribute("src");
+      if (src)
+        (window as unknown as { outfitSources: string[] }).outfitSources.push(
+          src,
+        );
+    }).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["src", "class"],
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Practice mode" })
+    .getByRole("button", { name: "Quiz", exact: true })
+    .click();
+  const sprite = page.locator(".pippa-trigger img");
+  let starts = 0;
+  for (const [outfit, label] of outfits) {
+    await page.getByRole("button", { name: "Pippa’s wardrobe" }).click();
+    await page
+      .getByRole("dialog", { name: "Pippa’s wardrobe" })
+      .getByRole("button", { name: new RegExp(`^${label}`) })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(sprite).toHaveAttribute(
+      "src",
+      `/illustrations/pippa-pixel/${outfit}.png`,
+    );
+    await page.evaluate(() => {
+      (window as unknown as { outfitSources: string[] }).outfitSources = [];
+    });
+    await page.getByRole("button", { name: "Start quiz", exact: true }).click();
+    for (const correct of [true, false]) {
+      await chooseVerdict(page, words, correct);
+      await expect
+        .poll(async () => (await pippaEvents(page)).length)
+        .toBe(++starts);
+      const url = `/illustrations/pippa-pixel/reactions-v1/${outfit}-${correct ? "correct" : "incorrect"}.png`;
+      await expect(sprite).toHaveAttribute("src", url);
+      expect((await request.get(url)).status()).toBe(200);
+      const decoded = await sprite.evaluate(async (element) => {
+        const image = element as HTMLImageElement;
+        await image.decode();
+        return {
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+          src: image.getAttribute("src"),
+        };
+      });
+      expect(decoded).toEqual({ width: 48, height: 48, src: url });
+      if (correct)
+        await page
+          .getByRole("button", { name: "Continue", exact: true })
+          .click();
+      else
+        await page
+          .getByRole("button", { name: "End session", exact: true })
+          .click();
+      await expect(sprite).toHaveAttribute(
+        "src",
+        `/illustrations/pippa-pixel/${outfit}.png`,
+      );
+    }
+    const sources = await page.evaluate(
+      () => (window as unknown as { outfitSources: string[] }).outfitSources,
+    );
+    expect(
+      sources.every(
+        (src) =>
+          src === `/illustrations/pippa-pixel/${outfit}.png` ||
+          src.startsWith(`/illustrations/pippa-pixel/reactions-v1/${outfit}-`),
+      ),
+      outfit,
+    ).toBe(true);
+  }
+  expect(starts).toBe(14);
 });
