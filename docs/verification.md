@@ -52,8 +52,14 @@ This later visual-only update replaces Pippa’s artwork with the approved yello
 - Production rebuild and nonincremental typecheck passed.
 - Targeted production Playwright: **2/2 passed** (`--grep 'wardrobe persistence|mobile navigation'`), including wardrobe/reload, keyboard/focus, mobile overflow and actual reduced-motion sprite-path checks.
 - Focused interaction script: **6/6 passed** on a fresh isolated production3102 database.
-- Native asset checks: all nine PNGs are48×48, use alpha0/255 and at most11 colors, retain transparent margins and share foot row42 (pleased hop row40). One common export scale preserves body registration.
+- Native asset checks: all nine PNGs are48×48, use alpha0/255 and at most 11 colors, retain transparent margins and share foot row42 (pleased hop row40). One common export scale preserves body registration.
 - Actual browser probes passed StrictMode cleanup, a still plain frame during reduced-motion welcome and cancellation of an active hop when the preference changes. The first live-change probe missed the brief260ms frame; a request-synchronized probe observed the active frame and passed.
 - Lead independently verified192/144/96px integer display scales, pixelated rendering, bonnet/reload persistence, mobile390px without overflow, Escape/focus restoration and reduced-motion plain-frame stability with no hop request/page errors.
 
 No paid integration, physical microphone, backend migration or new gameplay claim is added. Production3300 retains the same isolated preview data; user3000/data/env and the preserved original next-env diff remain untouched.
+
+## Exact face correction — 2026-10-23
+
+Asset-only correction: all eight open-eye variants now match the original Gingham face patch exactly; hop uses clean closed arches with the same beak/blush and its existing two-pixel lift. `npm run check:assets` passed all nine sprites. A separate before/after pixel comparison confirmed exactly 180 changed pixels, all inside the face mask, with identical alpha and all outside pixels preserved; Gingham changed 0 pixels and palettes remain at most 11 colors. Before/after native 48/192 contact sheets and actual desktop/mobile UI captures are retained in ignored `test-artifacts/pippa-face-fix/`.
+
+Production rebuild, nonincremental typecheck and the two affected production Playwright tests passed (wardrobe/reload, keyboard/focus, mobile and actual reduced-motion frame checks). No backend, gameplay or data changes; the earlier full-suite results remain separate baseline evidence.

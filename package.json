@@ -8,7 +8,8 @@
     "start": "next start --hostname 127.0.0.1",
     "test": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:assets": "node scripts/normalize-pippa-faces.mjs --check"
   },
   "repository": {
     "type": "git",
