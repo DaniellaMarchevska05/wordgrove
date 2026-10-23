@@ -95,16 +95,8 @@ test("real text import → select/save/dedupe → edit → review → quiz → t
     .click();
   await page.getByRole("button", { name: "Start quiz", exact: true }).click();
   for (let i = 0; i < 6; i++) {
-    await page.getByRole("radio").first().check();
-    await page
-      .getByRole("button", { name: "Check answer", exact: true })
-      .click();
-    await page
-      .getByRole("button", {
-        name: i === 5 ? "Finish practice" : "Next word",
-        exact: true,
-      })
-      .click();
+    await page.locator(".silver-options button").first().click();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
   }
   await expect(
     page.getByRole("heading", { name: /of 6 correct/ }),
@@ -502,12 +494,11 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
     .getByRole("button", { name: "Quiz", exact: true })
     .click();
   await page.getByRole("button", { name: "Start quiz", exact: true }).click();
-  const first = page.locator(".silver-options input").first();
+  const first = page.locator(".silver-options button").first();
   await expect(first).toBeFocused();
-  await first.check();
-  await page.getByRole("button", { name: "Check answer", exact: true }).click();
-  await page.getByRole("button", { name: "Next word", exact: true }).click();
-  await expect(page.locator(".silver-options input").first()).toBeFocused();
+  await first.click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.locator(".silver-options button").first()).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await trigger.click();
@@ -734,5 +725,443 @@ test("language save blocks all learning until authoritative synchronization, inc
       page.getByRole("heading", { name: "Add a word to begin" }),
     ).toBeVisible();
     await page.unroute("**/api/preferences");
+  }
+});
+
+async function quizFixture(
+  request: import("@playwright/test").APIRequestContext,
+  learning: string,
+  native: string,
+  count = 2,
+  longTranslation = false,
+) {
+  const preferences = { learning, native };
+  await request.post("/api/preferences", {
+    headers: { Origin: origin },
+    data: preferences,
+  });
+  const words = [
+    {
+      term: "bonjour",
+      translation: "hola",
+      example: "Bonjour, mon ami.",
+      part: "greeting",
+    },
+    {
+      term: "merci",
+      translation: "gracias",
+      example: "Merci beaucoup.",
+      part: "expression",
+    },
+  ].slice(0, count);
+  if (longTranslation)
+    words[0].translation = "довгепояснення".repeat(14).slice(0, 195);
+  const response = await request.post("/api/save", {
+    headers: { Origin: origin },
+    data: { words, source: "manual", preferences },
+  });
+  expect(response.ok()).toBe(true);
+  return words;
+}
+async function openQuiz(page: Page) {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Practice mode" })
+    .getByRole("button", { name: "Quiz", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Start quiz", exact: true }).click();
+}
+
+test("quiz choice tap grades once immediately; correct/wrong feedback needs one Continue", async ({
+  page,
+  request,
+}) => {
+  const words = await quizFixture(request, "French", "Spanish");
+  const posts: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/answer")) posts.push(r.postDataJSON());
+  });
+  await openQuiz(page);
+  await expect(page.locator(".silver-options button").first()).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Check answer", exact: true }),
+  ).toHaveCount(0);
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(next).toBeDisabled();
+  const initialY = await next.evaluate(
+    (el) => el.getBoundingClientRect().y + window.scrollY,
+  );
+  let term = await page.locator(".practice-cue h2").innerText();
+  let expected = words.find((w) => w.term === term)!.translation;
+  await page.getByRole("button", { name: expected, exact: true }).click();
+  const feedback = page.getByRole("status", { name: "Quiz feedback" });
+  await expect(feedback).toContainText("Correct · saved");
+  await expect(feedback).toContainText(`Translation: ${expected}`);
+  expect(posts).toHaveLength(1);
+  await expect(
+    page.getByRole("button", { name: expected, exact: true }),
+  ).toHaveClass(/is-correct/);
+  await expect(next).toBeFocused();
+  expect(
+    await next.evaluate((el) => el.getBoundingClientRect().y + window.scrollY),
+  ).toBe(initialY);
+  await expect(page.getByText("Word 1 of 2", { exact: true })).toBeVisible();
+  await next.evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(page.getByText("Word 2 of 2", { exact: true })).toBeVisible();
+  await expect(page.locator(".silver-options button").first()).toBeFocused();
+  expect(posts).toHaveLength(1);
+  term = await page.locator(".practice-cue h2").innerText();
+  expected = words.find((w) => w.term === term)!.translation;
+  const wrong = words.find((w) => w.translation !== expected)!.translation;
+  await page.getByRole("button", { name: wrong, exact: true }).click();
+  await expect(feedback).toContainText("Not quite · saved");
+  await expect(feedback).toContainText(`Translation: ${expected}`);
+  await expect(
+    page.getByRole("button", { name: wrong, exact: true }),
+  ).toHaveClass(/is-incorrect/);
+  await expect(
+    page.getByRole("button", { name: expected, exact: true }),
+  ).toHaveClass(/is-correct/);
+  expect(posts).toHaveLength(2);
+  await next.click();
+  await expect(
+    page.getByRole("heading", { name: "1 of 2 correct", exact: true }),
+  ).toBeVisible();
+  // Raw options may differ while server answer normalization accepts both.
+  await request.post("/api/preferences", {
+    headers: { Origin: origin },
+    data: { learning: "German", native: "Polish" },
+  });
+  await request.post("/api/save", {
+    headers: { Origin: origin },
+    data: {
+      preferences: { learning: "German", native: "Polish" },
+      source: "manual",
+      words: [
+        { term: "alpha", translation: "плекати", example: "", part: "verb" },
+        { term: "beta", translation: "ПЛЕКАТИ.", example: "", part: "verb" },
+      ],
+    },
+  });
+  await openQuiz(page);
+  const aliasTerm = await page.locator(".practice-cue h2").innerText();
+  const acceptedAlias = aliasTerm === "alpha" ? "ПЛЕКАТИ." : "плекати";
+  const aliasChoice = page.getByRole("button", {
+    name: acceptedAlias,
+    exact: true,
+  });
+  await aliasChoice.click();
+  await expect(feedback).toContainText("Correct · saved");
+  await expect(aliasChoice).toHaveClass(/is-correct/);
+});
+
+test("quiz pending double tap locks answer; exact lost-response retry survives refresh503", async ({
+  page,
+  request,
+}) => {
+  const words = await quizFixture(request, "English", "German");
+  await openQuiz(page);
+  const term = await page.locator(".practice-cue h2").innerText();
+  const answer = words.find((w) => w.term === term)!.translation;
+  const before = await (await request.get("/api/state")).json();
+  const payloads: unknown[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/answer", async (route) => {
+    payloads.push(route.request().postDataJSON());
+    if (payloads.length === 1) {
+      await gate;
+      expect((await route.fetch()).status()).toBe(200);
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  const choice = page.getByRole("button", { name: answer, exact: true });
+  await choice.evaluate((el) => {
+    (el as HTMLButtonElement).click();
+    (el as HTMLButtonElement).click();
+  });
+  await expect(choice).toHaveAttribute("aria-pressed", "true");
+  await expect(choice).toBeDisabled();
+  await expect(
+    page.getByRole("status", { name: "Quiz feedback" }),
+  ).toContainText("Saving your answer");
+  for (const button of await page.locator(".silver-options button").all())
+    await expect(button).toBeDisabled();
+  expect(payloads).toHaveLength(1);
+  release();
+  const retry = page.getByRole("button", { name: "Retry answer", exact: true });
+  await expect(retry).toBeFocused();
+  await expect(choice).toBeDisabled();
+  await page.route("**/api/state", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "text/html",
+      body: "unavailable",
+    }),
+  );
+  await retry.click();
+  await expect(
+    page.getByRole("status", { name: "Quiz feedback" }),
+  ).toContainText("Correct · saved");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(next).toBeEnabled();
+  await expect(next).toBeFocused();
+  expect(payloads).toHaveLength(2);
+  expect(payloads[1]).toEqual(payloads[0]);
+  await expect(
+    page.getByText("Your answer is saved. Counts could not refresh yet.", {
+      exact: false,
+    }),
+  ).toBeVisible();
+  await next.click();
+  await expect(page.getByText("Word 2 of 2", { exact: true })).toBeVisible();
+  await page.unroute("**/api/state");
+  const after = await (await request.get("/api/state")).json();
+  expect(after.progress.reviews).toBe(before.progress.reviews + 1);
+});
+
+test("quiz Space/held Enter do not answer and advance twice; mobile reduced motion", async ({
+  page,
+  request,
+}) => {
+  await quizFixture(request, "German", "French", 2, true);
+  let posts = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/answer")) posts++;
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openQuiz(page);
+  const first = page.locator(".silver-options button").first();
+  await expect(first).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  const initialContinueY = await page
+    .getByRole("button", { name: "Continue", exact: true })
+    .evaluate((el) => el.getBoundingClientRect().y + window.scrollY);
+  await first.press("Space");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await expect(next).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  expect(
+    await next.evaluate((el) => el.getBoundingClientRect().y + window.scrollY),
+  ).toBe(initialContinueY);
+  expect(posts).toBe(1);
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await expect(page.getByText("Word 2 of 2", { exact: true })).toBeVisible();
+  await expect(first).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  expect(posts).toBe(1);
+  await page.keyboard.up("Enter");
+  await page.keyboard.down("Enter");
+  await expect(next).toBeFocused();
+  await page.keyboard.down("Enter");
+  await expect(page.getByText("Word 2 of 2", { exact: true })).toBeVisible();
+  expect(posts).toBe(2);
+  await page.keyboard.up("Enter");
+  expect(
+    await first.evaluate((el) => getComputedStyle(el).transitionDuration),
+  ).toBe("0s");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page.screenshot({
+    path: "test-artifacts/quiz-instant-mobile.png",
+    fullPage: true,
+  });
+  await next.scrollIntoViewIfNeeded();
+  await expect(next).toBeInViewport();
+  await next.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: /of 2 correct/ }),
+  ).toBeVisible();
+});
+
+test("typed Review ratings and single-choice typed quiz fallback remain functional", async ({
+  page,
+  request,
+}) => {
+  const [word] = await quizFixture(request, "Ukrainian", "Polish", 1);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Start practice", exact: true })
+    .click();
+  await page
+    .getByLabel("Your translation", { exact: true })
+    .fill(word.translation);
+  await page.getByRole("radio", { name: "Hard", exact: true }).check();
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await expect(
+    page.getByText("Correct · saved", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".recall-result")).toContainText("Hard");
+  await page
+    .getByRole("button", { name: "Finish practice", exact: true })
+    .click();
+  await openQuiz(page);
+  await expect(page.locator(".silver-options")).toHaveCount(0);
+  const input = page.getByLabel("Your translation", { exact: true });
+  await expect(input).toBeFocused();
+  await input.fill(word.translation);
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await expect(
+    page.getByText("Correct · saved", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Finish practice", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "1 of 1 correct", exact: true }),
+  ).toBeVisible();
+});
+
+test("trailing double-click/tap cannot retarget Continue into a taller next question", async ({
+  browser,
+  request,
+}) => {
+  await quizFixture(request, "English", "Polish");
+  for (const mode of [
+    "desktop-mouse",
+    "mobile-mouse",
+    "mobile-touch",
+  ] as const) {
+    const mobile = mode !== "desktop-mouse";
+    const context = await browser.newContext({
+      baseURL: origin,
+      viewport: mobile
+        ? { width: 390, height: 1000 }
+        : { width: 1440, height: 1100 },
+      hasTouch: mode === "mobile-touch",
+      isMobile: mode === "mobile-touch",
+      reducedMotion: "reduce",
+    });
+    try {
+      const page = await context.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const longTranslation = "довгепояснення".repeat(16).slice(0, 195);
+      const options = ["A", "B", "C", "D"].map(
+        (letter) => longTranslation + letter,
+      );
+      await page.route("**/api/practice", (route) =>
+        route.fulfill({
+          json: {
+            id: "pointer-regression",
+            kind: "quiz",
+            items: [
+              {
+                id: "i-short",
+                term: "Short question",
+                example: "",
+                options: ["right", "wrong"],
+              },
+              { id: "i-long", term: "Tall question", example: "", options },
+            ],
+          },
+        }),
+      );
+      const posted: { itemId: string }[] = [];
+      await page.route("**/api/answer", async (route) => {
+        posted.push(route.request().postDataJSON());
+        await route.fulfill({
+          json: {
+            correct: true,
+            expected: "right",
+            rating: "Good",
+            due: Date.now() + 86400000,
+            xp: 10,
+          },
+        });
+      });
+      await openQuiz(page);
+      await page.getByRole("button", { name: "right", exact: true }).click();
+      const next = page.getByRole("button", { name: "Continue", exact: true });
+      await expect(next).toBeFocused();
+      await next.scrollIntoViewIfNeeded();
+      const box = (await next.boundingBox())!;
+      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await page.evaluate(() => {
+        const events: {
+          choice: boolean;
+          detail: number;
+          x: number;
+          y: number;
+          textLength: number;
+        }[] = [];
+        (window as unknown as { pointerClicks: typeof events }).pointerClicks =
+          events;
+        document.addEventListener(
+          "click",
+          (event) => {
+            const button = (event.target as Element).closest("button");
+            events.push({
+              choice: Boolean(button?.classList.contains("quiz-choice")),
+              detail: event.detail,
+              x: event.clientX,
+              y: event.clientY,
+              textLength: button?.textContent?.trim().length || 0,
+            });
+          },
+          true,
+        );
+      });
+      // Real pointer coordinates: the old Continue DOM node disappears after click one.
+      if (mode === "mobile-touch") {
+        await page.touchscreen.tap(point.x, point.y);
+        await page.waitForTimeout(60);
+        await page.touchscreen.tap(point.x, point.y);
+      } else {
+        await page.mouse.dblclick(point.x, point.y, { delay: 60 });
+      }
+      await expect(
+        page.getByText("Word 2 of 2", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("status", { name: "Quiz feedback" }),
+      ).toContainText("Choose an answer above");
+      expect(posted, mode).toEqual([
+        expect.objectContaining({ itemId: "i-short" }),
+      ]);
+      const clicks = await page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              pointerClicks: {
+                choice: boolean;
+                detail: number;
+                x: number;
+                y: number;
+                textLength: number;
+              }[];
+            }
+          ).pointerClicks,
+      );
+      expect(
+        clicks.some(
+          (event) =>
+            event.choice &&
+            event.detail === 2 &&
+            event.textLength === 196 &&
+            Math.abs(event.x - point.x) < 2 &&
+            Math.abs(event.y - point.y) < 2,
+        ),
+        `${mode} must exercise a retargeted trailing click`,
+      ).toBe(true);
+      await expect(
+        page.locator(".silver-options button").first(),
+      ).toBeEnabled();
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
   }
 });
