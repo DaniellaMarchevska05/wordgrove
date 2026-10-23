@@ -1,0 +1,608 @@
+/* Shared product screens: quiet typography, working space, restrained dividers. */
+.silver-existing .page-heading {
+  margin-bottom: 32px;
+}
+.silver-existing .page-heading h1 {
+  margin-bottom: 12px;
+}
+.silver-existing .page-heading p {
+  max-width: 640px;
+  margin-bottom: 0;
+}
+.silver-existing .card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  margin-bottom: 40px;
+}
+.silver-existing h2 {
+  font-size: 22px;
+  line-height: 1.35;
+}
+.silver-existing h3 {
+  font-size: 18px;
+}
+.silver-existing p {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.silver-existing .hint,
+.silver-existing .quiet,
+.silver-existing .pill,
+.silver-existing .word-footer {
+  font-size: 14px;
+}
+.silver-existing .hint {
+  line-height: 1.55;
+}
+.silver-existing .eyebrow {
+  display: none;
+}
+.silver-existing .primary,
+.silver-existing .secondary,
+.silver-existing .danger {
+  border-radius: 8px;
+  padding: 12px 20px;
+  gap: 8px;
+}
+.silver-existing .primary {
+  background: var(--silver-sage);
+  color: white;
+}
+.silver-existing .secondary {
+  background: transparent;
+  border: 1px solid #aab6ac;
+}
+.silver-existing input,
+.silver-existing textarea,
+.silver-existing select {
+  background: #fff;
+  border-radius: 8px;
+  border-color: #aab6ac;
+}
+.silver-existing .segmented {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--silver-line);
+  padding: 0 0 12px;
+  gap: 8px;
+}
+.silver-existing .segmented button {
+  border-radius: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  padding: 10px 16px;
+}
+.silver-existing .segmented button[aria-pressed="true"] {
+  background: var(--silver-tint);
+  box-shadow: none;
+}
+.silver-existing .pair-note {
+  padding: 16px 0;
+  background: transparent;
+}
+.silver-existing .upload-zone {
+  border: 1px dashed #aab6ac;
+  background: white;
+  border-radius: 8px;
+  padding: 32px;
+}
+.silver-existing .preview-card {
+  border-top: 1px solid var(--silver-line);
+  padding-top: 32px;
+}
+.silver-existing .preview-row {
+  background: transparent;
+  border-radius: 0;
+  border-bottom: 1px solid var(--silver-line);
+  padding: 24px 0;
+}
+.silver-existing .preview-row label {
+  margin-bottom: 0;
+}
+.silver-existing .search {
+  max-width: 520px;
+  margin-bottom: 24px;
+  background: white;
+  border-radius: 8px;
+}
+.silver-existing .word-grid {
+  display: block;
+}
+.silver-existing .word-card {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(220px, 2fr) auto;
+  column-gap: 32px;
+  row-gap: 6px;
+  border-bottom: 1px solid var(--silver-line);
+  padding: 24px 0;
+  margin: 0;
+}
+.word-card > .row {
+  grid-column: 3;
+  grid-row: 1 / 4;
+  align-self: start;
+  flex-direction: column;
+  gap: 8px;
+}
+.silver-existing .word-card h2 {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 24px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.word-card .word-part {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: 14px;
+}
+.silver-existing .word-card h3 {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.silver-existing .word-card .example {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  margin: 0;
+  font-size: 16px;
+  min-height: auto;
+  overflow-wrap: anywhere;
+}
+.silver-existing .word-footer {
+  grid-column: 1 / -1;
+  border: 0;
+  padding-top: 8px;
+  margin: 0;
+  justify-content: flex-start;
+  gap: 20px;
+}
+.silver-existing .pill {
+  border-radius: 4px;
+  background: var(--silver-tint);
+  padding: 4px 8px;
+}
+.word-actions button {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+.silver-existing dialog {
+  border-radius: 12px;
+  background: var(--silver-paper);
+  width: min(480px, calc(100% - 32px));
+  padding: 24px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+}
+.silver-existing dialog h2 {
+  font-size: 24px;
+}
+.silver-existing .tutor-card {
+  border: 1px solid var(--silver-line);
+  border-radius: 12px;
+  background: white;
+  overflow: hidden;
+}
+.silver-existing .tutor-toolbar {
+  background: transparent;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--silver-line);
+}
+.silver-existing .tutor-toolbar .icon-box {
+  display: none;
+}
+.silver-existing .conversation-picker {
+  margin: 20px 24px 0;
+}
+.silver-existing .messages {
+  min-height: 260px;
+  max-height: 480px;
+  padding: 24px;
+}
+.silver-existing .message {
+  max-width: 90%;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 20px;
+  background: #f5f7f3;
+}
+.silver-existing .message.user {
+  background: var(--silver-tint);
+}
+.silver-existing .message p {
+  margin-bottom: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.silver-existing .message > span {
+  font-size: 12px;
+  font-weight: 700;
+}
+.silver-existing .tutor-welcome {
+  padding: 32px 0;
+  max-width: 520px;
+  margin: auto;
+}
+.silver-existing .tutor-welcome h2 {
+  font-size: 24px;
+}
+.silver-existing .prompt-chip {
+  background: transparent;
+  border: 1px solid var(--silver-line);
+  border-radius: 8px;
+  min-height: 44px;
+  font-size: 14px;
+}
+.silver-existing .chat-input {
+  padding: 16px 24px;
+  background: transparent;
+  border-top: 1px solid var(--silver-line);
+}
+.silver-existing .tutor-card > .hint,
+.silver-existing .tutor-card > .error {
+  margin: 0;
+  padding: 0 24px 20px;
+}
+.silver-existing .privacy-card {
+  padding-top: 24px;
+  border-top: 1px solid var(--silver-line);
+}
+.silver-existing .privacy-card .icon-box {
+  display: none;
+}
+.silver-existing table th,
+.silver-existing table td {
+  font-size: 14px;
+  padding: 16px 12px;
+}
+.silver-existing table th {
+  background: var(--silver-tint);
+}
+.pippa {
+  padding-top: 64px;
+  text-align: center;
+}
+.pippa-trigger {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 208px;
+  padding: 0;
+  border-radius: 8px;
+}
+.pippa-trigger img {
+  image-rendering: pixelated;
+  width: 192px;
+  height: 192px;
+  object-fit: contain;
+}
+.pippa-trigger > span {
+  font-size: 14px;
+  font-weight: 650;
+  padding: 16px 0 8px;
+}
+.pippa-trigger > span > span {
+  color: var(--silver-muted);
+  padding-left: 4px;
+}
+.pippa > p {
+  font-size: 14px;
+  line-height: 20px;
+  margin: 0;
+}
+.pippa-hop {
+  animation: pippa-hop 260ms var(--silver-ease) 1;
+}
+@keyframes pippa-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  45% {
+    transform: translateY(-8px);
+  }
+}
+.wardrobe-dialog {
+  text-align: left;
+  width: min(680px, calc(100% - 32px));
+}
+.wardrobe-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.wardrobe-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 12px 8px;
+  border: 1px solid var(--silver-line);
+  border-radius: 8px;
+  min-width: 0;
+}
+.wardrobe-options button[aria-pressed="true"] {
+  background: var(--silver-tint);
+  border-color: var(--silver-sage);
+}
+.wardrobe-options button:disabled {
+  opacity: 0.65;
+}
+.wardrobe-options img {
+  image-rendering: pixelated;
+  width: 96px;
+  height: 96px;
+  object-fit: contain;
+}
+.wardrobe-options strong {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.wardrobe-options span {
+  font-size: 12px;
+  margin-top: 4px;
+}
+.wardrobe-dialog .wardrobe-note {
+  font-size: 14px;
+  margin-top: 24px;
+  margin-bottom: 0;
+}
+.earned-note {
+  margin-top: 12px !important;
+  color: var(--silver-sage) !important;
+  font-size: 14px !important;
+}
+.progress-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) 208px;
+  justify-content: space-between;
+  gap: 48px;
+}
+.progress-summary {
+  margin: 0 0 40px;
+}
+.progress-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--silver-line);
+}
+.progress-summary dd {
+  margin: 0;
+  font-weight: 650;
+}
+.progress-section {
+  padding: 0 0 32px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--silver-line);
+}
+.progress-section h2 {
+  font-size: 22px;
+}
+.progress-section p {
+  font-size: 16px;
+}
+.progress-section .hint {
+  font-size: 14px;
+}
+.activity-list,
+.milestone-list,
+.earned-words {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.activity-list li {
+  display: grid;
+  grid-template-columns: 112px 1fr 84px;
+  gap: 16px;
+  align-items: center;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.activity-list li > span:last-child {
+  text-align: right;
+}
+.activity-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #e8ece6;
+  overflow: hidden;
+}
+.activity-track > span {
+  display: block;
+  height: 100%;
+  background: #7d9683;
+}
+.milestone-list li,
+.earned-words li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  font-size: 14px;
+  border-bottom: 1px solid var(--silver-line);
+}
+.milestone-list li:last-child {
+  border-bottom: 0;
+}
+.progress-section summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 14px;
+}
+.expression-work {
+  max-width: 640px;
+}
+.expression-picker {
+  max-width: 320px;
+}
+.expression-cue {
+  margin: 32px 0;
+}
+.silver-existing .expression-cue h2 {
+  font-size: 40px;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.expression-cue p {
+  margin: 8px 0;
+}
+.expression-cue .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.expression-work label[for="spoken-text"] {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  gap: 16px;
+}
+.input-source {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--silver-muted);
+}
+.expression-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.expression-result {
+  padding: 20px 0;
+  border-top: 1px solid var(--silver-line);
+  margin-top: 24px;
+}
+.expression-result strong {
+  color: var(--silver-sage);
+}
+.expression-result p {
+  margin: 8px 0;
+}
+.expression-privacy {
+  margin-top: 32px;
+  max-width: 600px;
+}
+@media (max-width: 760px) {
+  .silver-existing .word-card {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 20px;
+  }
+  .word-card > .row {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    flex-direction: row;
+  }
+  .silver-existing .word-card h2 {
+    grid-row: 2;
+  }
+  .word-card .word-part {
+    grid-row: 3;
+  }
+  .silver-existing .word-card h3 {
+    grid-row: 2;
+  }
+  .silver-existing .word-card .example {
+    grid-row: 3;
+  }
+  .progress-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .pippa {
+    align-self: center;
+    padding-top: 8px;
+  }
+}
+@media (max-width: 640px) {
+  .silver-existing .page-heading {
+    margin-bottom: 24px;
+  }
+  .silver-existing .card {
+    padding: 0;
+  }
+  .silver-existing .segmented {
+    flex-wrap: wrap;
+  }
+  .silver-existing .segmented button {
+    padding: 10px;
+  }
+  .silver-existing .word-card {
+    padding: 20px 0;
+  }
+  .silver-existing .word-card h2 {
+    font-size: 21px;
+  }
+  .silver-existing .word-card h3 {
+    font-size: 16px;
+  }
+  .silver-existing .word-card .example {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    padding-top: 8px;
+  }
+  .silver-existing .word-footer {
+    font-size: 12px;
+  }
+  .silver-existing .tutor-toolbar {
+    padding: 16px;
+  }
+  .silver-existing .conversation-picker {
+    margin: 16px;
+  }
+  .silver-existing .messages {
+    padding: 16px;
+    max-height: 420px;
+  }
+  .silver-existing .message {
+    max-width: 100%;
+  }
+  .silver-existing .chat-input {
+    padding: 16px;
+  }
+  .silver-existing .tutor-card > .hint {
+    padding: 0 16px 16px;
+  }
+  .pippa-trigger img {
+    width: 144px;
+    height: 144px;
+  }
+  .pippa-trigger > span {
+    padding-top: 12px;
+  }
+  .wardrobe-options {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .activity-list li {
+    grid-template-columns: 96px 1fr 76px;
+    gap: 12px;
+  }
+  .progress-summary {
+    font-size: 14px;
+  }
+  .milestone-list li {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  .silver-existing .expression-cue h2 {
+    font-size: 32px;
+  }
+  .expression-actions .primary {
+    flex-grow: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pippa-hop {
+    animation: none;
+  }
+}

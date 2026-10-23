@@ -1,0 +1,24 @@
+-- Immutable Wordgrove MVP v1 schema, from baseline 589de81.
+CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), learning TEXT NOT NULL, native TEXT NOT NULL);
+INSERT OR IGNORE INTO settings VALUES(1,'English','Ukrainian');
+CREATE TABLE IF NOT EXISTS words (
+ id TEXT PRIMARY KEY, term TEXT NOT NULL, normalized TEXT NOT NULL, translation TEXT NOT NULL,
+ example TEXT NOT NULL, part TEXT NOT NULL, learning TEXT NOT NULL, native TEXT NOT NULL, source TEXT NOT NULL,
+ created INTEGER NOT NULL, due INTEGER NOT NULL, interval REAL NOT NULL DEFAULT 0, ease REAL NOT NULL DEFAULT 2.5,
+ reviews INTEGER NOT NULL DEFAULT 0, UNIQUE(normalized,learning,native));
+CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES sessions(id),
+ word_id TEXT NOT NULL, version INTEGER NOT NULL, expected TEXT NOT NULL, prompt TEXT NOT NULL,
+ options TEXT NOT NULL, submitted INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY REFERENCES items(id),
+ word_id TEXT NOT NULL, answer TEXT NOT NULL, requested_rating TEXT NOT NULL, rating TEXT NOT NULL,
+ correct INTEGER NOT NULL, created INTEGER NOT NULL, result TEXT NOT NULL, learning TEXT NOT NULL, native TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, xp INTEGER NOT NULL, created INTEGER NOT NULL, learning TEXT NOT NULL, native TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, mode TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id),
+ role TEXT NOT NULL, content TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS usage (id TEXT PRIMARY KEY, operation TEXT NOT NULL, model TEXT NOT NULL,
+ input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, latency INTEGER NOT NULL, success INTEGER NOT NULL, created INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS words_due ON words(due);
+CREATE INDEX IF NOT EXISTS events_created ON events(created);
+PRAGMA user_version = 1;
