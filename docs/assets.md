@@ -11,7 +11,7 @@ Exact prompts: [approved base study](pippa-pixel-base-prompt.txt) and [wardrobe 
 - Approved base: `exec-2a6350a2-bcec-4e6d-b3cb-5cbcb0b2e7e9.png`
 - Wardrobe source: `exec-f33f8f67-420c-4baf-8183-b1290dc750b9.png`
 
-Sharp cropped the generated sprites, used one common source-to-native scale (0.10), placed them on 48×48 canvases with a shared foot baseline (row 42; pleased hop row 40), removed partial-alpha fringe and quantized to eleven flat colors. Costumes were not independently stretched to fill their boxes. Final pixels have only alpha 0/255. Rendering uses nearest-neighbor/pixelated scaling at 192 px desktop, 144 px mobile and 96 px wardrobe. These are normalized generated raster sprites, not a claim of hand-drawn pixel authorship. Previous rejected artwork is excluded from the shipped public bundle and retained only in local ignored archives. No separate third-party stock-art license is asserted for generated Pippa images.
+Sharp cropped the generated sprites, used one common source-to-native scale (0.10), placed them on 48×48 canvases with a shared foot baseline (row 42; pleased hop row 40), removed partial-alpha fringe and quantized to eleven flat colors. Costumes were not independently stretched to fill their boxes. Final pixels have only alpha 0/255. Rendering uses nearest-neighbor/pixelated scaling at 192 px desktop, 144 px on standard mobile screens, and 96 px in active mobile quizzes and the wardrobe. These are normalized generated raster sprites, not a claim of hand-drawn pixel authorship. Previous rejected artwork is excluded from the shipped public bundle and retained only in local ignored archives. No separate third-party stock-art license is asserted for generated Pippa images.
 
 ## Canonical face correction — 2026-10-23
 

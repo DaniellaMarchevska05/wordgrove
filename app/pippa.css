@@ -277,6 +277,7 @@
   border-radius: 8px;
 }
 .pippa-trigger img {
+  --pippa-pixel: 4px;
   image-rendering: pixelated;
   width: 192px;
   height: 192px;
@@ -297,15 +298,46 @@
   margin: 0;
 }
 .pippa-hop {
-  animation: pippa-hop 260ms var(--silver-ease) 1;
+  animation: pippa-hop 260ms steps(1, end) 1;
 }
 @keyframes pippa-hop {
   0%,
   100% {
     transform: translateY(0);
   }
-  45% {
-    transform: translateY(-8px);
+  20%,
+  60% {
+    transform: translateY(calc(-1 * var(--pippa-pixel)));
+  }
+  40% {
+    transform: translateY(calc(-2 * var(--pippa-pixel)));
+  }
+  80% {
+    transform: translateY(0);
+  }
+}
+.pippa-answer-correct {
+  animation: pippa-hop 240ms steps(1, end) 1;
+}
+.pippa-answer-incorrect {
+  animation: pippa-wobble 240ms steps(1, end) 1;
+}
+@keyframes pippa-wobble {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(calc(-1 * var(--pippa-pixel)));
+  }
+  40% {
+    transform: translateX(var(--pippa-pixel));
+  }
+  60% {
+    transform: translateX(calc(-1 * var(--pippa-pixel)));
+  }
+  80% {
+    transform: translateX(0);
   }
 }
 .wardrobe-dialog {
@@ -574,6 +606,7 @@
     padding: 0 16px 16px;
   }
   .pippa-trigger img {
+    --pippa-pixel: 3px;
     width: 144px;
     height: 144px;
   }
@@ -602,7 +635,84 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pippa-hop {
+  .pippa-hop,
+  .pippa-answer-correct,
+  .pippa-answer-incorrect {
     animation: none;
+  }
+}
+
+/* Keep the same mounted companion in flow beside active mobile quiz feedback. */
+@media (max-width: 640px) {
+  .practice-layout.quiz-active {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px;
+    gap: 0 12px;
+  }
+  .quiz-active .practice-work,
+  .quiz-active .recall-form {
+    display: contents;
+  }
+  .quiz-active .practice-session-line,
+  .quiz-active .practice-progress,
+  .quiz-active .practice-cue,
+  .quiz-active .silver-options,
+  .quiz-active .recall-label,
+  .quiz-active .practice-action-row,
+  .quiz-active .recall-form > .silver-error,
+  .quiz-active .practice-fixture-note,
+  .quiz-active .practice-refresh-note {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .quiz-active .practice-session-line {
+    grid-row: 1;
+  }
+  .quiz-active .practice-progress {
+    grid-row: 2;
+  }
+  .quiz-active .practice-cue {
+    grid-row: 3;
+  }
+  .quiz-active .silver-options,
+  .quiz-active .recall-label {
+    grid-row: 4;
+  }
+  .quiz-active .recall-response {
+    grid-column: 1;
+    grid-row: 5;
+    min-width: 0;
+  }
+  .quiz-active .recall-form > .silver-error {
+    grid-row: 6;
+  }
+  .quiz-active .practice-action-row {
+    grid-row: 7;
+  }
+  .quiz-active .practice-fixture-note {
+    grid-row: 8;
+  }
+  .quiz-active .practice-refresh-note {
+    grid-row: 9;
+  }
+  .quiz-active .pippa {
+    grid-column: 2;
+    grid-row: 5;
+    align-self: end;
+    width: 96px;
+    min-width: 0;
+    padding-top: 0;
+  }
+  .quiz-active .pippa-trigger {
+    width: 96px;
+  }
+  .quiz-active .pippa-trigger img {
+    --pippa-pixel: 2px;
+    width: 96px;
+    height: 96px;
+  }
+  .quiz-active .pippa-trigger > span,
+  .quiz-active .pippa > p {
+    display: none;
   }
 }

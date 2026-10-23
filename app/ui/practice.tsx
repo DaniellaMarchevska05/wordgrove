@@ -244,7 +244,9 @@ export default function Practice(
         </nav>
         <span>{state.progress.due} due</span>
       </div>
-      <div className="practice-layout">
+      <div
+        className={`practice-layout ${kind === "quiz" && active ? "quiz-active" : ""}`}
+      >
         <div className="practice-work">
           {!session ? (
             <div className="practice-ready">
@@ -615,6 +617,14 @@ export default function Practice(
           {...props}
           mood={
             kind === "review" && result && !result.correct ? "curious" : "calm"
+          }
+          quizItemId={kind === "quiz" && !done ? item?.id : undefined}
+          quizVerdict={
+            kind === "quiz" && !done && result
+              ? result.correct
+                ? "correct"
+                : "incorrect"
+              : undefined
           }
           celebrate={
             done
