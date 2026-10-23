@@ -1,5 +1,6 @@
 "use client";
 import type { PanelProps } from "./types";
+import SkillProgress from "./skill-progress";
 import Pippa from "./pippa";
 
 export default function ProgressPanel(props: PanelProps) {
@@ -34,6 +35,7 @@ export default function ProgressPanel(props: PanelProps) {
               </dd>
             </div>
           </dl>
+          <SkillProgress />
           <section className="progress-section">
             <h2>Practice this week</h2>
             <ol className="activity-list">

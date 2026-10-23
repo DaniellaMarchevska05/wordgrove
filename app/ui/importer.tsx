@@ -110,7 +110,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             <FileText size={17} /> Paste text
           </button>
           <button aria-pressed={tab === "file"} onClick={() => setTab("file")}>
-            <Upload size={17} /> Image or audio
+            <Upload size={17} /> Image, PDF or audio
           </button>
           <button
             aria-pressed={tab === "manual"}
@@ -173,15 +173,16 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               </span>
               <h3>Choose one image or recording</h3>
               <p>
-                One PNG, JPEG, WebP image or WAV, MP3, M4A, WebM audio.
+                One PNG, JPEG, WebP image, PDF, or WAV, MP3, M4A, WebM audio.
                 <br />
-                Up to 5 MB · static images up to 16 MP · audio up to 2 minutes.
+                Up to 5 MB · PDF up to 10 pages / 12,000 text characters ·
+                static images up to 16 MP · audio up to 2 minutes.
               </p>
               <label className="secondary file-label">
-                Choose image or audio
+                Choose image, PDF or audio
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,audio/mp4,audio/webm"
+                  accept="application/pdf,image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,audio/mp4,audio/webm"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
               </label>
@@ -190,7 +191,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             <p className="hint">
               Live AI only. Files are validated and sent to OpenAI for
               extraction/transcription; originals are not saved locally. API
-              billing applies.{" "}
+              billing applies. PDF pages, including scanned images, count toward
+              provider tokens.{" "}
               {state.liveConfigured
                 ? "Server key is configured."
                 : "No server API key is configured."}

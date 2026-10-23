@@ -5,6 +5,7 @@ import { Settings2, X } from "lucide-react";
 import Importer from "./importer";
 import Library from "./library";
 import Practice from "./practice";
+import LessonPanel from "./lesson-panel";
 import TutorPanel from "./tutor-panel";
 import Speaking from "./speaking";
 import Settings from "./settings";
@@ -94,7 +95,7 @@ export default function Wordgrove() {
   const props = state
     ? { state, refresh, notify: setNotice, go, changePreferences }
     : null;
-  const practice = tab === "Review" || tab === "Quiz";
+  const practice = tab === "Review" || tab === "Quiz" || tab === "Lesson";
   return (
     <div className="silver-shell">
       <a className="skip-link" href="#main">
@@ -173,6 +174,11 @@ export default function Wordgrove() {
               </>
             )}
           </section>
+        ) : tab === "Lesson" ? (
+          <LessonPanel
+            key={`lesson:${state.preferences.learning}:${state.preferences.native}`}
+            {...props!}
+          />
         ) : practice ? (
           <Practice
             key={`${tab}:${state.preferences.learning}:${state.preferences.native}`}

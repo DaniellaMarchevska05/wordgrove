@@ -37,6 +37,7 @@ export type Tab =
   | "Import"
   | "Review"
   | "Quiz"
+  | "Lesson"
   | "Tutor"
   | "Speaking"
   | "Settings";

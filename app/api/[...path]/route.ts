@@ -1,3 +1,21 @@
+import {
+  audioPrompt,
+  coachRecording,
+  coachingHistory,
+} from "@/lib/audio-coaching";
+import { validatePdf } from "@/lib/pdf";
+import { startLesson } from "@/lib/lessons";
+import {
+  preparationRequest,
+  recoverPaidJobs,
+  activeLesson,
+  readLesson,
+  submitLessonStep,
+  exposeLessonStep,
+  pauseLesson,
+  abandonLesson,
+  skillProgress,
+} from "@/lib/lesson-store";
 import { z, ZodError } from "zod";
 import { guard, boundedBody, jsonBody, HttpError } from "@/lib/security";
 import {
@@ -50,8 +68,19 @@ function reply(value: unknown, status = 200) {
 async function handle(request: Request, mutation: boolean) {
   try {
     guard(request, mutation);
+    if (mutation) recoverPaidJobs(db);
     const path = new URL(request.url).pathname.split("/").at(-1);
     if (!mutation) {
+      if (path === "lesson") {
+        const p = preferences(),
+          requested = new URL(request.url).searchParams.get("id");
+        const lessonId = requested
+          ? id.parse(requested)
+          : activeLesson(db, p)?.id;
+        return reply(lessonId ? readLesson(db, lessonId, p) : null);
+      }
+      if (path === "coaching") return reply(coachingHistory(db, preferences()));
+      if (path === "skills") return reply(skillProgress(db, preferences()));
       if (path === "state")
         return reply({
           words: words(),
@@ -70,14 +99,47 @@ async function handle(request: Request, mutation: boolean) {
         });
       throw new HttpError(404, "Route not found.");
     }
+    if (path === "audio-coach") {
+      const pair = preferences();
+      const bytes = await boundedBody(request, 2 * 1024 * 1024 + 16384);
+      const parsed = await new Request("http://127.0.0.1", {
+        method: "POST",
+        headers: { "content-type": request.headers.get("content-type") || "" },
+        body: bytes,
+      }).formData();
+      const entries = [...parsed.entries()];
+      if (
+        entries.length !== 3 ||
+        entries.filter(([key]) => key === "file").length !== 1 ||
+        entries.filter(([key]) => key === "promptId").length !== 1 ||
+        entries.filter(([key]) => key === "consent").length !== 1 ||
+        !(parsed.get("file") instanceof File) ||
+        parsed.get("consent") !== "true"
+      )
+        throw new HttpError(
+          400,
+          "Send one WAV/MP3, its prompt ID and explicit paid consent.",
+        );
+      return reply(
+        await coachRecording(
+          db,
+          pair,
+          id.parse(parsed.get("promptId")),
+          parsed.get("file") as File,
+          true,
+        ),
+      );
+    }
     if (path === "extract") {
       if (extractionBusy)
         throw new HttpError(429, "An import is already running. Please wait.");
       extractionBusy = true;
+      const p = preferences();
       try {
         let text = "",
           mode: "demo" | "live" = "live",
-          image: Buffer | undefined;
+          image: Buffer | undefined,
+          pdf: Buffer | undefined;
         if (
           request.headers.get("content-type")?.startsWith("multipart/form-data")
         ) {
@@ -94,9 +156,15 @@ async function handle(request: Request, mutation: boolean) {
             !(entries[0][1] instanceof File)
           )
             throw new HttpError(400, "Upload exactly one file.");
-          const media = await validateMedia(entries[0][1]);
-          if (media.kind === "image") image = media.buffer;
-          else text = await transcribe(media.buffer, media.mime);
+          if (entries[0][1].type === "application/pdf") {
+            const validated = await validatePdf(entries[0][1]);
+            pdf = validated.buffer;
+            text = validated.info.text;
+          } else {
+            const media = await validateMedia(entries[0][1]);
+            if (media.kind === "image") image = media.buffer;
+            else text = await transcribe(media.buffer, media.mime);
+          }
         } else {
           const body = z
             .object({
@@ -108,7 +176,6 @@ async function handle(request: Request, mutation: boolean) {
           text = body.text;
           mode = body.mode;
         }
-        const p = preferences();
         if (
           mode === "demo" &&
           (p.learning !== "English" || p.native !== "Ukrainian")
@@ -120,7 +187,7 @@ async function handle(request: Request, mutation: boolean) {
         const result =
           mode === "demo"
             ? demoExtract(text)
-            : await extractWords(text, p, image);
+            : await extractWords(text, p, image, pdf);
         return reply({
           words: extractionSchema.parse({ words: result }).words,
           mode,
@@ -132,6 +199,60 @@ async function handle(request: Request, mutation: boolean) {
       }
     }
     const body = await jsonBody(request);
+    if (path === "coaching-status") {
+      z.object({}).strict().parse(body);
+      return reply(coachingHistory(db, preferences()));
+    }
+    if (path === "audio-prompt") {
+      const v = z.object({ wordId: id }).strict().parse(body);
+      return reply(audioPrompt(db, preferences(), v.wordId));
+    }
+    if (path === "lesson-prepare") {
+      const v = z.object({ lessonId: id }).strict().parse(body),
+        pair = preferences();
+      const saved = preparationRequest(db, v.lessonId, pair);
+      return reply(await startLesson(saved.requestId, saved.mode, pair));
+    }
+    if (path === "lesson-start") {
+      const v = z
+        .object({ requestId: id, mode: z.enum(["free", "live"]) })
+        .strict()
+        .parse(body);
+      const pair = preferences();
+      return reply(await startLesson(v.requestId, v.mode, pair));
+    }
+    if (path === "lesson-answer") {
+      const v = z
+        .object({ lessonId: id, stepId: id, answer: z.string().max(2000) })
+        .strict()
+        .parse(body);
+      return reply(
+        submitLessonStep(db, v.lessonId, v.stepId, preferences(), v.answer),
+      );
+    }
+    if (path === "lesson-expose") {
+      const v = z
+        .object({ lessonId: id, stepId: id, kind: z.enum(["hint", "reveal"]) })
+        .strict()
+        .parse(body);
+      return reply(
+        exposeLessonStep(db, v.lessonId, v.stepId, preferences(), v.kind),
+      );
+    }
+    if (path === "lesson-state") {
+      const v = z
+          .object({
+            lessonId: id,
+            action: z.enum(["pause", "resume", "abandon", "read"]),
+          })
+          .strict()
+          .parse(body),
+        p = preferences();
+      if (v.action === "abandon") abandonLesson(db, v.lessonId, p);
+      else if (v.action !== "read")
+        pauseLesson(db, v.lessonId, p, v.action === "pause");
+      return reply(readLesson(db, v.lessonId, p));
+    }
     if (path === "outfit") {
       const v = z
         .object({ outfit: z.enum(outfits) })
@@ -229,10 +350,14 @@ async function handle(request: Request, mutation: boolean) {
     }
     if (path === "tutor") {
       const v = z
-        .object({ id, text: z.string().trim().min(1).max(2000) })
+        .object({
+          id,
+          text: z.string().trim().min(1).max(2000),
+          focusWordId: id.optional(),
+        })
         .strict()
         .parse(body);
-      return reply(await tutorTurn(v.id, v.text));
+      return reply(await tutorTurn(v.id, v.text, v.focusWordId));
     }
     throw new HttpError(404, "Route not found.");
   } catch (error) {

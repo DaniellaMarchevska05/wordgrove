@@ -1,3 +1,4 @@
+import { migrateLessons, syncMeanings, updateMeaning } from "./lesson-store";
 import { HttpError } from "./security";
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
@@ -54,6 +55,7 @@ CREATE INDEX IF NOT EXISTS events_created ON events(created);
 `);
 // An existing prototype may have additive tables. Never downgrade its version.
 migrateCompanion(db);
+migrateLessons(db);
 export type Word = WordInput & {
   id: string;
   learning: string;
@@ -117,6 +119,7 @@ export function addWords(
         );
       added += result.changes;
     }
+    syncMeanings(db);
     if (added) event("plant", added * 5, Date.now(), p);
     return { added, duplicates: input.length - added };
   })();
@@ -124,6 +127,7 @@ export function addWords(
 export function updateWord(id: string, w: WordInput) {
   return db
     .transaction(() => {
+      updateMeaning(db, id, w.term, w.translation, w.example, w.part);
       const result = db
         .prepare(
           "UPDATE words SET term=?,normalized=?,translation=?,example=?,part=? WHERE id=?",
@@ -138,8 +142,7 @@ export function deleteWord(id: string) {
   if (!db.prepare("DELETE FROM words WHERE id=?").run(id).changes)
     throw new HttpError(400, "Word not found.");
 }
-export function progress(now = Date.now()) {
-  const p = preferences();
+export function progress(now = Date.now(), p = preferences()) {
   const list = words().filter(
     (w) => w.learning === p.learning && w.native === p.native,
   );

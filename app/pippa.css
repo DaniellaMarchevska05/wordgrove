@@ -716,3 +716,124 @@
     display: none;
   }
 }
+
+/* Lessons use the same quiet practice surface and retain a stable reading width. */
+.lesson-work {
+  min-width: 0;
+}
+.lesson-work select,
+.lesson-work textarea {
+  width: 100%;
+  margin: 8px 0 16px;
+}
+.lesson-work textarea {
+  min-height: 100px;
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--silver-border, #d8ddd7);
+  border-radius: 8px;
+  resize: vertical;
+}
+.lesson-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 14px;
+  margin-bottom: 24px;
+}
+.lesson-step-title {
+  font-size: 28px;
+  margin: 0 0 20px;
+}
+.lesson-prompt,
+.lesson-reading {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.lesson-reading {
+  padding: 20px 0;
+  border-block: 1px solid #e2e6df;
+}
+.lesson-tokens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lesson-tokens button {
+  padding: 10px 14px;
+  min-height: 44px;
+  border: 1px solid #ccd4c9;
+  border-radius: 6px;
+}
+.lesson-assembled {
+  min-height: 56px;
+  overflow-wrap: anywhere;
+}
+.lesson-action {
+  margin-top: 24px;
+}
+.lesson-work .practice-response {
+  margin-top: 24px;
+  overflow-wrap: anywhere;
+}
+.lesson-work details {
+  margin-top: 24px;
+}
+.lesson-reveal {
+  font-size: 24px;
+}
+@media (max-width: 600px) {
+  .lesson-page .practice-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lesson-page .pippa-companion {
+    justify-self: center;
+  }
+}
+.lesson-work input {
+  width: 100%;
+  margin: 8px 0 16px;
+  font: inherit;
+  padding: 12px;
+  border: 1px solid var(--silver-line);
+  border-radius: 8px;
+}
+.lesson-skill-list {
+  list-style: none;
+  padding: 0;
+}
+.lesson-skill-list li {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--silver-line);
+  overflow-wrap: anywhere;
+}
+.tutor-voice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin: 16px 0;
+  font-size: 14px;
+}
+.tutor-voice span {
+  flex: 1;
+  min-width: 160px;
+}
+.audio-consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 16px 0;
+}
+.audio-consent input {
+  width: auto;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+.audio-coach .lesson-reading {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
