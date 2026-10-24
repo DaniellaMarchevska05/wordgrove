@@ -14,6 +14,14 @@ import {
   type SetAnswer,
   type SetReceipt,
 } from "./set-types";
+import {
+  cacheDefinitions,
+  definitionContract,
+  resolveDefinitions,
+  validateDefinition,
+  type ManualDefinition,
+  type FrozenDefinition,
+} from "./definitions";
 type Db = Database.Database;
 type Run = {
   id: string;
@@ -66,8 +74,21 @@ export function migrateSets(db: Db) {
  CREATE TABLE IF NOT EXISTS lesson_set_stages(id TEXT PRIMARY KEY,lesson_id TEXT NOT NULL,position INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,choices TEXT NOT NULL,text TEXT NOT NULL,UNIQUE(lesson_id,position));
  CREATE TABLE IF NOT EXISTS lesson_set_members(item_id TEXT PRIMARY KEY,stage_id TEXT NOT NULL,word_id TEXT,UNIQUE(stage_id,word_id));
  CREATE TABLE IF NOT EXISTS lesson_set_exposure(lesson_id TEXT NOT NULL,word_id TEXT NOT NULL,generation INTEGER NOT NULL,revision INTEGER NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(lesson_id,word_id));`);
-    if ((db.pragma("user_version", { simple: true }) as number) < 5)
-      db.pragma("user_version=5");
+    const manifestColumns = db
+      .prepare("PRAGMA table_info(lesson_set_manifests)")
+      .all() as { name: string }[];
+    for (const [name, sql] of Object.entries({
+      matching_contract: "TEXT NOT NULL DEFAULT 'translations-v1'",
+      definitions: "TEXT NOT NULL DEFAULT '[]'",
+      manual_definitions: "TEXT NOT NULL DEFAULT '[]'",
+    }))
+      if (!manifestColumns.some((c) => c.name === name))
+        db.exec(`ALTER TABLE lesson_set_manifests ADD COLUMN ${name} ${sql}`);
+    db.exec(
+      `CREATE TABLE IF NOT EXISTS word_definitions(word_id TEXT NOT NULL,learning TEXT NOT NULL,native TEXT NOT NULL,generation INTEGER NOT NULL,revision INTEGER NOT NULL,contract TEXT NOT NULL,definition TEXT NOT NULL,provenance TEXT NOT NULL,created INTEGER NOT NULL,version INTEGER NOT NULL,PRIMARY KEY(word_id,learning,native,generation,revision,contract));`,
+    );
+    if ((db.pragma("user_version", { simple: true }) as number) < 6)
+      db.pragma("user_version=6");
   }).immediate();
 }
 function run(db: Db, id: string, p: Preferences) {
@@ -95,6 +116,7 @@ export function reserveSet(
   wordIds: string[],
   name = "",
   now = Date.now(),
+  manualDefinitions?: ManualDefinition[],
 ) {
   if (
     wordIds.length < 1 ||
@@ -102,16 +124,41 @@ export function reserveSet(
     new Set(wordIds).size !== wordIds.length
   )
     throw new HttpError(400, "Select 1–20 different words without duplicates.");
-  const fingerprint = payloadDigest(
-    JSON.stringify({ format: setFormat, pair: p, mode, wordIds, name }),
-  );
   return db
     .transaction(() => {
       const prior = db
         .prepare(
-          "SELECT r.*,m.request_fingerprint FROM lesson_runs r LEFT JOIN lesson_set_manifests m ON m.lesson_id=r.id WHERE r.request_id=?",
+          "SELECT r.*,m.request_fingerprint,m.matching_contract FROM lesson_runs r LEFT JOIN lesson_set_manifests m ON m.lesson_id=r.id WHERE r.request_id=?",
         )
-        .get(requestId) as (Run & { request_fingerprint: string }) | undefined;
+        .get(requestId) as
+        | (Run & { request_fingerprint: string; matching_contract: string })
+        | undefined;
+      const modern = prior
+        ? prior.matching_contract === definitionContract
+        : manualDefinitions !== undefined;
+      if (prior && !modern && manualDefinitions?.length)
+        throw new HttpError(
+          409,
+          "An earlier request cannot accept new definition inputs.",
+        );
+      const fingerprint = payloadDigest(
+        JSON.stringify({
+          format: setFormat,
+          pair: p,
+          mode,
+          wordIds,
+          name,
+          ...(modern
+            ? {
+                matchingContract: definitionContract,
+                manualDefinitions: [...(manualDefinitions ?? [])].sort(
+                  (a, b) =>
+                    wordIds.indexOf(a.wordId) - wordIds.indexOf(b.wordId),
+                ),
+              }
+            : {}),
+        }),
+      );
       if (prior) {
         if (prior.request_fingerprint !== fingerprint)
           throw new HttpError(
@@ -140,6 +187,16 @@ export function reserveSet(
           );
         return row;
       });
+      const resolved = modern
+        ? resolveDefinitions(db, targets, p, manualDefinitions)
+        : [];
+      const missing = resolved.filter((d) => !d.definition);
+      if (mode === "free" && missing.length)
+        throw new HttpError(
+          400,
+          `Add ${p.learning} definitions for: ${missing.map((d) => targets.find((w) => w.id === d.wordId)!.term).join(", ")}. Or explicitly choose Live AI.`,
+        );
+      cacheDefinitions(db, p, resolved, now);
       const id = randomUUID();
       db.prepare(
         "INSERT INTO lesson_runs(id,request_id,learning,native,mode,format,status,targets,created,updated) VALUES(?,?,?,?,?,?,'generating',?,?,?)",
@@ -154,10 +211,15 @@ export function reserveSet(
         now,
         now,
       );
-      db.prepare("INSERT INTO lesson_set_manifests VALUES(?,?,?)").run(
+      db.prepare(
+        "INSERT INTO lesson_set_manifests(lesson_id,request_fingerprint,name,matching_contract,definitions,manual_definitions) VALUES(?,?,?,?,?,?)",
+      ).run(
         id,
         fingerprint,
         name,
+        modern ? definitionContract : "translations-v1",
+        JSON.stringify(resolved),
+        JSON.stringify(manualDefinitions ?? []),
       );
       return { id, created: true };
     })
@@ -197,6 +259,29 @@ export function publishSet(
         502,
         "Set content must cover every selected word exactly once.",
       );
+    const modern =
+      definitionManifest(db, id).matching_contract === definitionContract;
+    if (modern) {
+      const frozen = JSON.parse(
+        definitionManifest(db, id).definitions,
+      ) as FrozenDefinition[];
+      for (const d of frozen)
+        if (
+          d.definition &&
+          content.words.find((c) => c.wordId === d.wordId)!.definition !==
+            d.definition
+        )
+          throw new HttpError(
+            409,
+            "Prepared content changed a frozen definition.",
+          );
+    }
+    if (modern)
+      for (const w of targets)
+        validateDefinition(
+          content.words.find((c) => c.wordId === w.id)!.definition,
+          w,
+        );
     let position = 0;
     const stage = (
       kind: Stage["kind"],
@@ -257,7 +342,7 @@ export function publishSet(
     ]);
     stage(
       "match",
-      "Match the meanings",
+      modern ? "Match the definitions" : "Match the meanings",
       targets.map((w) => ({
         kind: "match",
         wordId: w.id,
@@ -273,7 +358,12 @@ export function publishSet(
     );
     const gaps = targets.map((w) => {
       const c = content.words.find((c) => c.wordId === w.id)!;
-      return gapDefinition(w, c.example, c.gapAnswerForm);
+      return gapDefinition(
+        w,
+        c.example,
+        c.gapAnswerForm,
+        modern ? c.definition : undefined,
+      );
     });
     stage(
       "gap",
@@ -307,7 +397,11 @@ export function publishSet(
       [],
       content.source === "live"
         ? content.dialogue + "\n\n" + content.story
-        : content.words.map((w) => w.example).join("\n\n"),
+        : content.words
+            .map(
+              (w) => w.example || (modern ? `Definition: ${w.definition}` : ""),
+            )
+            .join("\n\n"),
     );
     stage("discussion", "Make it a conversation", [
       { kind: "discussion", prompt: content.questions.join("\n") },
@@ -369,6 +463,11 @@ export function readSet(db: Db, id: string, p: Preferences) {
   return {
     id,
     format: setFormat,
+    matchingContract: definitionManifest(db, id).matching_contract,
+    matchingLabel:
+      definitionManifest(db, id).matching_contract === definitionContract
+        ? "Match the definitions"
+        : "Earlier translation practice",
     mode: row.mode,
     status: row.status,
     pair: p,
@@ -606,10 +705,107 @@ export function setPreparation(db: Db, id: string, p: Preferences) {
     requestId: row.request_id,
     mode: row.mode,
     wordIds: (JSON.parse(row.targets) as LessonTarget[]).map((w) => w.id),
-    name: (
-      db
-        .prepare("SELECT name FROM lesson_set_manifests WHERE lesson_id=?")
-        .get(id) as { name: string }
-    ).name,
+    name: definitionManifest(db, id).name,
+    manualDefinitions:
+      definitionManifest(db, id).matching_contract === definitionContract
+        ? (JSON.parse(
+            definitionManifest(db, id).manual_definitions,
+          ) as ManualDefinition[])
+        : undefined,
   };
+}
+
+export function definitionManifest(db: Db, id: string) {
+  return db
+    .prepare("SELECT * FROM lesson_set_manifests WHERE lesson_id=?")
+    .get(id) as {
+    name: string;
+    matching_contract: string;
+    definitions: string;
+    manual_definitions: string;
+  };
+}
+export function previewDefinitions(db: Db, p: Preferences, wordIds: string[]) {
+  if (
+    wordIds.length < 1 ||
+    wordIds.length > 20 ||
+    new Set(wordIds).size !== wordIds.length
+  )
+    throw new HttpError(400, "Select 1–20 different words.");
+  // Meanings are synchronized by word mutations, not by this read-only preparation lookup.
+  const targets = wordIds.map((id) => {
+    const w = db
+      .prepare(
+        "SELECT w.*,m.generation,m.revision FROM words w JOIN word_meanings m ON m.word_id=w.id WHERE w.id=? AND w.learning=? AND w.native=?",
+      )
+      .get(id, p.learning, p.native) as LessonTarget | undefined;
+    if (!w)
+      throw new HttpError(
+        409,
+        "A selected word changed or belongs to another language pair.",
+      );
+    return w;
+  });
+  return resolveDefinitions(db, targets, p);
+}
+export type WorksheetRow = {
+  itemId: string;
+  answer: { kind: "text"; text: string };
+};
+export function submitSetWorksheet(
+  db: Db,
+  id: string,
+  stageId: string,
+  p: Preferences,
+  rows: WorksheetRow[],
+  now = Date.now(),
+) {
+  return db
+    .transaction(() => {
+      const owner = run(db, id, p),
+        stage = db
+          .prepare("SELECT * FROM lesson_set_stages WHERE id=? AND lesson_id=?")
+          .get(stageId, id) as Stage | undefined;
+      if (!stage || stage.kind !== "gap")
+        throw new HttpError(400, "This is not a worksheet stage.");
+      const members = items(db, id).filter((i) => i.stage_id === stageId);
+      if (
+        rows.length !== members.length ||
+        rows.some(
+          (r, i) =>
+            r.itemId !== members[i].id ||
+            r.answer.kind !== "text" ||
+            !r.answer.text.trim() ||
+            r.answer.text.length > 300,
+        )
+      )
+        throw new HttpError(
+          400,
+          "Submit every worksheet row once in the issued order.",
+        );
+      let unresolved = false;
+      // Check every original payload before entering the insertion loop.
+      for (const r of rows) {
+        const prior = db
+          .prepare(
+            "SELECT payload FROM lesson_receipts WHERE step_id=? AND lesson_id=?",
+          )
+          .get(r.itemId, id) as { payload: string } | undefined;
+        if (prior && prior.payload !== JSON.stringify(r.answer))
+          throw new HttpError(
+            409,
+            "Conflicting worksheet retry. Keep every original answer, including saved mistakes.",
+          );
+        if (!prior) unresolved = true;
+      }
+      if (unresolved) {
+        if (owner.status !== "active" || stage.position !== owner.cursor)
+          throw new HttpError(409, "This worksheet is not current.");
+        assertTargets(db, JSON.parse(owner.targets), p);
+      }
+      return rows.map((r) =>
+        submitSetItem(db, id, stageId, r.itemId, p, r.answer, now),
+      );
+    })
+    .immediate();
 }

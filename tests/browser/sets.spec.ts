@@ -30,6 +30,45 @@ const samples = [
     "noun",
   ],
 ];
+const definitions: Record<string, string> = {
+  intention: "A plan or purpose that someone means to carry out.",
+  nurture:
+    "To care for and encourage someone or something so it can grow or develop.",
+  resilient:
+    "Able to recover or become strong again after difficulty or damage.",
+  wander: "To move from place to place without a fixed route or purpose.",
+  glimpse: "A quick, brief look at someone or something.",
+  flourish: "To grow or develop well and successfully.",
+  inhale: "To draw air into the lungs.",
+  exhale: "To send air out of the lungs.",
+  gently: "In a soft and careful way, without force.",
+  awareness:
+    "Knowledge or understanding that something exists or is happening.",
+};
+async function definitionInputs(
+  request: APIRequestContext,
+  words: { id: string; term: string }[],
+) {
+  const preview = (await (
+    await request.post("/api/set-definitions", {
+      headers,
+      data: { wordIds: words.map((w) => w.id) },
+    })
+  ).json()) as {
+    wordId: string;
+    generation: number;
+    revision: number;
+    definition?: string;
+  }[];
+  return preview
+    .filter((d) => !d.definition)
+    .map((d) => ({
+      wordId: d.wordId,
+      generation: d.generation,
+      revision: d.revision,
+      definition: definitions[words.find((w) => w.id === d.wordId)!.term],
+    }));
+}
 async function fresh(request: APIRequestContext) {
   await request.post("/api/preferences", {
     headers,
@@ -79,6 +118,17 @@ async function enter(page: Page) {
 }
 async function start(page: Page) {
   await enter(page);
+  await expect(page.locator(".set-definitions")).toBeVisible();
+  await expect(
+    page.getByText("Checking saved definitions…", { exact: true }),
+  ).toBeHidden();
+  for (const [term, definition] of Object.entries(definitions)) {
+    const field = page.getByRole("textbox", {
+      name: `${term} · English definition`,
+      exact: true,
+    });
+    if (await field.count()) await field.fill(definition);
+  }
   await page
     .getByRole("button", { name: "Start 10-word lesson", exact: true })
     .click();
@@ -92,7 +142,9 @@ async function pair(page: Page, view: View, index: number, wrong = false) {
   const item = view.stage!.items[index],
     target = view.targets.find((w) => w.id === item.wordId)!,
     meaning = view.stage!.choices.find((c) =>
-      wrong ? c.label !== target.translation : c.label === target.translation,
+      wrong
+        ? c.label !== definitions[target.term]
+        : c.label === definitions[target.term],
     )!;
   await page.locator(`.set-word[data-item-id="${item.id}"]`).click();
   await page.locator(`.set-meaning[data-choice-id="${meaning.id}"]`).click();
@@ -144,13 +196,38 @@ test("ten selected words stay together through overview/matching/gaps/classes/re
   );
   await expect(page.locator(".set-worksheet>li")).toHaveCount(10);
   await expect(page.getByLabel("Word bank").locator("span")).toHaveCount(10);
+  let checks = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/set-worksheet")) checks++;
+  });
   for (const item of view.stage!.items) {
     const word = words.find((w) => w.id === item.wordId)!;
-    const row = page.locator(`.set-worksheet>li[data-item-id="${item.id}"]`);
-    await row.getByRole("textbox").fill(word.term);
-    await row.getByRole("button", { name: "Check row", exact: true }).click();
-    await expect(row.getByRole("textbox")).toBeDisabled();
+    await page
+      .locator(`.set-worksheet>li[data-item-id="${item.id}"]`)
+      .getByRole("textbox")
+      .fill(word.term);
   }
+  expect(checks).toBe(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Lesson", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Resume this set", exact: true })
+    .click();
+  for (const item of view.stage!.items)
+    await expect(page.locator(`#gap-${item.id}`)).toHaveValue(
+      words.find((w) => w.id === item.wordId)!.term,
+    );
+  expect(checks).toBe(0);
+  await page
+    .getByRole("button", { name: "Check answers", exact: true })
+    .click();
+  await expect(
+    page.getByText(
+      "Worksheet checked. 10/10 correct. Your first answers are saved.",
+    ),
+  ).toBeVisible();
+  expect(checks).toBe(1);
+  await expect(page.locator(".set-worksheet input:disabled")).toHaveCount(10);
   await next(page).click();
   await expect(
     page.getByRole("heading", { name: "Sort the word classes", exact: true }),
@@ -251,9 +328,11 @@ test("matching keyboard handoff completes two pairs via Tab/Enter, held Enter ca
   for (let index = 0; index < 2; index++) {
     await page.keyboard.press("Enter");
     await expect(page.locator(".set-meaning").first()).toBeFocused();
-    const expected = view.targets.find(
-        (w) => w.id === view.stage!.items[index].wordId,
-      )!.translation,
+    const expected =
+        definitions[
+          view.targets.find((w) => w.id === view.stage!.items[index].wordId)!
+            .term
+        ],
       choice = view.stage!.choices.findIndex((c) => c.label === expected);
     for (let tab = 0; tab < choice; tab++) await page.keyboard.press("Tab");
     await page.keyboard.down("Enter");
@@ -297,7 +376,8 @@ test("lost board receipt retries immutable pair once, restores Retry then unreso
   const item = view.stage!.items[0],
     choice = view.stage!.choices.find(
       (c) =>
-        c.label === view.targets.find((w) => w.id === item.wordId)!.translation,
+        c.label ===
+        definitions[view.targets.find((w) => w.id === item.wordId)!.term],
     )!;
   await page.locator(".set-word").first().click();
   await page.locator(`[data-choice-id="${choice.id}"]`).click();
@@ -322,7 +402,12 @@ test("set API ordered fingerprint, concurrent receipts, strict authority and gua
     requestId = crypto.randomUUID();
   const result = await request.post("/api/set-start", {
     headers,
-    data: { requestId, mode: "free", wordIds: ids },
+    data: {
+      requestId,
+      mode: "free",
+      wordIds: ids,
+      manualDefinitions: await definitionInputs(request, words),
+    },
   });
   expect(result.status()).toBe(200);
   let view = (await result.json()) as View;
@@ -360,7 +445,8 @@ test("set API ordered fingerprint, concurrent receipts, strict authority and gua
     item = stage.items[0],
     choice = stage.choices.find(
       (c) =>
-        c.label === view.targets.find((w) => w.id === item.wordId)!.translation,
+        c.label ===
+        definitions[view.targets.find((w) => w.id === item.wordId)!.term],
     )!;
   const data = {
     lessonId: view.id,
@@ -427,6 +513,7 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
           requestId: crypto.randomUUID(),
           mode: "free",
           wordIds: words.map((w) => w.id),
+          manualDefinitions: await definitionInputs(request, words),
         },
       })
     ).json()) as View;
@@ -538,4 +625,227 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
   await expect(
     page.getByRole("button", { name: "Send message", exact: true }),
   ).toBeEnabled();
+});
+
+async function worksheet(request: APIRequestContext) {
+  const words = await fresh(request),
+    input = await definitionInputs(request, words);
+  let v = (await (
+    await request.post("/api/set-start", {
+      headers,
+      data: {
+        requestId: crypto.randomUUID(),
+        mode: "free",
+        wordIds: words.map((w) => w.id),
+        manualDefinitions: input,
+      },
+    })
+  ).json()) as View;
+  v = await (
+    await request.post("/api/set-next", {
+      headers,
+      data: { lessonId: v.id, stageId: v.stage!.id },
+    })
+  ).json();
+  for (const i of v.stage!.items) {
+    const target = v.targets.find((w) => w.id === i.wordId)!;
+    const choice = v.stage!.choices.find(
+      (c) => c.label === definitions[target.term],
+    )!;
+    expect(
+      (
+        await request.post("/api/set-item", {
+          headers,
+          data: {
+            lessonId: v.id,
+            stageId: v.stage!.id,
+            itemId: i.id,
+            answer: { kind: "choice", choiceId: choice.id },
+          },
+        })
+      ).status(),
+    ).toBe(200);
+  }
+  v = await (
+    await request.post("/api/set-next", {
+      headers,
+      data: { lessonId: v.id, stageId: v.stage!.id },
+    })
+  ).json();
+  const payload = {
+    lessonId: v.id,
+    stageId: v.stage!.id,
+    rows: v.stage!.items.map((i) => ({
+      itemId: i.id,
+      answer: {
+        kind: "text",
+        text: words.find((w) => w.id === i.wordId)!.term,
+      },
+    })),
+  };
+  return { view: v, payload };
+}
+async function resumeWorksheet(page: Page) {
+  await enter(page);
+  await page
+    .getByRole("button", { name: "Resume this set", exact: true })
+    .click();
+  await expect(page.locator(".set-worksheet input")).toHaveCount(10);
+}
+
+test("worksheet unknown save locks all answers; exact keyboard retry recovers once without held-key continuation", async ({
+  page,
+  request,
+}) => {
+  const { view, payload } = await worksheet(request);
+  await resumeWorksheet(page);
+  const sent: unknown[] = [];
+  let failRead = false;
+  await page.route("**/api/set-worksheet", async (route) => {
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1) {
+      expect((await route.fetch()).status()).toBe(200);
+      failRead = true;
+      await route.abort("failed");
+    } else await route.continue();
+  });
+  await page.route("**/api/set-lesson?*", async (route) => {
+    if (failRead) {
+      failRead = false;
+      await route.fulfill({
+        status: 503,
+        json: { error: "Readback unavailable" },
+      });
+    } else await route.continue();
+  });
+  for (const row of payload.rows)
+    await page.locator(`#gap-${row.itemId}`).fill(row.answer.text);
+  await page
+    .getByRole("button", { name: "Check answers", exact: true })
+    .press("Enter");
+  const retry = page.getByRole("button", {
+    name: "Retry same answers",
+    exact: true,
+  });
+  await expect(retry).toBeFocused();
+  await expect(page.locator(".set-worksheet input:disabled")).toHaveCount(10);
+  await page.keyboard.down("Enter");
+  await expect(next(page)).toBeFocused();
+  await page.keyboard.down("Enter");
+  expect((await current(request)).cursor).toBe(2);
+  await page.keyboard.up("Enter");
+  expect(sent).toHaveLength(2);
+  expect(sent[0]).toEqual(sent[1]);
+  expect(
+    (await current(request)).receipts.filter((r) =>
+      payload.rows.some((x) => x.itemId === r.itemId),
+    ),
+  ).toHaveLength(10);
+  await next(page).click();
+  expect((await current(request)).cursor).toBe(3);
+  expect(view.stage!.kind).toBe("gap");
+});
+
+test("a competing complete worksheet wins authoritatively; loser clears pending lock through readback and reload", async ({
+  page,
+  request,
+}) => {
+  const { payload } = await worksheet(request);
+  await resumeWorksheet(page);
+  for (const row of payload.rows)
+    await page.locator(`#gap-${row.itemId}`).fill(row.answer.text);
+  await page.route("**/api/set-worksheet", async (route) => {
+    const winner = structuredClone(payload);
+    winner.rows[0].answer.text = "a saved mistake";
+    expect(
+      (
+        await request.post("/api/set-worksheet", { headers, data: winner })
+      ).status(),
+    ).toBe(200);
+    await route.continue();
+  });
+  await page
+    .getByRole("button", { name: "Check answers", exact: true })
+    .click();
+  await expect(
+    page.locator(".set-lesson-page .error-text[role=alert]"),
+  ).toHaveText(
+    "Another submission was already saved; your changes were not submitted.",
+  );
+  await expect(page.locator(`#gap-${payload.rows[0].itemId}`)).toHaveValue(
+    "a saved mistake",
+  );
+  await expect(next(page)).toBeEnabled();
+  await page.reload();
+  await resumeWorksheet(page);
+  await expect(next(page)).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Retry same answers", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.locator(`#gap-${payload.rows[0].itemId}`)).toHaveValue(
+    "a saved mistake",
+  );
+  await next(page).click();
+  expect((await current(request)).cursor).toBe(3);
+});
+
+test("worksheet API rejects partial/foreign/per-row submissions; concurrent conflicting full batches commit exactly one winner", async ({
+  request,
+}) => {
+  const { view, payload } = await worksheet(request);
+  expect(
+    (
+      await request.post("/api/set-item", {
+        headers,
+        data: {
+          lessonId: view.id,
+          stageId: view.stage!.id,
+          itemId: payload.rows[0].itemId,
+          answer: payload.rows[0].answer,
+        },
+      })
+    ).status(),
+  ).toBe(409);
+  for (const rows of [
+    payload.rows.slice(1),
+    [...payload.rows].reverse(),
+    [...payload.rows.slice(0, -1), payload.rows[0]],
+  ])
+    expect(
+      (
+        await request.post("/api/set-worksheet", {
+          headers,
+          data: { ...payload, rows },
+        })
+      ).status(),
+    ).toBe(400);
+  const different = structuredClone(payload);
+  different.rows[0].answer.text = "a competing answer";
+  const results = await Promise.all([
+    request.post("/api/set-worksheet", { headers, data: payload }),
+    request.post("/api/set-worksheet", { headers, data: different }),
+  ]);
+  expect(results.map((r) => r.status()).sort()).toEqual([200, 409]);
+  const state = await current(request);
+  expect(state.cursor).toBe(2);
+  expect(
+    state.receipts.filter((r) =>
+      payload.rows.some((row) => row.itemId === r.itemId),
+    ),
+  ).toHaveLength(10);
+  const winner = results[0].status() === 200 ? payload : different;
+  expect(
+    (
+      await request.post("/api/set-worksheet", { headers, data: winner })
+    ).status(),
+  ).toBe(200);
+  await request.post("/api/set-next", {
+    headers,
+    data: { lessonId: view.id, stageId: view.stage!.id },
+  });
+  expect(
+    (
+      await request.post("/api/set-worksheet", { headers, data: winner })
+    ).status(),
+  ).toBe(200);
 });

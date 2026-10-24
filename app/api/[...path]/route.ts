@@ -5,6 +5,9 @@ import {
   submitSetItem,
   continueSet,
   setPreparation,
+  definitionManifest,
+  previewDefinitions,
+  submitSetWorksheet,
 } from "@/lib/set-store";
 import { setAnswerSchema } from "@/lib/set-types";
 import {
@@ -223,6 +226,41 @@ async function handle(request: Request, mutation: boolean) {
       const v = z.object({ wordId: id }).strict().parse(body);
       return reply(audioPrompt(db, preferences(), v.wordId));
     }
+    if (path === "set-definitions") {
+      const v = z
+        .object({ wordIds: z.array(id).min(1).max(20) })
+        .strict()
+        .parse(body);
+      return reply(previewDefinitions(db, preferences(), v.wordIds));
+    }
+    if (path === "set-worksheet") {
+      const v = z
+        .object({
+          lessonId: id,
+          stageId: id,
+          rows: z
+            .array(
+              z
+                .object({
+                  itemId: id,
+                  answer: z
+                    .object({
+                      kind: z.literal("text"),
+                      text: z.string().min(1).max(300),
+                    })
+                    .strict(),
+                })
+                .strict(),
+            )
+            .min(1)
+            .max(20),
+        })
+        .strict()
+        .parse(body);
+      return reply(
+        submitSetWorksheet(db, v.lessonId, v.stageId, preferences(), v.rows),
+      );
+    }
     if (path === "set-start") {
       const v = z
           .object({
@@ -230,11 +268,33 @@ async function handle(request: Request, mutation: boolean) {
             mode: z.enum(["free", "live"]),
             wordIds: z.array(id).min(1).max(20),
             name: z.string().trim().max(80).default(""),
+            manualDefinitions: z
+              .array(
+                z
+                  .object({
+                    wordId: id,
+                    generation: z.number().int().nonnegative(),
+                    revision: z.number().int().nonnegative(),
+                    definition: z.string().trim().min(8).max(180),
+                  })
+                  .strict(),
+              )
+              .max(20)
+              .optional(),
           })
           .strict()
           .parse(body),
         p = preferences();
-      return reply(await startSet(v.requestId, v.mode, p, v.wordIds, v.name));
+      return reply(
+        await startSet(
+          v.requestId,
+          v.mode,
+          p,
+          v.wordIds,
+          v.name,
+          v.manualDefinitions ?? [],
+        ),
+      );
     }
     if (path === "set-item") {
       const v = z
@@ -246,6 +306,19 @@ async function handle(request: Request, mutation: boolean) {
         })
         .strict()
         .parse(body);
+      readSet(db, v.lessonId, preferences());
+      const item = db
+        .prepare(
+          "SELECT definition FROM lesson_steps WHERE id=? AND lesson_id=?",
+        )
+        .get(v.itemId, v.lessonId) as { definition: string } | undefined;
+      if (
+        definitionManifest(db, v.lessonId).matching_contract ===
+          "definitions-v1" &&
+        item &&
+        JSON.parse(item.definition).kind === "gap"
+      )
+        throw new HttpError(409, "Check the whole worksheet together.");
       return reply(
         submitSetItem(
           db,
@@ -297,6 +370,7 @@ async function handle(request: Request, mutation: boolean) {
           p,
           saved.wordIds,
           saved.name,
+          saved.manualDefinitions,
         ),
       );
     }
