@@ -837,3 +837,225 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Whole-set lessons keep all words together, with ordinary keyboard buttons. */
+.set-lesson-page {
+  max-width: 1100px;
+}
+.set-selection {
+  max-width: 760px;
+}
+.set-selection input:not([type="checkbox"]),
+.set-selection select,
+.set-lesson-page textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  margin: 8px 0 20px;
+  padding: 12px;
+  border: 1px solid var(--silver-line);
+  border-radius: 8px;
+}
+.set-select-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 24px;
+  margin: 20px 0 28px;
+}
+.set-select-list label {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 8px 0;
+}
+.set-select-list label > span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.set-select-list input {
+  margin-top: 7px;
+}
+.set-select-list label span span {
+  color: var(--silver-muted);
+  font-size: 14px;
+}
+.set-stage-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin: 28px 0 16px;
+}
+.set-overview {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0;
+}
+.set-overview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  border-bottom: 1px solid var(--silver-line);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.set-match-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px;
+  margin: 24px 0;
+}
+.set-match-row {
+  min-height: 48px;
+  margin-bottom: 8px;
+}
+.set-match-row button {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid var(--silver-line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.set-match-row button[aria-pressed="true"],
+.set-bank button[aria-pressed="true"] {
+  border: 2px solid var(--silver-sage);
+  background: var(--silver-tint);
+}
+.set-item-feedback {
+  display: block;
+  min-height: 28px;
+  font-size: 14px;
+  padding-top: 5px;
+  color: var(--silver-sage);
+  overflow-wrap: anywhere;
+}
+.set-item-feedback.needs-review {
+  color: var(--silver-error);
+}
+.set-bank {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 28px;
+}
+.set-bank > span,
+.set-bank button {
+  border: 1px solid var(--silver-line);
+  border-radius: 6px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+.set-bank button {
+  min-height: 44px;
+}
+.set-worksheet {
+  padding-left: 24px;
+}
+.set-worksheet li {
+  padding: 16px 0 24px;
+  border-bottom: 1px solid var(--silver-line);
+  overflow-wrap: anywhere;
+}
+.set-gap-answer {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+.set-gap-answer input {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  border: 1px solid var(--silver-line);
+  border-radius: 6px;
+  padding: 10px;
+}
+.set-gap-answer button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--silver-line);
+  border-radius: 6px;
+}
+.set-class-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.set-class-board section {
+  min-width: 0;
+  border: 1px solid var(--silver-line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.set-class-board section > button {
+  width: 100%;
+  min-height: 48px;
+  font: inherit;
+  font-weight: 650;
+}
+.set-class-board ul {
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+.set-stage-action {
+  margin: 28px 0;
+}
+.set-lesson-page .pippa {
+  margin: 24px auto;
+}
+.set-lesson-page textarea {
+  min-height: 120px;
+}
+.set-legacy {
+  margin: 16px 0;
+}
+@media (max-width: 600px) {
+  .set-select-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .set-match-board {
+    gap: 12px;
+  }
+  .set-match-row button {
+    padding: 10px;
+    font-size: 14px;
+  }
+  .set-match-row {
+    min-height: 48px;
+  }
+  .set-overview li {
+    gap: 16px;
+  }
+  .set-class-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .set-class-board section:last-child {
+    grid-column: 1/-1;
+  }
+}
+
+.set-word {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.set-meaning {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+}
+.set-meaning.is-paired {
+  background: var(--silver-tint);
+}
+.set-pair-code {
+  font-size: 12px;
+  color: var(--silver-sage);
+  font-weight: 700;
+}
+.set-match-message {
+  min-height: 48px;
+  font-size: 14px;
+}

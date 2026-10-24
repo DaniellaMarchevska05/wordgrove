@@ -5,6 +5,21 @@ import { useDictation, useBrowserVoice } from "./browser-speech";
 import { api, type PanelProps } from "./types";
 type Message = { role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh }: PanelProps) {
+  const [setPointer, setSetPointer] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : sessionStorage.getItem("wordgrove-set-focus") || "",
+  );
+  const [contextState, setContextState] = useState<
+    "none" | "pending" | "failed" | "ready"
+  >(() => (setPointer ? "pending" : "none"));
+  const contextGeneration = useRef(0);
+  const [lessonSetId, setSetId] = useState("");
+  const contextBlocked =
+    contextState === "pending" ||
+    contextState === "failed" ||
+    (!!setPointer && !lessonSetId);
+  const [setTerms, setSetTerms] = useState<string[]>([]);
   const [focusWordId, setFocusWordId] = useState("");
   const focusWords = state.words.filter(
     (w) =>
@@ -35,6 +50,35 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     // The conversation ID is a local pointer; the server checks its durable record.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  async function loadContext(pointer: string) {
+    const generation = ++contextGeneration.current;
+    setContextState("pending");
+    try {
+      const view = await api<{ targets: { term: string }[] }>(
+        `set-lesson?id=${encodeURIComponent(pointer)}`,
+      );
+      if (generation !== contextGeneration.current) return;
+      setSetId(pointer);
+      setSetTerms(view.targets.map((w) => w.term));
+      setContextState("ready");
+    } catch {
+      if (generation === contextGeneration.current) setContextState("failed");
+    }
+  }
+  useEffect(() => {
+    if (setPointer) void loadContext(setPointer);
+    return () => {
+      contextGeneration.current++;
+    };
+  }, [setPointer]);
+  function clearSet() {
+    contextGeneration.current++;
+    setSetPointer("");
+    setSetId("");
+    setSetTerms([]);
+    setContextState("none");
+    sessionStorage.removeItem("wordgrove-set-focus");
+  }
   async function load(value: string) {
     if (loading.current) return;
     loading.current = true;
@@ -56,7 +100,13 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     }
   }
   async function send() {
-    if (!text.trim() || loading.current || dictation.listening) return;
+    if (
+      !text.trim() ||
+      loading.current ||
+      dictation.listening ||
+      contextBlocked
+    )
+      return;
     loading.current = true;
     setBusy(true);
     setError("");
@@ -76,6 +126,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         id: activeId,
         text,
         ...(focusWordId ? { focusWordId } : {}),
+        ...(lessonSetId ? { setId: lessonSetId } : {}),
       });
       setMessages((previous) => [
         ...previous,
@@ -151,6 +202,32 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             </button>
           </div>
         </div>
+        {contextState === "pending" && (
+          <p role="status">Loading your complete vocabulary set…</p>
+        )}
+        {contextState === "failed" && (
+          <div role="alert">
+            <p>
+              Your set context could not load. Your draft and saved set pointer
+              are preserved.
+            </p>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => void loadContext(setPointer)}
+            >
+              Retry context
+            </button>
+          </div>
+        )}
+        {contextState === "ready" && (
+          <p className="hint">Vocabulary set: {setTerms.join(" · ")}</p>
+        )}
+        {setPointer && (
+          <button className="silver-link" disabled={busy} onClick={clearSet}>
+            Use general chat instead
+          </button>
+        )}
         <label className="inline-label">
           Focus word (optional)
           <select
@@ -284,7 +361,9 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           <button
             className="primary icon-button"
             aria-label="Send message"
-            disabled={busy || dictation.listening || !text.trim()}
+            disabled={
+              busy || dictation.listening || !text.trim() || contextBlocked
+            }
           >
             <ArrowUp size={21} />
           </button>

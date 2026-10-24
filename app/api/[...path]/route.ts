@@ -1,3 +1,12 @@
+import { startSet } from "@/lib/set-lessons";
+import {
+  activeSet,
+  readSet,
+  submitSetItem,
+  continueSet,
+  setPreparation,
+} from "@/lib/set-store";
+import { setAnswerSchema } from "@/lib/set-types";
 import {
   audioPrompt,
   coachRecording,
@@ -68,9 +77,15 @@ function reply(value: unknown, status = 200) {
 async function handle(request: Request, mutation: boolean) {
   try {
     guard(request, mutation);
-    if (mutation) recoverPaidJobs(db);
+
     const path = new URL(request.url).pathname.split("/").at(-1);
     if (!mutation) {
+      if (path === "set-lesson") {
+        const p = preferences(),
+          requested = new URL(request.url).searchParams.get("id"),
+          value = requested ? id.parse(requested) : activeSet(db, p)?.id;
+        return reply(value ? readSet(db, value, p) : null);
+      }
       if (path === "lesson") {
         const p = preferences(),
           requested = new URL(request.url).searchParams.get("id");
@@ -201,11 +216,89 @@ async function handle(request: Request, mutation: boolean) {
     const body = await jsonBody(request);
     if (path === "coaching-status") {
       z.object({}).strict().parse(body);
+      recoverPaidJobs(db);
       return reply(coachingHistory(db, preferences()));
     }
     if (path === "audio-prompt") {
       const v = z.object({ wordId: id }).strict().parse(body);
       return reply(audioPrompt(db, preferences(), v.wordId));
+    }
+    if (path === "set-start") {
+      const v = z
+          .object({
+            requestId: id,
+            mode: z.enum(["free", "live"]),
+            wordIds: z.array(id).min(1).max(20),
+            name: z.string().trim().max(80).default(""),
+          })
+          .strict()
+          .parse(body),
+        p = preferences();
+      return reply(await startSet(v.requestId, v.mode, p, v.wordIds, v.name));
+    }
+    if (path === "set-item") {
+      const v = z
+        .object({
+          lessonId: id,
+          stageId: id,
+          itemId: id,
+          answer: setAnswerSchema,
+        })
+        .strict()
+        .parse(body);
+      return reply(
+        submitSetItem(
+          db,
+          v.lessonId,
+          v.stageId,
+          v.itemId,
+          preferences(),
+          v.answer,
+        ),
+      );
+    }
+    if (path === "set-next") {
+      const v = z
+        .object({
+          lessonId: id,
+          stageId: id,
+          answer: setAnswerSchema.optional(),
+        })
+        .strict()
+        .parse(body);
+      return reply(
+        continueSet(db, v.lessonId, v.stageId, preferences(), v.answer),
+      );
+    }
+    if (path === "set-state") {
+      const v = z
+          .object({
+            lessonId: id,
+            action: z.enum(["pause", "resume", "abandon", "read"]),
+          })
+          .strict()
+          .parse(body),
+        p = preferences();
+      readSet(db, v.lessonId, p);
+      recoverPaidJobs(db);
+      if (v.action === "abandon") abandonLesson(db, v.lessonId, p);
+      else if (v.action !== "read")
+        pauseLesson(db, v.lessonId, p, v.action === "pause");
+      return reply(readSet(db, v.lessonId, p));
+    }
+    if (path === "set-prepare") {
+      const v = z.object({ lessonId: id }).strict().parse(body),
+        p = preferences(),
+        saved = setPreparation(db, v.lessonId, p);
+      return reply(
+        await startSet(
+          saved.requestId,
+          saved.mode,
+          p,
+          saved.wordIds,
+          saved.name,
+        ),
+      );
     }
     if (path === "lesson-prepare") {
       const v = z.object({ lessonId: id }).strict().parse(body),
@@ -248,6 +341,8 @@ async function handle(request: Request, mutation: boolean) {
           .strict()
           .parse(body),
         p = preferences();
+      readLesson(db, v.lessonId, p);
+      recoverPaidJobs(db);
       if (v.action === "abandon") abandonLesson(db, v.lessonId, p);
       else if (v.action !== "read")
         pauseLesson(db, v.lessonId, p, v.action === "pause");
@@ -354,10 +449,11 @@ async function handle(request: Request, mutation: boolean) {
           id,
           text: z.string().trim().min(1).max(2000),
           focusWordId: id.optional(),
+          setId: id.optional(),
         })
         .strict()
         .parse(body);
-      return reply(await tutorTurn(v.id, v.text, v.focusWordId));
+      return reply(await tutorTurn(v.id, v.text, v.focusWordId, v.setId));
     }
     throw new HttpError(404, "Route not found.");
   } catch (error) {

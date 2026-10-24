@@ -27,6 +27,13 @@ export function migrateLessons(db: Db) {
       CREATE TABLE IF NOT EXISTS audio_prompts(id TEXT PRIMARY KEY,learning TEXT NOT NULL,native TEXT NOT NULL,target TEXT NOT NULL,prompt TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS paid_jobs(id TEXT PRIMARY KEY,owner_id TEXT NOT NULL,operation TEXT NOT NULL,revision TEXT NOT NULL,payload_digest TEXT NOT NULL,learning TEXT NOT NULL,native TEXT NOT NULL,targets TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,dispatched INTEGER,result TEXT,request_id TEXT,error TEXT,UNIQUE(owner_id,operation,revision));
     `);
+    const runColumns = db.prepare("PRAGMA table_info(lesson_runs)").all() as {
+      name: string;
+    }[];
+    if (!runColumns.some((c) => c.name === "format"))
+      db.exec(
+        "ALTER TABLE lesson_runs ADD COLUMN format TEXT NOT NULL DEFAULT 'legacy-v4'",
+      );
     const columns = (
       db.prepare("PRAGMA table_info(word_meanings)").all() as { name: string }[]
     ).map((c) => c.name);
@@ -226,6 +233,7 @@ type RunRow = {
   native: string;
   mode: string;
   status: string;
+  format: string;
   targets: string;
   content: string | null;
   cursor: number;
@@ -248,7 +256,7 @@ function runRow(db: Db, id: string, p: Preferences) {
 export function activeLesson(db: Db, p: Preferences) {
   return db
     .prepare(
-      "SELECT id FROM lesson_runs WHERE learning=? AND native=? AND status IN ('active','paused','generating','unknown') ORDER BY created DESC LIMIT 1",
+      "SELECT id FROM lesson_runs WHERE learning=? AND native=? AND format='legacy-v4' AND status IN ('active','paused','generating','unknown') ORDER BY created DESC LIMIT 1",
     )
     .get(p.learning, p.native) as { id: string } | undefined;
 }
@@ -266,6 +274,7 @@ export function reserveLesson(
         .get(requestId) as RunRow | undefined;
       if (prior) {
         if (
+          prior.format !== "legacy-v4" ||
           prior.learning !== p.learning ||
           prior.native !== p.native ||
           prior.mode !== mode
@@ -355,7 +364,10 @@ export function failLesson(
   ).run(unknown ? "unknown" : "failed", now, id);
 }
 export function readLesson(db: Db, id: string, p: Preferences) {
-  const run = runRow(db, id, p),
+  const check = runRow(db, id, p);
+  if (check.format !== "legacy-v4")
+    throw new HttpError(409, "Open this lesson in the set workspace.");
+  const run = check,
     targets = JSON.parse(run.targets) as LessonTarget[];
   const rows = db
     .prepare("SELECT * FROM lesson_steps WHERE lesson_id=? ORDER BY position")
@@ -496,6 +508,8 @@ export function abandonLesson(
 }
 function currentStep(db: Db, id: string, stepId: string, p: Preferences) {
   const run = runRow(db, id, p);
+  if (run.format !== "legacy-v4")
+    throw new HttpError(409, "Use the set lesson answer route.");
   if (run.status !== "active")
     throw new HttpError(409, "Resume this lesson before continuing.");
   const row = db

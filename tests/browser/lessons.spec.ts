@@ -31,9 +31,15 @@ async function fresh(request: APIRequestContext) {
   ).filter((w) => w.learning === "English" && w.native === "Ukrainian");
 }
 async function open(page: Page) {
+  await page.request.post("/api/lesson-start", {
+    headers,
+    data: { requestId: crypto.randomUUID(), mode: "free" },
+  });
   await page.goto("/");
   await page.getByRole("button", { name: "Lesson", exact: true }).click();
-  await page.getByRole("button", { name: "Start lesson", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+    .click();
   await expect(page.locator(".lesson-step-title")).toBeVisible();
 }
 async function current(request: APIRequestContext) {
@@ -91,6 +97,9 @@ test("free lesson covers every stage, one-tap reading, reload/pause/resume, loca
   ).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Lesson", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Resume lesson", exact: true })
     .click();
@@ -178,6 +187,12 @@ test("free lesson covers every stage, one-tap reading, reload/pause/resume, loca
       await page.setViewportSize({ width: 390, height: 844 });
       await page.reload();
       await page.getByRole("button", { name: "Lesson", exact: true }).click();
+      await page
+        .getByRole("button", {
+          name: "Resume earlier saved lesson",
+          exact: true,
+        })
+        .click();
     }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -313,7 +328,20 @@ test("known failed preparation has fresh-request recovery while never-dispatched
   await fresh(request);
   let starts: string[] = [],
     saved: unknown = null;
-  await page.route("**/api/lesson", (r) => r.fulfill({ json: saved }));
+  const originalLegacy = await (
+    await request.post("/api/lesson-start", {
+      headers,
+      data: { requestId: crypto.randomUUID(), mode: "free" },
+    })
+  ).json();
+  let firstRead = true;
+  await page.route("**/api/lesson", (r) => {
+    if (firstRead) {
+      firstRead = false;
+      return r.fulfill({ json: originalLegacy });
+    }
+    return r.fulfill({ json: saved });
+  });
   await page.route("**/api/lesson-start", async (route) => {
     const v = route.request().postDataJSON();
     starts.push(v.requestId);
@@ -388,6 +416,9 @@ test("known failed preparation has fresh-request recovery while never-dispatched
   await page.reload();
   await page.getByRole("button", { name: "Lesson", exact: true }).click();
   await page
+    .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Resume preparation", exact: true })
     .click();
   await expect(
@@ -403,6 +434,9 @@ test("known failed preparation has fresh-request recovery while never-dispatched
   await page.reload();
   await page.getByRole("button", { name: "Lesson", exact: true }).click();
   await page
+    .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Cancel preparation", exact: true })
     .click();
   await expect(
@@ -412,6 +446,9 @@ test("known failed preparation has fresh-request recovery while never-dispatched
   async function openFailed() {
     await page.goto("/");
     await page.getByRole("button", { name: "Lesson", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+      .click();
     await page
       .getByRole("button", { name: "Start lesson", exact: true })
       .click();
@@ -530,6 +567,9 @@ test("lesson cloze Enter checks once, held Enter cannot Continue, and explicit n
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Lesson", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+    .click();
   const field = page.getByRole("textbox");
   await expect(field).toHaveJSProperty("tagName", "INPUT");
   await field.fill(answerFor(lesson, words));
@@ -670,6 +710,9 @@ test("graded lesson lost response locks exact answer retry, restores keyboard fo
   let failRead = false;
   await page.goto("/");
   await page.getByRole("button", { name: "Lesson", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Resume earlier saved lesson", exact: true })
+    .click();
   await page.route("**/api/lesson-answer", async (route) => {
     payloads.push(route.request().postDataJSON());
     if (payloads.length === 1) {
