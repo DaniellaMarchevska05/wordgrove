@@ -1,12 +1,18 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { readSet } from "@/lib/set-store";
+import type { FrozenDefinition, ManualDefinition } from "@/lib/definitions";
 import type { SetAnswer, SetReceipt } from "@/lib/set-types";
 import { api, type PanelProps } from "./types";
 import Pippa from "./pippa";
 import LegacyLesson from "./lesson-panel";
 import { useBrowserVoice } from "./browser-speech";
 type SetView = ReturnType<typeof readSet>;
+type BatchPayload = {
+  lessonId: string;
+  stageId: string;
+  rows: { itemId: string; answer: { kind: "text"; text: string } }[];
+};
 type Payload = {
   lessonId: string;
   stageId: string;
@@ -24,6 +30,14 @@ export default function SetLessonPanel(props: PanelProps) {
     ),
     [name, setName] = useState(""),
     [mode, setMode] = useState<"free" | "live">("free");
+  const [definitionPreview, setDefinitionPreview] = useState<
+      FrozenDefinition[]
+    >([]),
+    [manual, setManual] = useState<Record<string, string>>({}),
+    [definitionsLoading, setDefinitionsLoading] = useState(true),
+    [definitionsError, setDefinitionsError] = useState("");
+  const [batchRetrying, setBatchRetrying] = useState(false);
+  const batchRetry = useRef<BatchPayload | null>(null);
   const [lesson, setLesson] = useState<SetView | null>(null),
     [open, setOpen] = useState(false),
     [loading, setLoading] = useState(true),
@@ -54,6 +68,29 @@ export default function SetLessonPanel(props: PanelProps) {
     stage = lesson?.stage;
   useEffect(() => {
     let active = true;
+    setDefinitionsLoading(true);
+    setDefinitionsError("");
+    setDefinitionPreview([]);
+    if (!selected.length) {
+      setDefinitionsLoading(false);
+      return;
+    }
+    api<FrozenDefinition[]>("set-definitions", { wordIds: selected })
+      .then((d) => {
+        if (active) setDefinitionPreview(d);
+      })
+      .catch((e) => {
+        if (active) setDefinitionsError(e.message);
+      })
+      .finally(() => {
+        if (active) setDefinitionsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selected, pair.learning, pair.native]);
+  useEffect(() => {
+    let active = true;
     Promise.all([api<SetView | null>("set-lesson"), api<unknown>("lesson")])
       .then(([set, old]) => {
         if (active) {
@@ -74,7 +111,64 @@ export default function SetLessonPanel(props: PanelProps) {
   useEffect(() => {
     focusIntent.current = null;
     setSource(null);
-    setDrafts({});
+    const storageKey =
+      lesson && stage ? `wordgrove-worksheet:${lesson.id}:${stage.id}` : null;
+    let restored: Record<string, string> = {};
+    batchRetry.current = null;
+    setBatchRetrying(false);
+    if (storageKey && stage?.kind === "gap")
+      try {
+        const raw = JSON.parse(localStorage.getItem(storageKey) || "{}");
+        for (const i of stage.items)
+          if (
+            typeof raw.drafts?.[i.id] === "string" &&
+            raw.drafts[i.id].length <= 300
+          )
+            restored[i.id] = raw.drafts[i.id];
+        const rows = raw.pending?.rows;
+        if (
+          raw.pending?.lessonId === lesson!.id &&
+          raw.pending?.stageId === stage.id &&
+          Array.isArray(rows) &&
+          rows.length === stage.items.length &&
+          rows.every(
+            (
+              r: { itemId: string; answer: { kind: string; text: string } },
+              n: number,
+            ) =>
+              r.itemId === stage.items[n].id &&
+              r.answer?.kind === "text" &&
+              typeof r.answer.text === "string" &&
+              r.answer.text.length > 0 &&
+              r.answer.text.length <= 300,
+          )
+        ) {
+          const allSaved = rows.every((r: { itemId: string }) =>
+            lesson!.receipts.some((x) => x.itemId === r.itemId),
+          );
+          const differs = rows.some(
+            (r: { itemId: string; answer: SetAnswer }) =>
+              lesson!.receipts.some(
+                (x) =>
+                  x.itemId === r.itemId &&
+                  JSON.stringify(x.answer) !== JSON.stringify(r.answer),
+              ),
+          );
+          if (!allSaved) {
+            batchRetry.current = raw.pending;
+            setBatchRetrying(true);
+          } else {
+            localStorage.removeItem(storageKey);
+            if (differs)
+              setError(
+                "Another submission was already saved; your changes were not submitted.",
+              );
+          }
+        }
+      } catch {
+        /* Drafts are untrusted optional local state. */
+      }
+    setDrafts(restored);
     setLast(null);
     setReflection("");
     retry.current = null;
@@ -122,7 +216,7 @@ export default function SetLessonPanel(props: PanelProps) {
       else held.current.add(e.key);
     }
   };
-  const locked = busy || retrying;
+  const locked = busy || retrying || batchRetrying;
   const saved = (id: string) => lesson?.receipts.find((r) => r.itemId === id);
   async function start() {
     if (pending.current) return;
@@ -137,6 +231,18 @@ export default function SetLessonPanel(props: PanelProps) {
           mode,
           wordIds: selected,
           name,
+          manualDefinitions: definitionPreview
+            .filter((d) => !d.definition)
+            .filter((d) => manual[d.wordId]?.trim())
+            .map(
+              (d) =>
+                ({
+                  wordId: d.wordId,
+                  generation: d.generation,
+                  revision: d.revision,
+                  definition: manual[d.wordId].trim(),
+                }) satisfies ManualDefinition,
+            ),
         }),
       );
       setOpen(true);
@@ -245,8 +351,123 @@ export default function SetLessonPanel(props: PanelProps) {
       setBusy(false);
     }
   }
+  function storeWorksheet(
+    values: Record<string, string>,
+    payload: BatchPayload | null = batchRetry.current,
+  ) {
+    if (!lesson || !stage) return;
+    try {
+      localStorage.setItem(
+        `wordgrove-worksheet:${lesson.id}:${stage.id}`,
+        JSON.stringify({ drafts: values, pending: payload }),
+      );
+    } catch {
+      /* Optional draft persistence may be unavailable. */
+    }
+  }
+  function acceptWorksheet(receipts: SetReceipt[], payload: BatchPayload) {
+    setLesson((old) =>
+      old
+        ? {
+            ...old,
+            receipts: [
+              ...old.receipts.filter(
+                (r) => !payload.rows.some((x) => x.itemId === r.itemId),
+              ),
+              ...receipts,
+            ],
+          }
+        : old,
+    );
+    setLast({
+      itemId: `${payload.stageId}:worksheet`,
+      answer: { kind: "ack" },
+      correct: receipts.every((r) => r.correct === true),
+      assisted: true,
+      created: Math.max(...receipts.map((r) => r.created)),
+    });
+    batchRetry.current = null;
+    setBatchRetrying(false);
+    storeWorksheet({}, null);
+    focusIntent.current = "retry";
+  }
+  async function checkWorksheet() {
+    if (!lesson || !stage || stage.kind !== "gap" || pending.current) return;
+    const payload = batchRetry.current ?? {
+      lessonId: lesson.id,
+      stageId: stage.id,
+      rows: stage.items.map((i) => ({
+        itemId: i.id,
+        answer: {
+          kind: "text" as const,
+          text:
+            saved(i.id)?.answer.kind === "text"
+              ? (saved(i.id)!.answer as { text: string }).text
+              : (drafts[i.id] || "").trim(),
+        },
+      })),
+    };
+    if (payload.rows.some((r) => !r.answer.text)) return;
+    batchRetry.current = payload;
+    storeWorksheet(drafts, payload);
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      acceptWorksheet(
+        await api<SetReceipt[]>("set-worksheet", payload),
+        payload,
+      );
+    } catch (e) {
+      try {
+        const view = await api<SetView>(`set-lesson?id=${lesson.id}`);
+        const confirmed = payload.rows.map((row) =>
+          view.receipts.find(
+            (r) =>
+              r.itemId === row.itemId &&
+              JSON.stringify(r.answer) === JSON.stringify(row.answer),
+          ),
+        );
+        setLesson(view);
+        if (confirmed.every(Boolean))
+          acceptWorksheet(confirmed as SetReceipt[], payload);
+        else if (
+          payload.rows.every((row) =>
+            view.receipts.some((r) => r.itemId === row.itemId),
+          )
+        ) {
+          batchRetry.current = null;
+          setBatchRetrying(false);
+          storeWorksheet({}, null);
+          setLast(null);
+          setError(
+            "Another submission was already saved; your changes were not submitted.",
+          );
+          focusIntent.current = "retry";
+        } else {
+          setBatchRetrying(true);
+          setError((e as Error).message);
+          focusIntent.current = "retry";
+        }
+      } catch {
+        setBatchRetrying(true);
+        setError((e as Error).message);
+        focusIntent.current = "retry";
+      }
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
   async function next() {
-    if (!lesson || !stage || pending.current || retry.current) return;
+    if (
+      !lesson ||
+      !stage ||
+      pending.current ||
+      retry.current ||
+      batchRetry.current
+    )
+      return;
     pending.current = true;
     setBusy(true);
     setError("");
@@ -325,6 +546,21 @@ export default function SetLessonPanel(props: PanelProps) {
           · original progress preserved
         </p>
       )}
+      {lesson && lesson.matchingContract !== "definitions-v1" && (
+        <div className="set-legacy" role="note">
+          <p>
+            {lesson.matchingLabel}. These saved questions and first answers are
+            unchanged.
+          </p>
+          <button
+            className="silver-link"
+            disabled={busy}
+            onClick={() => void control("abandon")}
+          >
+            Start a new definition lesson
+          </button>
+        </div>
+      )}
       {loading ? (
         <p role="status">Loading your set…</p>
       ) : !lesson ? (
@@ -389,13 +625,58 @@ export default function SetLessonPanel(props: PanelProps) {
               disabled={busy}
               onChange={(e) => setMode(e.target.value as "free" | "live")}
             >
-              <option value="free">Free · saved meanings and examples</option>
+              <option value="free">
+                Free · learning-language definitions and examples
+              </option>
               <option value="live">Live AI · one paid content request</option>
             </select>
           </label>
+          <div className="set-definitions">
+            <p>
+              Matching uses {pair.learning} definitions. Translations appear in
+              the opening list.
+            </p>
+            {definitionsLoading && (
+              <p role="status">Checking saved definitions…</p>
+            )}
+            {definitionsError && <p role="alert">{definitionsError}</p>}
+            {definitionPreview
+              .filter((d) => !d.definition)
+              .map((d) => (
+                <label key={d.wordId}>
+                  {words.find((w) => w.id === d.wordId)?.term} · {pair.learning}{" "}
+                  definition
+                  <input
+                    maxLength={180}
+                    value={manual[d.wordId] || ""}
+                    disabled={busy}
+                    onChange={(e) => {
+                      setManual((v) => ({ ...v, [d.wordId]: e.target.value }));
+                      request.current = null;
+                    }}
+                  />
+                </label>
+              ))}
+            {definitionPreview.some((d) => !d.definition) && (
+              <p>
+                Supply a short definition without the answer word, or explicitly
+                choose Live AI. Manual and model definitions are not
+                dictionary-verified.
+              </p>
+            )}
+          </div>
           <button
             className="silver-primary"
-            disabled={busy || !selected.length}
+            disabled={
+              busy ||
+              !selected.length ||
+              definitionsLoading ||
+              !!definitionsError ||
+              (mode === "free" &&
+                definitionPreview.some(
+                  (d) => !d.definition && !manual[d.wordId]?.trim(),
+                ))
+            }
             onClick={() => void start()}
             onKeyDown={key}
           >
@@ -552,7 +833,11 @@ export default function SetLessonPanel(props: PanelProps) {
             stage && (
               <>
                 <div className="set-stage-heading">
-                  <h2>{stage.title}</h2>
+                  <h2>
+                    {stage.kind === "match"
+                      ? lesson.matchingLabel
+                      : stage.title}
+                  </h2>
                   {board && (
                     <p aria-live="polite">
                       {completed}/{stage.items.length} saved
@@ -562,7 +847,7 @@ export default function SetLessonPanel(props: PanelProps) {
                 {stage.kind === "overview" && (
                   <>
                     <p>
-                      Read every word and its meaning. All exercises in this
+                      Read every word and its translation. All exercises in this
                       lesson are supported practice.
                     </p>
                     <ol className="set-overview">
@@ -578,8 +863,8 @@ export default function SetLessonPanel(props: PanelProps) {
                 {stage.kind === "match" && (
                   <>
                     <p>
-                      Choose a word on the left, then its meaning on the right.
-                      First answers save immediately.
+                      Choose a word on the left, then its definition on the
+                      right. First answers save immediately.
                     </p>
                     <div className="set-match-board">
                       <div aria-label="Words">
@@ -701,10 +986,14 @@ export default function SetLessonPanel(props: PanelProps) {
                         <li key={i.id} data-item-id={i.id}>
                           <label htmlFor={`gap-${i.id}`}>
                             {i.prompt}
-                            {i.translationFallback && (
+                            {(i.translationFallback ||
+                              i.definitionFallback) && (
                               <span className="hint">
                                 {" "}
-                                · translation practice
+                                ·{" "}
+                                {i.definitionFallback
+                                  ? "definition cue"
+                                  : "translation practice"}
                               </span>
                             )}
                           </label>
@@ -727,46 +1016,69 @@ export default function SetLessonPanel(props: PanelProps) {
                                   : drafts[i.id] || ""
                               }
                               disabled={locked || !!saved(i.id)}
-                              onChange={(e) =>
-                                setDrafts((d) => ({
-                                  ...d,
+                              onChange={(e) => {
+                                const values = {
+                                  ...drafts,
                                   [i.id]: e.target.value,
-                                }))
-                              }
+                                };
+                                setDrafts(values);
+                                storeWorksheet(values);
+                              }}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {
                                   key(e);
                                   if (!e.defaultPrevented) {
                                     e.preventDefault();
-                                    if (drafts[i.id]?.trim())
-                                      void submit(i.id, {
-                                        kind: "text",
-                                        text: drafts[i.id],
-                                      });
+                                    const nextItem = stage.items
+                                      .slice(stage.items.indexOf(i) + 1)
+                                      .find((x) => !saved(x.id));
+                                    if (nextItem)
+                                      wordRefs.current
+                                        .get(nextItem.id)
+                                        ?.focus();
+                                    else if (
+                                      stage.items.every(
+                                        (x) =>
+                                          saved(x.id) || drafts[x.id]?.trim(),
+                                      )
+                                    )
+                                      void checkWorksheet();
                                   }
                                 }
                               }}
                             />
-                            <button
-                              disabled={
-                                locked || !!saved(i.id) || !drafts[i.id]?.trim()
-                              }
-                              onKeyDown={key}
-                              onClick={(e) => {
-                                if (e.detail <= 1)
-                                  void submit(i.id, {
-                                    kind: "text",
-                                    text: drafts[i.id],
-                                  });
-                              }}
-                            >
-                              Check row
-                            </button>
                           </div>
                           {feedback(i.id)}
                         </li>
                       ))}
                     </ol>
+                    {!ready && (
+                      <button
+                        ref={primary}
+                        className="silver-primary"
+                        disabled={
+                          busy ||
+                          (!batchRetrying &&
+                            stage.items.some(
+                              (i) => !saved(i.id) && !drafts[i.id]?.trim(),
+                            ))
+                        }
+                        onKeyDown={key}
+                        onClick={(e) => {
+                          if (e.detail <= 1) void checkWorksheet();
+                        }}
+                      >
+                        {batchRetrying ? "Retry same answers" : "Check answers"}
+                      </button>
+                    )}
+                    {ready && (
+                      <p role="status">
+                        Worksheet checked.{" "}
+                        {stage.items.filter((i) => saved(i.id)?.correct).length}
+                        /{stage.items.length} correct. Your first answers are
+                        saved.
+                      </p>
+                    )}
                   </>
                 )}
                 {stage.kind === "sort" && (
@@ -894,11 +1206,16 @@ export default function SetLessonPanel(props: PanelProps) {
                 )}
                 <div className="set-stage-action">
                   <button
-                    ref={!retry.current ? primary : undefined}
+                    ref={
+                      !retry.current && (stage.kind !== "gap" || ready)
+                        ? primary
+                        : undefined
+                    }
                     className="silver-primary"
                     disabled={
                       busy ||
                       !!retry.current ||
+                      batchRetrying ||
                       (!ready && !advanceRetry.current)
                     }
                     onKeyDown={key}
@@ -914,9 +1231,11 @@ export default function SetLessonPanel(props: PanelProps) {
                   </button>
                 </div>
                 <div className="sr-only" role="status">
-                  {last
-                    ? `${lesson.targets.find((w) => w.id === last.wordId)?.term || ""}: ${last.correct ? "correct, saved" : "saved, review the correction"}`
-                    : ""}
+                  {last?.itemId.endsWith(":worksheet")
+                    ? "Worksheet checked, answers saved"
+                    : last
+                      ? `${lesson.targets.find((w) => w.id === last.wordId)?.term || ""}: ${last.correct ? "correct, saved" : "saved, review the correction"}`
+                      : ""}
                 </div>
                 <Pippa
                   {...props}

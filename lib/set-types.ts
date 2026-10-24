@@ -45,6 +45,7 @@ export type SetDefinition = {
   text?: string;
   part?: string;
   translationFallback?: boolean;
+  definitionFallback?: boolean;
 };
 export type SetChoice = { id: string; label: string };
 export const setAnswerSchema = z.discriminatedUnion("kind", [
@@ -113,6 +114,7 @@ export function gapDefinition(
   target: LessonTarget,
   example: string,
   form: string,
+  definition?: string,
 ): SetDefinition {
   // Match a complete token/phrase using original source offsets; never change global SRS grading.
   const escaped = form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -136,9 +138,11 @@ export function gapDefinition(
   return {
     kind: "gap",
     wordId: target.id,
-    prompt: `Write the ${target.learning} word for: ${target.translation}`,
+    prompt: `Write the ${target.learning} word for: ${definition ?? target.translation}`,
     answers: [target.term],
-    translationFallback: true,
+    ...(definition
+      ? { definitionFallback: true }
+      : { translationFallback: true }),
   };
 }
 export const equivalent = (a: string, b: string) =>
