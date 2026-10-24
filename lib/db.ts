@@ -1,3 +1,4 @@
+import { migrateSets } from "./set-store";
 import { migrateLessons, syncMeanings, updateMeaning } from "./lesson-store";
 import { HttpError } from "./security";
 import Database from "better-sqlite3";
@@ -56,6 +57,7 @@ CREATE INDEX IF NOT EXISTS events_created ON events(created);
 // An existing prototype may have additive tables. Never downgrade its version.
 migrateCompanion(db);
 migrateLessons(db);
+migrateSets(db);
 export type Word = WordInput & {
   id: string;
   learning: string;

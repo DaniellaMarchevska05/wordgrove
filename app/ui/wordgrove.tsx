@@ -5,7 +5,7 @@ import { Settings2, X } from "lucide-react";
 import Importer from "./importer";
 import Library from "./library";
 import Practice from "./practice";
-import LessonPanel from "./lesson-panel";
+import LessonPanel from "./set-lesson-panel";
 import TutorPanel from "./tutor-panel";
 import Speaking from "./speaking";
 import Settings from "./settings";

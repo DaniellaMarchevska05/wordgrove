@@ -25,7 +25,7 @@ const legacyTables = [
 function snapshot(db: Database.Database) {
   const tables = [
     ...legacyTables,
-    ...(readFileSync(resolve(dir, "baseline-version.txt"), "utf8") === "3"
+    ...(readFileSync(resolve(dir, "baseline-version.txt"), "utf8") >= "3"
       ? [
           "recall_cycles",
           "recall_evidence",
@@ -34,6 +34,19 @@ function snapshot(db: Database.Database) {
           "companion_settings",
           "expression_challenges",
           "expression_days",
+        ]
+      : []),
+    ...(readFileSync(resolve(dir, "baseline-version.txt"), "utf8") === "4"
+      ? [
+          "word_meanings",
+          "lesson_runs",
+          "lesson_steps",
+          "lesson_exposures",
+          "lesson_receipts",
+          "lesson_skill_evidence",
+          "word_skills",
+          "audio_prompts",
+          "paid_jobs",
         ]
       : []),
     ...["story_rewards", "sentence_encounters"].filter((name) =>
@@ -45,17 +58,26 @@ function snapshot(db: Database.Database) {
   return Object.fromEntries(
     tables.map((table) => [
       table,
-      db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all(),
+      db
+        .prepare(`SELECT * FROM ${table} ORDER BY rowid`)
+        .all()
+        .map((value) => {
+          if (table === "lesson_runs") {
+            const { format, ...original } = value as Record<string, unknown>;
+            return original;
+          }
+          return value;
+        }),
     ]),
   );
 }
-if (["v1", "v2", "v3"].includes(process.argv[2])) {
+if (["v1", "v2", "v3", "v4"].includes(process.argv[2])) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(resolve(dir, "baseline-version.txt"), process.argv[2].slice(1));
   const db = new Database(resolve(dir, "wordgrove.sqlite"));
   db.pragma("journal_mode=WAL");
   db.exec(readFileSync("tests/fixtures/schema-v1.sql", "utf8"));
-  if (process.argv[2] === "v2" || process.argv[2] === "v3")
+  if (process.argv[2] !== "v1")
     db.exec(readFileSync("tests/fixtures/schema-v2-additions.sql", "utf8"));
   db.prepare(
     "INSERT INTO words (id,term,normalized,translation,example,part,learning,native,source,created,due,interval,ease,reviews) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -151,7 +173,7 @@ if (["v1", "v2", "v3"].includes(process.argv[2])) {
     1,
     1710000000001,
   );
-  if (process.argv[2] === "v3") {
+  if (["v3", "v4"].includes(process.argv[2])) {
     const {
       migrateCompanion,
       recordRecall,
@@ -191,6 +213,141 @@ if (["v1", "v2", "v3"].includes(process.argv[2])) {
       );
     }
     selectOutfit(db, pair, "embroidery");
+  }
+  if (process.argv[2] === "v4") {
+    db.exec(readFileSync("tests/fixtures/schema-v4-additions.sql", "utf8"));
+    const target = {
+      id: "legacy-word",
+      generation: 0,
+      revision: 0,
+      term: "nurture",
+      translation: "плекати",
+      example: "Nurture a quiet garden.",
+      part: "verb",
+      learning: "English",
+      native: "Ukrainian",
+    };
+    const id = "legacy-v4-lesson";
+    db.prepare("INSERT INTO lesson_runs VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(
+      id,
+      "legacy-v4-request",
+      "English",
+      "Ukrainian",
+      "free",
+      "active",
+      JSON.stringify([target]),
+      JSON.stringify({
+        title: "Legacy saved lesson",
+        source: "saved-examples",
+        cards: [],
+        dialogue: "Nurture a quiet garden.",
+        story: "Nurture a quiet garden.",
+      }),
+      1,
+      1710000000000,
+      1710000000001,
+    );
+    db.prepare("INSERT INTO lesson_steps VALUES(?,?,?,?)").run(
+      "legacy-context",
+      id,
+      0,
+      JSON.stringify({
+        kind: "context",
+        title: "Read",
+        prompt: "Read the context.",
+      }),
+    );
+    db.prepare("INSERT INTO lesson_steps VALUES(?,?,?,?)").run(
+      "legacy-recall",
+      id,
+      1,
+      JSON.stringify({
+        kind: "translation",
+        wordId: "legacy-word",
+        title: "Recall",
+        prompt: "плекати",
+        expected: "nurture",
+        hint: "nurture",
+        skill: "recall",
+      }),
+    );
+    db.prepare("INSERT INTO lesson_receipts VALUES(?,?,?,?,?)").run(
+      "legacy-context",
+      id,
+      '{"answer":""}',
+      JSON.stringify({
+        stepId: "legacy-context",
+        kind: "context",
+        correct: null,
+        feedback: "Practice saved.",
+        assisted: false,
+        independent: false,
+        created: 1710000000001,
+      }),
+      1710000000001,
+    );
+    db.prepare("INSERT INTO lesson_exposures VALUES(?,?,?)").run(
+      "legacy-recall",
+      "hint",
+      1710000000002,
+    );
+    db.prepare(
+      "INSERT INTO lesson_skill_evidence VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    ).run(
+      "legacy-evidence",
+      "legacy-word",
+      0,
+      "English",
+      "Ukrainian",
+      "recall",
+      "legacy-completed",
+      "legacy-first-answer",
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1710000000000,
+    );
+    db.prepare("INSERT INTO word_skills VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(
+      "legacy-word",
+      0,
+      "recall",
+      "English",
+      "Ukrainian",
+      1,
+      0,
+      1950000000000,
+      1710000000000,
+      1710000000000,
+      1,
+    );
+    db.prepare("INSERT INTO audio_prompts VALUES(?,?,?,?,?,?,?)").run(
+      "legacy-audio",
+      "English",
+      "Ukrainian",
+      JSON.stringify(target),
+      "Nurture a quiet garden.",
+      1710000000000,
+      1710003600000,
+    );
+    db.prepare("INSERT INTO paid_jobs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(
+      "legacy-reserved",
+      "legacy-audio",
+      "audio",
+      "1",
+      "legacy-digest",
+      "English",
+      "Ukrainian",
+      JSON.stringify([target]),
+      "reserved",
+      1710000000000,
+      null,
+      null,
+      null,
+      null,
+    );
   }
   const saver = SqliteSaver.fromConnString(resolve(dir, "tutor.sqlite"));
   const graph = new StateGraph(MessagesAnnotation)
@@ -278,40 +435,74 @@ if (["v1", "v2", "v3"].includes(process.argv[2])) {
           example: "I remain resilient in winter.",
           part: "adjective",
         },
+        {
+          term: "gently",
+          translation: "ніжно",
+          example: "I gently open the book.",
+          part: "adverb",
+        },
       ],
       "manual",
       pair,
     );
     const store = await import("../lib/lesson-store");
-    const lr = store.reserveLesson(db, "upgrade-lesson", "free", pair, T);
-    const content = (await import("../lib/lesson-content")).freeContent(
-      store.lessonTargets(db, lr.id, pair),
+    const sets = await import("../lib/set-store");
+    const selected = words()
+      .filter((w) => w.id !== "legacy-word")
+      .map((w) => w.id);
+    const lr = sets.reserveSet(
+      db,
+      "upgrade-set",
+      "free",
+      pair,
+      selected,
+      "Restarted set",
+      T,
     );
-    store.publishLesson(
+    const targets = sets.setTargets(db, lr.id, pair);
+    sets.publishSet(
       db,
       lr.id,
       pair,
-      content,
-      [
-        {
-          kind: "context",
-          title: "Read",
-          prompt: "Read your words",
-          text: "A saved context.",
-        },
-        {
-          kind: "translation",
-          wordId: words().find((w) => w.term === "resilient")!.id,
-          title: "Recall",
-          prompt: "стійкий",
-          expected: "resilient",
-          skill: "recall",
-        },
-      ],
+      {
+        title: "Restart set",
+        source: "saved-examples",
+        words: targets.map((w) => ({
+          wordId: w.id,
+          definition: w.translation,
+          example: w.example,
+          gapAnswerForm: w.term,
+          part: w.part === "adverb" ? "Adverb" : "Adjective",
+        })),
+        dialogue: "",
+        story: "",
+        questions: ["Discuss the set."],
+      },
       T,
     );
-    const current = store.readLesson(db, lr.id, pair).step!;
-    store.submitLessonStep(db, lr.id, current.id, pair, "", T);
+    let view = sets.readSet(db, lr.id, pair);
+    view = sets.continueSet(
+      db,
+      lr.id,
+      view.stage!.id,
+      pair,
+      { kind: "ack" },
+      T,
+    );
+    const item = view.stage!.items[0],
+      expected = view.targets.find((w) => w.id === item.wordId)!.translation;
+    sets.submitSetItem(
+      db,
+      lr.id,
+      view.stage!.id,
+      item.id,
+      pair,
+      {
+        kind: "choice",
+        choiceId: view.stage!.choices.find((c) => c.label === expected)!.id,
+      },
+      T,
+    );
     const job = store.reservePaidJob(
       db,
       lr.id,
@@ -319,12 +510,13 @@ if (["v1", "v2", "v3"].includes(process.argv[2])) {
       "fixture",
       "digest",
       pair,
-      store.lessonTargets(db, lr.id, pair),
+      sets.setTargets(db, lr.id, pair),
       T,
     );
     store.dispatchPaidJob(db, job.id, T);
     const xp = progress().xp;
-    deleteWord("legacy-word");
+    if (readFileSync(resolve(dir, "baseline-version.txt"), "utf8") !== "4")
+      deleteWord("legacy-word");
     migrateCompanion(db);
     console.log(
       JSON.stringify({
@@ -342,8 +534,9 @@ if (["v1", "v2", "v3"].includes(process.argv[2])) {
     const store = await import("../lib/lesson-store");
     store.migrateLessons(db);
     store.recoverPaidJobs(db, Date.UTC(2033, 0, 2));
-    const active = store.activeLesson(db, pair)!;
-    const resumed = store.readLesson(db, active.id, pair);
+    const sets = await import("../lib/set-store");
+    const active = sets.activeSet(db, pair)!;
+    const resumed = sets.readSet(db, active.id, pair);
     console.log(
       JSON.stringify({
         version: db.pragma("user_version", { simple: true }),
@@ -352,13 +545,22 @@ if (["v1", "v2", "v3"].includes(process.argv[2])) {
         words: words().length,
         resumed: {
           cursor: resumed.cursor,
-          kind: resumed.step?.kind,
+          kind: resumed.stage?.kind,
+          receipts: resumed.receipts.filter((r) => r.wordId).length,
           stale: resumed.stale,
         },
         paidState: (
-          db.prepare("SELECT state FROM paid_jobs").get() as { state: string }
+          db
+            .prepare(
+              "SELECT state FROM paid_jobs WHERE operation='audio' AND revision='fixture'",
+            )
+            .get() as { state: string }
         ).state,
         history: conversationHistory(thread).length,
+        legacyResume:
+          readFileSync(resolve(dir, "baseline-version.txt"), "utf8") === "4"
+            ? store.readLesson(db, "legacy-v4-lesson", pair).step?.id
+            : null,
         legacyExtra: db
           .prepare(
             "SELECT name FROM sqlite_master WHERE name IN ('story_rewards','sentence_encounters') ORDER BY name",
