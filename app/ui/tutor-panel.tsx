@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, MessageCircle, Plus, Sparkles } from "lucide-react";
+import { ArrowUp, Mic, Plus, Square, SlidersHorizontal } from "lucide-react";
 import { useDictation, useBrowserVoice } from "./browser-speech";
 import { api, type PanelProps } from "./types";
 type Message = { role: "user" | "assistant"; content: string };
@@ -40,7 +40,65 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
   const voice = useBrowserVoice(state.preferences.learning);
   const loading = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false),
+    [announcement, setAnnouncement] = useState("");
   const [error, setError] = useState("");
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null),
+    end = useRef<HTMLDivElement>(null),
+    heldEnter = useRef(false),
+    nearBottom = useRef(true),
+    followNext = useRef(false);
+  const dictating = dictation.listening || dictation.finalizing;
+  const changingBlocked = busy || dictating;
+  useEffect(() => {
+    const update = () => {
+      nearBottom.current =
+        document.documentElement.scrollHeight -
+          window.scrollY -
+          window.innerHeight <
+        180;
+    };
+    window.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+  useEffect(() => {
+    if (followNext.current) {
+      followNext.current = false;
+      end.current?.scrollIntoView({ block: "end", behavior: "auto" });
+    }
+  }, [messages]);
+  useEffect(() => {
+    const release = (e: KeyboardEvent) => {
+      if (e.key === "Enter") heldEnter.current = false;
+    };
+    const clear = () => {
+      heldEnter.current = false;
+    };
+    window.addEventListener("keyup", release);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keyup", release);
+      window.removeEventListener("blur", clear);
+    };
+  }, []);
+  function newChat() {
+    if (loading.current || dictating) return;
+    setId("");
+    setAnnouncement("");
+    setMessages([]);
+    setError("");
+    localStorage.removeItem("wordgrove-conversation");
+    composer.current?.focus();
+  }
+  function usePrompt(value: string) {
+    if (changingBlocked) return;
+    setText(value);
+    setTranscriptSource(false);
+    composer.current?.focus();
+  }
+
   useEffect(() => {
     const focus = sessionStorage.getItem("wordgrove-lesson-focus");
     if (focus && focusWords.some((w) => w.id === focus)) setFocusWordId(focus);
@@ -80,15 +138,18 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     sessionStorage.removeItem("wordgrove-set-focus");
   }
   async function load(value: string) {
-    if (loading.current) return;
+    if (loading.current || dictating) return;
     loading.current = true;
     setBusy(true);
+    setLoadingHistory(true);
+    setAnnouncement("");
     setError("");
     try {
       const history = await api<{ messages: Message[] }>(
         `conversation?id=${encodeURIComponent(value)}`,
       );
       setId(value);
+      followNext.current = true;
       setMessages(history.messages);
       setMode(state.conversations.find((c) => c.id === value)?.mode || "demo");
       localStorage.setItem("wordgrove-conversation", value);
@@ -97,19 +158,15 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     } finally {
       loading.current = false;
       setBusy(false);
+      setLoadingHistory(false);
     }
   }
   async function send() {
-    if (
-      !text.trim() ||
-      loading.current ||
-      dictation.listening ||
-      contextBlocked
-    )
-      return;
+    if (!text.trim() || loading.current || dictating || contextBlocked) return;
     loading.current = true;
     setBusy(true);
     setError("");
+    setAnnouncement("");
     try {
       let activeId = id;
       if (!activeId) {
@@ -128,12 +185,14 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         ...(focusWordId ? { focusWordId } : {}),
         ...(lessonSetId ? { setId: lessonSetId } : {}),
       });
+      followNext.current = nearBottom.current;
       setMessages((previous) => [
         ...previous,
         { role: "user", content: text },
         { role: "assistant", content: result.reply },
       ]);
       setText("");
+      setAnnouncement(`Pippa replied: ${result.reply}`);
       void refresh().catch(() =>
         setError(
           "Your reply is saved. Reload to refresh the conversation list.",
@@ -147,61 +206,105 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     }
   }
   return (
-    <>
-      <div className="page-heading">
-        <h1>Tutor</h1>
-        <p>
-          Practice {state.preferences.learning} with your saved words. Your
-          conversation grows with you.
-        </p>
-      </div>
-      <section className="card tutor-card">
-        <div className="row spread wrap tutor-toolbar">
-          <div className="row">
-            <span className="icon-box sage">
-              <MessageCircle size={20} />
-            </span>
-            <div>
-              <strong>Pippa · vocabulary tutor</strong>
-              <span className="quiet block">
-                Practice with your saved words
-              </span>
-            </div>
-          </div>
-          <div className="row wrap">
-            {!id ? (
-              <label className="inline-label">
-                Mode
+    <section className="tutor-page" aria-labelledby="tutor-title">
+      <header className="tutor-header">
+        <div className="tutor-title">
+          <h1 id="tutor-title">Tutor</h1>
+          <p>
+            {state.preferences.learning} ·{" "}
+            {mode === "demo" ? "Free scripted demo" : "Live AI · paid"}
+          </p>
+        </div>
+        <div className="tutor-header-actions">
+          <button
+            className="silver-secondary"
+            disabled={changingBlocked}
+            onClick={newChat}
+          >
+            <Plus size={16} aria-hidden="true" /> New chat
+          </button>
+          <button
+            className="tutor-options-button"
+            aria-label="Chat options and history"
+            aria-expanded={optionsOpen}
+            aria-controls="tutor-options"
+            onClick={() => setOptionsOpen((v) => !v)}
+          >
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            <span>Options</span>
+          </button>
+        </div>
+      </header>
+      {optionsOpen && (
+        <div className="tutor-options" id="tutor-options">
+          <div className="tutor-mode-line">
+            {!id && (
+              <label>
+                Mode{" "}
                 <select
-                  disabled={busy}
+                  disabled={changingBlocked}
                   value={mode}
-                  onChange={(e) => setMode(e.target.value as typeof mode)}
+                  onChange={(e) => {
+                    if (!changingBlocked)
+                      setMode(e.target.value as typeof mode);
+                  }}
                 >
                   <option value="demo">Free scripted demo</option>
                   <option value="live">Live AI · paid</option>
                 </select>
               </label>
-            ) : (
-              <span className="pill">
-                {mode === "demo"
-                  ? "Scripted demo · no AI call"
-                  : "Live AI · paid"}
+            )}
+            {id && (
+              <span>
+                {mode === "demo" ? "No AI calls" : "OpenAI conversation"}
               </span>
             )}
-            <button
-              className="secondary"
-              disabled={busy}
-              onClick={() => {
-                setId("");
-                setMessages([]);
-                setError("");
-                localStorage.removeItem("wordgrove-conversation");
+            <span className="tutor-local-note">Saved on this device</span>
+          </div>
+
+          <label>
+            Focus word (optional)
+            <select
+              value={focusWordId}
+              disabled={changingBlocked}
+              onChange={(e) => {
+                if (!changingBlocked) setFocusWordId(e.target.value);
               }}
             >
-              <Plus size={16} /> New chat
-            </button>
-          </div>
+              <option value="">Choose a saved word</option>
+              {focusWords.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.term}
+                </option>
+              ))}
+            </select>
+          </label>
+          {state.conversations.length > 0 && (
+            <label>
+              Continue a conversation
+              <select
+                aria-label="Continue a conversation"
+                value={id}
+                disabled={changingBlocked}
+                onChange={(e) => e.target.value && void load(e.target.value)}
+              >
+                <option value="">Choose a saved conversation</option>
+                {state.conversations.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {new Date(c.created).toLocaleString()} · {c.mode}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <p>
+            Live grammar and pronunciation guidance is approximate model advice,
+            not a verified score. Demo replies are scripted. Live failures never
+            use a demo substitute.
+          </p>
         </div>
+      )}
+      <div className="tutor-context">
         {contextState === "pending" && (
           <p role="status">Loading your complete vocabulary set…</p>
         )}
@@ -212,8 +315,8 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
               are preserved.
             </p>
             <button
-              className="secondary"
-              disabled={busy}
+              className="silver-secondary"
+              disabled={changingBlocked}
               onClick={() => void loadContext(setPointer)}
             >
               Retry context
@@ -221,123 +324,122 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           </div>
         )}
         {contextState === "ready" && (
-          <p className="hint">Vocabulary set: {setTerms.join(" · ")}</p>
+          <details>
+            <summary>Vocabulary set: {setTerms.length} words</summary>
+            <p className="tutor-set-terms">{setTerms.join(" · ")}</p>
+          </details>
         )}
         {setPointer && (
-          <button className="silver-link" disabled={busy} onClick={clearSet}>
+          <button
+            className="silver-link"
+            disabled={changingBlocked}
+            onClick={() => {
+              if (!changingBlocked) clearSet();
+            }}
+          >
             Use general chat instead
           </button>
         )}
-        <label className="inline-label">
-          Focus word (optional)
-          <select
-            value={focusWordId}
-            disabled={busy}
-            onChange={(e) => setFocusWordId(e.target.value)}
-          >
-            <option value="">Choose a saved word</option>
-            {focusWords.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.term}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="hint">
-          Live feedback can suggest grammar corrections and approximate
-          pronunciation guidance. It is model advice, not a verified
-          pronunciation score. The free demo is scripted.
-        </p>
-        {state.conversations.length > 0 && (
-          <label className="inline-label conversation-picker">
-            Continue a conversation
-            <select
-              aria-label="Continue a conversation"
-              value={id}
-              disabled={busy}
-              onChange={(e) => e.target.value && void load(e.target.value)}
-            >
-              <option value="">Choose a saved conversation</option>
-              {state.conversations.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {new Date(c.created).toLocaleString()} · {c.mode}
-                </option>
-              ))}
-            </select>
-          </label>
+        {!setPointer && focusWordId && (
+          <p>
+            Focus:{" "}
+            <strong>
+              {focusWords.find((w) => w.id === focusWordId)?.term}
+            </strong>
+          </p>
         )}
-        <div className="messages" aria-live="polite" aria-busy={busy}>
-          {!messages.length ? (
-            <div className="tutor-welcome">
-              <h2>Practice a conversation</h2>
+      </div>
+      <div
+        className="tutor-conversation"
+        aria-label="Conversation"
+        aria-busy={busy}
+      >
+        {!messages.length ? (
+          <div className="tutor-empty">
+            <img
+              src={`/illustrations/pippa-pixel/${state.companion.selected}.png`}
+              width={48}
+              height={48}
+              alt="Pippa"
+              draggable={false}
+            />
+            <div>
+              <h2>What would you like to practise?</h2>
               <p>
-                {mode === "demo"
-                  ? "Try the free scripted tutor. It reads real saved words and progress, and remembers earlier turns, without calling a model."
-                  : "Your saved vocabulary and recent conversation are sent to OpenAI. The tutor uses read-only tools to tailor practice."}
+                {lessonSetId
+                  ? "Let’s use the words from your set."
+                  : "Try a short conversation with your saved words."}
               </p>
-              <button
-                className="prompt-chip"
-                onClick={() => setText("Help me practice my saved words.")}
-              >
-                Help me practice my saved words <Sparkles size={15} />
-              </button>
             </div>
-          ) : (
-            messages.map((message, i) => (
-              <div className={`message ${message.role}`} key={i}>
-                <span>{message.role === "user" ? "YOU" : "PIPPA"}</span>
+            <div className="tutor-prompts">
+              {[
+                "Help me practise my saved words.",
+                "Ask me about my day.",
+                "Help me write a sentence.",
+              ].map((prompt) => (
+                <button
+                  key={prompt}
+                  className="tutor-prompt"
+                  disabled={changingBlocked}
+                  onClick={() => usePrompt(prompt)}
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div
+            className="tutor-transcript"
+            role="log"
+            aria-live="off"
+            aria-label="Saved messages"
+          >
+            {messages.map((message, i) => (
+              <article
+                className={`message ${message.role}`}
+                key={i}
+                aria-label={
+                  message.role === "user" ? "Your message" : "Pippa’s reply"
+                }
+              >
+                <span>{message.role === "user" ? "You" : "Pippa"}</span>
                 <p>{message.content}</p>
-              </div>
-            ))
-          )}
-          {busy && <p className="quiet">Preparing a reply…</p>}
-        </div>
+              </article>
+            ))}
+          </div>
+        )}
+        {busy && (
+          <p className="tutor-pending" role="status">
+            {loadingHistory ? "Loading conversation…" : "Preparing a reply…"}
+          </p>
+        )}
+      </div>
+      <p
+        className="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {announcement}
+      </p>
+      <div className="tutor-composer-area">
+        {mode === "live" && (
+          <p className="tutor-paid-note">
+            {id
+              ? "Live AI · paid"
+              : "Sending starts a paid OpenAI conversation."}{" "}
+            Your message, relevant saved words and conversation are sent to
+            OpenAI.
+          </p>
+        )}
         {error && (
-          <p className="error" role="alert">
+          <p className="error tutor-error" role="alert">
             {error}
           </p>
         )}
-        <div className="tutor-voice">
-          <button
-            type="button"
-            className="secondary"
-            disabled={busy || !dictation.supported || dictation.finalizing}
-            onClick={() =>
-              dictation.listening ? dictation.stop() : dictation.start()
-            }
-          >
-            {dictation.finalizing
-              ? "Finishing dictation…"
-              : dictation.listening
-                ? "Stop dictation"
-                : "Dictate message"}
-          </button>
-          <span>
-            {transcriptSource
-              ? "Browser transcript · editable"
-              : dictation.supported
-                ? "Microphone transcription may use your browser vendor’s servers. Edit, then Send."
-                : "Microphone transcription unavailable · type instead."}
-          </span>
-          {dictation.error && <p role="status">{dictation.error}</p>}
-          {voice.available && messages.some((m) => m.role === "assistant") && (
-            <button
-              type="button"
-              className="silver-link"
-              onClick={() =>
-                voice.speak(
-                  [...messages].reverse().find((m) => m.role === "assistant")!
-                    .content,
-                )
-              }
-            >
-              Listen to reply
-            </button>
-          )}
-          {voice.note && <p role="status">{voice.note}</p>}
-        </div>
         <form
-          className="chat-input"
+          className="tutor-composer"
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -346,9 +448,12 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           <label className="sr-only" htmlFor="tutor-message">
             Message tutor
           </label>
-          <input
-            disabled={busy}
+          <textarea
+            ref={composer}
+            readOnly={busy}
+            aria-busy={busy}
             id="tutor-message"
+            rows={2}
             maxLength={2000}
             autoComplete="off"
             value={text}
@@ -357,24 +462,92 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
               setTranscriptSource(false);
             }}
             placeholder="Write a message…"
+            onKeyDown={(e) => {
+              if (
+                e.key !== "Enter" ||
+                e.shiftKey ||
+                e.nativeEvent.isComposing ||
+                e.keyCode === 229
+              )
+                return;
+              e.preventDefault();
+              if (e.repeat || heldEnter.current) return;
+              heldEnter.current = true;
+              void send();
+            }}
           />
+          <div className="tutor-composer-actions">
+            <button
+              type="button"
+              className="tutor-mic"
+              aria-label={
+                dictation.finalizing
+                  ? "Finishing dictation…"
+                  : dictation.listening
+                    ? "Stop dictation"
+                    : "Dictate message"
+              }
+              aria-describedby="tutor-mic-privacy"
+              aria-pressed={dictation.listening}
+              disabled={busy || !dictation.supported || dictation.finalizing}
+              onClick={() =>
+                dictation.listening ? dictation.stop() : dictation.start()
+              }
+            >
+              {dictation.listening ? (
+                <Square size={18} aria-hidden="true" />
+              ) : (
+                <Mic size={18} aria-hidden="true" />
+              )}
+              <span>
+                {dictation.finalizing
+                  ? "Finishing…"
+                  : dictation.listening
+                    ? "Stop"
+                    : "Dictate"}
+              </span>
+            </button>
+            <span className="tutor-key-hint">
+              Enter to send · Shift+Enter for a new line
+            </span>
+            <button
+              className="silver-primary tutor-send"
+              aria-label="Send message"
+              disabled={busy || dictating || !text.trim() || contextBlocked}
+            >
+              <span>Send</span>
+              <ArrowUp size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </form>
+        <p id="tutor-mic-privacy" className="tutor-mic-privacy">
+          {transcriptSource
+            ? "Browser transcript · editable"
+            : dictation.supported
+              ? "Dictation may use your browser vendor’s servers. Edit before sending."
+              : "Microphone transcription unavailable · type instead."}
+        </p>
+        {dictation.error && (
+          <p className="tutor-voice-status" role="status">
+            {dictation.error}
+          </p>
+        )}
+        {voice.available && messages.some((m) => m.role === "assistant") && (
           <button
-            className="primary icon-button"
-            aria-label="Send message"
-            disabled={
-              busy || dictation.listening || !text.trim() || contextBlocked
+            className="silver-link tutor-listen"
+            onClick={() =>
+              voice.speak(
+                [...messages].reverse().find((m) => m.role === "assistant")!
+                  .content,
+              )
             }
           >
-            <ArrowUp size={21} />
+            Listen to reply
           </button>
-        </form>
-        <p className="hint">
-          {mode === "demo"
-            ? "Demo replies are scripted and clearly labeled."
-            : "Live AI can make mistakes. No demo answer is substituted if a request fails."}{" "}
-          Conversations are stored on this device.
-        </p>
-      </section>
-    </>
+        )}
+        {voice.note && <p role="status">{voice.note}</p>}
+        <div ref={end} />
+      </div>
+    </section>
   );
 }

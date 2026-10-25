@@ -290,9 +290,10 @@ test("ten selected words stay together through overview/matching/gaps/classes/re
   await page
     .getByRole("button", { name: "Discuss this set with Tutor", exact: true })
     .click();
-  await expect(page.getByText(/Vocabulary set:/)).toBeVisible();
+  await page.locator(".tutor-context summary").click();
+  await expect(page.locator(".tutor-set-terms")).toBeVisible();
   for (const word of words)
-    await expect(page.getByText(/Vocabulary set:/)).toContainText(word.term);
+    await expect(page.locator(".tutor-set-terms")).toContainText(word.term);
   await page.getByRole("textbox").fill("Help me discuss the whole set.");
   const sent = page.waitForRequest((r) => r.url().endsWith("/api/tutor"));
   await page.getByRole("button", { name: "Send message", exact: true }).click();
@@ -563,6 +564,9 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
   await expect(
     page.getByText("Loading your complete vocabulary set…", { exact: true }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Chat options and history", exact: true })
+    .click();
   await page
     .getByRole("combobox", { name: "Mode", exact: true })
     .selectOption("live");
