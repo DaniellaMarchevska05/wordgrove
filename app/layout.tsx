@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./silver.css";
 import "./pippa.css";
+import "./tutor.css";
 export const metadata: Metadata = {
   title: "Wordgrove · Vocabulary practice with Pippa",
   description:
