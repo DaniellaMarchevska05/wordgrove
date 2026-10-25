@@ -6,6 +6,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Word | null>(null);
   const [deleting, setDeleting] = useState<Word | null>(null);
+  const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const firstField = useRef<HTMLInputElement>(null);
@@ -21,10 +22,13 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
       w.native === state.preferences.native,
   );
   const filtered = current.filter((w) =>
-    `${w.term} ${w.translation}`.toLowerCase().includes(query.toLowerCase()),
+    `${w.term} ${w.translation}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
   );
   async function save() {
-    if (!editing) return;
+    if (!editing || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -43,11 +47,13 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
   async function remove() {
-    if (!deleting) return;
+    if (!deleting || inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -61,6 +67,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -96,8 +103,11 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
               ? "Try a different search."
               : "Save your first word to start practicing."}
           </p>
-          <button className="secondary" onClick={() => go("Import")}>
-            Add your first words
+          <button
+            className="secondary"
+            onClick={() => (query ? setQuery("") : go("Import"))}
+          >
+            {query ? "Clear search" : "Add your first words"}
           </button>
         </div>
       ) : (
@@ -114,6 +124,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                 </span>
                 <span className="word-actions">
                   <button
+                    disabled={busy}
                     aria-label={`Edit ${w.term}`}
                     onClick={() => {
                       setEditing({ ...w });
@@ -124,6 +135,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                     <Pencil size={16} />
                   </button>
                   <button
+                    disabled={busy}
                     aria-label={`Delete ${w.term}`}
                     onClick={() => {
                       setDeleting(w);
@@ -158,11 +170,15 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
       <dialog
         aria-labelledby="edit-title"
         ref={dialog}
-        onCancel={() => setError("")}
+        onCancel={(e) => {
+          if (inFlight.current) e.preventDefault();
+          else setError("");
+        }}
       >
         <div className="row spread">
           <h2 id="edit-title">Edit word</h2>
           <button
+            disabled={busy}
             aria-label="Close edit dialog"
             onClick={() => dialog.current?.close()}
           >
@@ -183,6 +199,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                 autoFocus
                 required
                 maxLength={100}
+                readOnly={busy}
                 value={editing.term}
                 onChange={(e) =>
                   setEditing({ ...editing, term: e.target.value })
@@ -194,6 +211,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
               <input
                 required
                 maxLength={200}
+                readOnly={busy}
                 value={editing.translation}
                 onChange={(e) =>
                   setEditing({ ...editing, translation: e.target.value })
@@ -204,6 +222,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
               Example
               <textarea
                 maxLength={400}
+                readOnly={busy}
                 value={editing.example}
                 onChange={(e) =>
                   setEditing({ ...editing, example: e.target.value })
@@ -221,11 +240,17 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
           </form>
         )}
       </dialog>
-      <dialog aria-labelledby="delete-title" ref={deletion}>
+      <dialog
+        aria-labelledby="delete-title"
+        ref={deletion}
+        onCancel={(e) => {
+          if (inFlight.current) e.preventDefault();
+        }}
+      >
         <h2 id="delete-title">Remove “{deleting?.term}”?</h2>
         <p>
           The word will leave your library. Past XP and practice history stay in
-          your saved words.
+          your local history.
         </p>
         {error && (
           <p className="error" role="alert">
@@ -236,6 +261,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
           <button
             className="secondary"
             autoFocus
+            disabled={busy}
             onClick={() => deletion.current?.close()}
           >
             Keep word

@@ -20,7 +20,16 @@ export default function AudioCoach({
     [busy, setBusy] = useState(false),
     [sent, setSent] = useState(false),
     [error, setError] = useState(""),
-    [history, setHistory] = useState<History>([]);
+    [history, setHistory] = useState<History>([]),
+    [reading, setReading] = useState(false);
+  const statusGeneration = useRef(0),
+    confirmed = useRef(new Map<string, History[number]>());
+  function mergeHistory(rows: History) {
+    const merged = new Map(rows.map((j) => [j.id, j]));
+    for (const [id, job] of confirmed.current)
+      if (!merged.get(id)?.result) merged.set(id, job);
+    return [...merged.values()].sort((a, b) => b.created - a.created);
+  }
   const inFlight = useRef(false),
     generation = useRef(0);
   useEffect(() => {
@@ -33,9 +42,11 @@ export default function AudioCoach({
   }, [wordId]);
   useEffect(() => {
     let active = true;
+    const request = ++statusGeneration.current;
     api<History>("coaching")
       .then((v) => {
-        if (active) setHistory(v);
+        if (active && request === statusGeneration.current)
+          setHistory(mergeHistory(v));
       })
       .catch(() => {});
     return () => {
@@ -67,17 +78,25 @@ export default function AudioCoach({
     }
   }
   async function read() {
+    const request = ++statusGeneration.current;
+    setReading(true);
     try {
-      setHistory(await api<History>("coaching-status", {}));
+      const rows = await api<History>("coaching-status", {});
+      if (request === statusGeneration.current) setHistory(mergeHistory(rows));
     } catch {
-      setError(
-        "Could not read the saved request status. Your recording has not been resent.",
-      );
+      if (request === statusGeneration.current)
+        setError(
+          "Could not read the saved request status. Your recording has not been resent.",
+        );
+    } finally {
+      if (request === statusGeneration.current) setReading(false);
     }
   }
   async function send() {
     if (inFlight.current || !prompt || !file || !consent || sent) return;
     inFlight.current = true;
+    ++statusGeneration.current;
+    setReading(false);
     setBusy(true);
     setSent(true);
     setConsent(false);
@@ -92,22 +111,24 @@ export default function AudioCoach({
         state: string;
         result: History[number]["result"];
       }>("audio-coach", data);
-      setHistory((previous) => [
-        {
-          id: saved.id,
-          state: saved.state as History[number]["state"],
-          result: saved.result,
-          created: Date.now(),
-        },
-        ...previous.filter((j) => j.id !== saved.id),
-      ]);
+      const job = {
+        id: saved.id,
+        state: saved.state as History[number]["state"],
+        result: saved.result,
+        created: Date.now(),
+      };
+      confirmed.current.set(job.id, job);
+      ++statusGeneration.current;
+      setHistory((previous) =>
+        mergeHistory([job, ...previous.filter((j) => j.id !== job.id)]),
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setFile(null);
-      await read();
       inFlight.current = false;
       setBusy(false);
+      void read();
     }
   }
   return (
@@ -168,7 +189,11 @@ export default function AudioCoach({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      <button className="silver-link" onClick={() => void read()}>
+      <button
+        className="silver-link"
+        disabled={reading}
+        onClick={() => void read()}
+      >
         Read saved feedback/status · no resend
       </button>
       <p className="hint">

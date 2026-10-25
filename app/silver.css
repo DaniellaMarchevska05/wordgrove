@@ -929,3 +929,100 @@ p {
 .quiz-feedback-shape > span {
   min-height: 40px;
 }
+
+.import-fields {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.word-card h2,
+.word-card h3,
+.word-card .example {
+  overflow-wrap: anywhere;
+}
+.lesson-skill-groups,
+.lesson-skill-groups ul {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0;
+}
+.lesson-skill-groups > li {
+  margin-bottom: 16px;
+}
+.lesson-skill-groups h3 {
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.lesson-skill-groups ul {
+  margin: 4px 0 0;
+}
+.lesson-skill-groups ul li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.lesson-skill-groups ul li > span:last-child {
+  color: var(--silver-muted);
+}
+.progress-method {
+  margin: 16px 0;
+}
+.progress-method summary {
+  min-height: 44px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .speak-page .expression-cue {
+    margin: 16px 0;
+  }
+  .speak-page .expression-cue h2 {
+    margin-bottom: 8px;
+  }
+  .speak-page .expression-cue .example {
+    margin: 8px 0;
+  }
+  .speak-page .expression-mic-note {
+    font-size: 12px;
+    line-height: 16px;
+    margin: 8px 0;
+  }
+  .speak-page .expression-actions {
+    gap: 8px;
+    margin-top: 8px;
+  }
+}
+@media (max-width: 640px) {
+  .speak-page .expression-actions {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .speak-page .expression-actions > .primary {
+    flex: 1;
+    min-width: 0;
+  }
+  .speak-page .expression-actions > .expression-microphone {
+    flex: 0 0 48px;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 12px;
+  }
+  .speak-page .expression-microphone span {
+    display: none;
+  }
+  .speak-page .expression-microphone[aria-pressed="true"] {
+    background: var(--silver-tint);
+    border-color: var(--silver-sage);
+  }
+}

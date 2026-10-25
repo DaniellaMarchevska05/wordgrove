@@ -36,6 +36,7 @@ export default function SetLessonPanel(props: PanelProps) {
     [manual, setManual] = useState<Record<string, string>>({}),
     [definitionsLoading, setDefinitionsLoading] = useState(true),
     [definitionsError, setDefinitionsError] = useState("");
+  const [definitionRetry, setDefinitionRetry] = useState(0);
   const [batchRetrying, setBatchRetrying] = useState(false);
   const batchRetry = useRef<BatchPayload | null>(null);
   const [lesson, setLesson] = useState<SetView | null>(null),
@@ -43,6 +44,8 @@ export default function SetLessonPanel(props: PanelProps) {
     [loading, setLoading] = useState(true),
     [legacy, setLegacy] = useState(false),
     [hasLegacy, setHasLegacy] = useState(false);
+  const [savedError, setSavedError] = useState(""),
+    [savedRetry, setSavedRetry] = useState(0);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [source, setSource] = useState<string | null>(null),
@@ -88,9 +91,11 @@ export default function SetLessonPanel(props: PanelProps) {
     return () => {
       active = false;
     };
-  }, [selected, pair.learning, pair.native]);
+  }, [selected, pair.learning, pair.native, definitionRetry]);
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setSavedError("");
     Promise.all([api<SetView | null>("set-lesson"), api<unknown>("lesson")])
       .then(([set, old]) => {
         if (active) {
@@ -99,7 +104,7 @@ export default function SetLessonPanel(props: PanelProps) {
         }
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) setSavedError(e.message);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -107,7 +112,7 @@ export default function SetLessonPanel(props: PanelProps) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [savedRetry]);
   useEffect(() => {
     focusIntent.current = null;
     setSource(null);
@@ -563,6 +568,17 @@ export default function SetLessonPanel(props: PanelProps) {
       )}
       {loading ? (
         <p role="status">Loading your set…</p>
+      ) : savedError ? (
+        <div>
+          <h2>Saved lesson status could not load</h2>
+          <p role="alert">{savedError}</p>
+          <button
+            className="silver-primary"
+            onClick={() => setSavedRetry((v) => v + 1)}
+          >
+            Retry saved lesson
+          </button>
+        </div>
       ) : !lesson ? (
         <div className="set-selection">
           <h2>Learn a vocabulary set</h2>
@@ -639,7 +655,18 @@ export default function SetLessonPanel(props: PanelProps) {
             {definitionsLoading && (
               <p role="status">Checking saved definitions…</p>
             )}
-            {definitionsError && <p role="alert">{definitionsError}</p>}
+            {definitionsError && (
+              <div>
+                <p role="alert">{definitionsError}</p>
+                <button
+                  className="silver-secondary"
+                  disabled={definitionsLoading || busy}
+                  onClick={() => setDefinitionRetry((v) => v + 1)}
+                >
+                  Retry definitions
+                </button>
+              </div>
+            )}
             {definitionPreview
               .filter((d) => !d.definition)
               .map((d) => (
