@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
 import {
   api,
@@ -15,6 +15,15 @@ const blank: WordInput = {
   part: "word",
 };
 export default function Importer({ state, refresh, notify, go }: PanelProps) {
+  const previewHeading = useRef<HTMLHeadingElement>(null);
+  const inFlight = useRef(false),
+    mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [tab, setTab] = useState<"text" | "file" | "manual">("text");
   const [text, setText] = useState("");
   const [mode, setMode] = useState<"demo" | "live">("demo");
@@ -39,6 +48,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     setPreview(input);
     setSource(s);
     setPair(p);
+    requestAnimationFrame(() => previewHeading.current?.focus());
     setSelected(
       new Set(
         input.map((w, i) => (duplicate(w, p) ? -1 : i)).filter((i) => i >= 0),
@@ -46,6 +56,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     );
   }
   async function extract() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -61,14 +73,18 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         source: "demo" | "live";
         preferences: Preferences;
       }>("extract", body);
-      showPreview(result.words, result.source, result.preferences);
+      if (mounted.current)
+        showPreview(result.words, result.source, result.preferences);
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
   async function save() {
+    if (inFlight.current || !selected.size) return;
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -81,12 +97,13 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         notify("Words saved. Reload to refresh your collection."),
       );
       notify(
-        `${result.added} words saved${result.duplicates ? ` · ${result.duplicates} duplicates skipped` : ""}`,
+        `${result.added} word${result.added === 1 ? "" : "s"} saved${result.duplicates ? ` · ${result.duplicates} duplicates skipped` : ""}`,
       );
-      go("Library");
+      if (mounted.current) go("Library");
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }
@@ -100,157 +117,169 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       <div className="page-heading">
         <h1>Add words</h1>
         <p>
-          Add words yourself, or review suggestions from text, an image or
-          audio.
+          Add words yourself, or review suggestions from text, an image or audio
+          or a PDF.
         </p>
       </div>
       <section className="card import-card">
-        <div className="segmented" aria-label="Import method">
-          <button aria-pressed={tab === "text"} onClick={() => setTab("text")}>
-            <FileText size={17} /> Paste text
-          </button>
-          <button aria-pressed={tab === "file"} onClick={() => setTab("file")}>
-            <Upload size={17} /> Image, PDF or audio
-          </button>
-          <button
-            aria-pressed={tab === "manual"}
-            onClick={() => setTab("manual")}
-          >
-            <Plus size={17} /> Add manually
-          </button>
-        </div>
-        <div className="pair-note">
-          Learning <strong>{state.preferences.learning}</strong> · translations
-          in <strong>{state.preferences.native}</strong>
-        </div>
-        {tab === "text" && (
-          <>
-            <label htmlFor="source-text">Text to extract words from</label>
-            <textarea
-              id="source-text"
-              rows={6}
-              maxLength={12000}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="Paste a paragraph, a few sentences, or words you’d love to remember…"
-            />
-            <div className="row wrap spread">
-              <label className="mode-select">
-                Extraction mode
-                <select
-                  value={mode}
-                  onChange={(e) => setMode(e.target.value as typeof mode)}
+        <fieldset disabled={busy} className="import-fields">
+          <div className="segmented" aria-label="Import method">
+            <button
+              aria-pressed={tab === "text"}
+              onClick={() => setTab("text")}
+            >
+              <FileText size={17} /> Paste text
+            </button>
+            <button
+              aria-pressed={tab === "file"}
+              onClick={() => setTab("file")}
+            >
+              <Upload size={17} /> Image, PDF or audio
+            </button>
+            <button
+              aria-pressed={tab === "manual"}
+              onClick={() => setTab("manual")}
+            >
+              <Plus size={17} /> Add manually
+            </button>
+          </div>
+          <div className="pair-note">
+            Learning <strong>{state.preferences.learning}</strong> ·
+            translations in <strong>{state.preferences.native}</strong>
+          </div>
+          {tab === "text" && (
+            <>
+              <label htmlFor="source-text">Text to extract words from</label>
+              <textarea
+                id="source-text"
+                rows={6}
+                maxLength={12000}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Paste a paragraph, a few sentences, or words you’d love to remember…"
+              />
+              <div className="row wrap spread">
+                <label className="mode-select">
+                  Extraction mode
+                  <select
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as typeof mode)}
+                  >
+                    <option value="demo">
+                      Free demo · 6 known sample words
+                    </option>
+                    <option value="live">Live AI · paid API request</option>
+                  </select>
+                </label>
+                <button
+                  className="text-link"
+                  onClick={() => {
+                    setText(
+                      "Nurture a resilient spirit. Wander, catch a glimpse of serendipity, and flourish.",
+                    );
+                    setMode("demo");
+                  }}
                 >
-                  <option value="demo">Free demo · 6 known sample words</option>
-                  <option value="live">Live AI · paid API request</option>
-                </select>
-              </label>
-              <button
-                className="text-link"
-                onClick={() => {
-                  setText(
-                    "Nurture a resilient spirit. Wander, catch a glimpse of serendipity, and flourish.",
-                  );
-                  setMode("demo");
-                }}
-              >
-                Use sample text ↗
-              </button>
-            </div>
-            <p className="hint">
-              {mode === "demo"
-                ? "Scripted English → Ukrainian sample only. No model or payment."
-                : "Text is sent to OpenAI. Model output needs your review. API billing applies."}
-            </p>
-          </>
-        )}
-        {tab === "file" && (
-          <>
-            <div className="upload-zone">
-              <span className="upload-icons">
-                <ImagePlus />
-                <Mic />
-              </span>
-              <h3>Choose one image or recording</h3>
-              <p>
-                One PNG, JPEG, WebP image, PDF, or WAV, MP3, M4A, WebM audio.
-                <br />
-                Up to 5 MB · PDF up to 10 pages / 12,000 text characters ·
-                static images up to 16 MP · audio up to 2 minutes.
+                  Use sample text ↗
+                </button>
+              </div>
+              <p className="hint">
+                {mode === "demo"
+                  ? "Scripted English → Ukrainian sample only. No model or payment."
+                  : "Text is sent to OpenAI. Model output needs your review. API billing applies."}
               </p>
-              <label className="secondary file-label">
-                Choose image, PDF or audio
+            </>
+          )}
+          {tab === "file" && (
+            <>
+              <div className="upload-zone">
+                <span className="upload-icons">
+                  <ImagePlus />
+                  <Mic />
+                </span>
+                <h3>Choose an image, PDF or recording</h3>
+                <p>
+                  One PNG, JPEG, WebP image, PDF, or WAV, MP3, M4A, WebM audio.
+                  <br />
+                  Up to 5 MB · PDF up to 10 pages / 12,000 text characters ·
+                  static images up to 16 MP · audio up to 2 minutes.
+                </p>
+                <label className="secondary file-label">
+                  Choose image, PDF or audio
+                  <input
+                    type="file"
+                    accept="application/pdf,image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,audio/mp4,audio/webm"
+                    onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  />
+                </label>
+                {file && <span className="pill">{file.name}</span>}
+              </div>
+              <p className="hint">
+                Live AI only. Files are validated and sent to OpenAI for
+                extraction/transcription; originals are not saved locally. API
+                billing applies. PDF pages, including scanned images, count
+                toward provider tokens.{" "}
+                {state.liveConfigured
+                  ? "Server key is configured."
+                  : "No server API key is configured."}
+              </p>
+            </>
+          )}
+          {tab === "manual" && (
+            <div className="form-grid">
+              <label>
+                Word
                 <input
-                  type="file"
-                  accept="application/pdf,image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,audio/mp4,audio/webm"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  maxLength={100}
+                  value={manual.term}
+                  onChange={(e) =>
+                    setManual({ ...manual, term: e.target.value })
+                  }
                 />
               </label>
-              {file && <span className="pill">{file.name}</span>}
+              <label>
+                Translation
+                <input
+                  maxLength={200}
+                  value={manual.translation}
+                  onChange={(e) =>
+                    setManual({ ...manual, translation: e.target.value })
+                  }
+                />
+              </label>
+              <label className="full-width">
+                Example sentence
+                <input
+                  maxLength={400}
+                  value={manual.example}
+                  onChange={(e) =>
+                    setManual({ ...manual, example: e.target.value })
+                  }
+                />
+              </label>
+              <p className="hint full-width">
+                Free, local, and entirely yours. No AI call.
+              </p>
             </div>
-            <p className="hint">
-              Live AI only. Files are validated and sent to OpenAI for
-              extraction/transcription; originals are not saved locally. API
-              billing applies. PDF pages, including scanned images, count toward
-              provider tokens.{" "}
-              {state.liveConfigured
-                ? "Server key is configured."
-                : "No server API key is configured."}
-            </p>
-          </>
-        )}
-        {tab === "manual" && (
-          <div className="form-grid">
-            <label>
-              Word
-              <input
-                maxLength={100}
-                value={manual.term}
-                onChange={(e) => setManual({ ...manual, term: e.target.value })}
-              />
-            </label>
-            <label>
-              Translation
-              <input
-                maxLength={200}
-                value={manual.translation}
-                onChange={(e) =>
-                  setManual({ ...manual, translation: e.target.value })
-                }
-              />
-            </label>
-            <label className="full-width">
-              Example sentence
-              <input
-                maxLength={400}
-                value={manual.example}
-                onChange={(e) =>
-                  setManual({ ...manual, example: e.target.value })
-                }
-              />
-            </label>
-            <p className="hint full-width">
-              Free, local, and entirely yours. No AI call.
-            </p>
-          </div>
-        )}
-        <button
-          className="primary"
-          disabled={
-            busy ||
-            (tab === "text" && !text.trim()) ||
-            (tab === "file" && !file) ||
-            (tab === "manual" &&
-              (!manual.term.trim() || !manual.translation.trim()))
-          }
-          onClick={() =>
-            tab === "manual"
-              ? showPreview([manual], "manual", state.preferences)
-              : void extract()
-          }
-        >
-          {busy ? "Extracting…" : "Preview words"}
-        </button>
+          )}
+          <button
+            className="primary"
+            disabled={
+              busy ||
+              (tab === "text" && !text.trim()) ||
+              (tab === "file" && !file) ||
+              (tab === "manual" &&
+                (!manual.term.trim() || !manual.translation.trim()))
+            }
+            onClick={() =>
+              tab === "manual"
+                ? showPreview([manual], "manual", state.preferences)
+                : void extract()
+            }
+          >
+            {busy ? "Extracting…" : "Preview words"}
+          </button>
+        </fieldset>
       </section>
       {error && (
         <div className="error" role="alert">
@@ -259,81 +288,85 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       )}
       {preview.length > 0 && (
         <section className="card preview-card">
-          <div className="section-heading">
-            <div>
-              <h2>Review before saving</h2>
-              <p>
-                {pair.learning} → {pair.native} ·{" "}
-                <strong>
-                  {source === "live"
-                    ? "AI generated · check carefully"
-                    : source === "demo"
-                      ? "Free demo fixture"
-                      : "Manual entry"}
-                </strong>
-              </p>
-            </div>
-            <span className="pill">{selected.size} selected</span>
-          </div>
-          {preview.map((w, i) => (
-            <div className="preview-row" key={i}>
-              <label className="check-label">
-                <input
-                  type="checkbox"
-                  aria-label={`Select ${w.term || "word " + (i + 1)}`}
-                  checked={selected.has(i)}
-                  onChange={(e) =>
-                    setSelected((s) => {
-                      const n = new Set(s);
-                      if (e.target.checked) n.add(i);
-                      else n.delete(i);
-                      return n;
-                    })
-                  }
-                />
-              </label>
-              <div className="form-grid">
-                <label>
-                  Word
-                  <input
-                    value={w.term}
-                    maxLength={100}
-                    onChange={(e) => edit(i, "term", e.target.value)}
-                  />
-                </label>
-                <label>
-                  Translation
-                  <input
-                    value={w.translation}
-                    maxLength={200}
-                    onChange={(e) => edit(i, "translation", e.target.value)}
-                  />
-                </label>
-                <label className="full-width">
-                  Example
-                  <input
-                    value={w.example}
-                    maxLength={400}
-                    onChange={(e) => edit(i, "example", e.target.value)}
-                  />
-                </label>
-                {duplicate(w, pair) && (
-                  <span className="hint full-width">
-                    Already saved · saving skips this duplicate.
-                  </span>
-                )}
+          <fieldset disabled={busy} className="import-fields">
+            <div className="section-heading">
+              <div>
+                <h2 ref={previewHeading} tabIndex={-1}>
+                  Review before saving
+                </h2>
+                <p>
+                  {pair.learning} → {pair.native} ·{" "}
+                  <strong>
+                    {source === "live"
+                      ? "AI generated · check carefully"
+                      : source === "demo"
+                        ? "Free demo fixture"
+                        : "Manual entry"}
+                  </strong>
+                </p>
               </div>
+              <span className="pill">{selected.size} selected</span>
             </div>
-          ))}
-          <button
-            className="primary"
-            disabled={busy || !selected.size}
-            onClick={save}
-          >
-            {busy
-              ? "Saving…"
-              : `Save ${selected.size} selected word${selected.size === 1 ? "" : "s"}`}{" "}
-          </button>
+            {preview.map((w, i) => (
+              <div className="preview-row" key={i}>
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${w.term || "word " + (i + 1)}`}
+                    checked={selected.has(i)}
+                    onChange={(e) =>
+                      setSelected((s) => {
+                        const n = new Set(s);
+                        if (e.target.checked) n.add(i);
+                        else n.delete(i);
+                        return n;
+                      })
+                    }
+                  />
+                </label>
+                <div className="form-grid">
+                  <label>
+                    Word
+                    <input
+                      value={w.term}
+                      maxLength={100}
+                      onChange={(e) => edit(i, "term", e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Translation
+                    <input
+                      value={w.translation}
+                      maxLength={200}
+                      onChange={(e) => edit(i, "translation", e.target.value)}
+                    />
+                  </label>
+                  <label className="full-width">
+                    Example
+                    <input
+                      value={w.example}
+                      maxLength={400}
+                      onChange={(e) => edit(i, "example", e.target.value)}
+                    />
+                  </label>
+                  {duplicate(w, pair) && (
+                    <span className="hint full-width">
+                      Already saved · saving skips this duplicate.
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))}
+            <button
+              className="primary"
+              disabled={busy || !selected.size}
+              onClick={save}
+            >
+              {busy
+                ? "Saving…"
+                : `Save ${selected.size} selected word${selected.size === 1 ? "" : "s"}`}{" "}
+            </button>
+          </fieldset>
         </section>
       )}
     </>

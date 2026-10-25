@@ -129,7 +129,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
             go("Import");
           }}
         >
-          Import from text, image or audio
+          Import from text, image, PDF or audio
         </button>
       </dialog>
     </>

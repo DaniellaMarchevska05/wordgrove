@@ -35,7 +35,6 @@ export default function ProgressPanel(props: PanelProps) {
               </dd>
             </div>
           </dl>
-          <SkillProgress />
           <section className="progress-section">
             <h2>Practice this week</h2>
             <ol className="activity-list">
@@ -67,6 +66,7 @@ export default function ProgressPanel(props: PanelProps) {
               an outfit.
             </p>
           </section>
+          <SkillProgress />
           <section className="progress-section">
             <h2>Spaced recall</h2>
             <p>
@@ -76,17 +76,6 @@ export default function ProgressPanel(props: PanelProps) {
                 reached this milestone.
               </strong>{" "}
               This records recall over time, not fluency.
-            </p>
-            <p>
-              A word qualifies after three correct typed reviews on three
-              different UTC dates, spanning at least seven days. Each review
-              must be due. An incorrect answer or “Again” starts that word’s
-              unearned count over.
-            </p>
-            <p className="hint">
-              Quizzes, imported words, XP and interval length do not earn these
-              outfits. Meaning edits start fresh; an already earned word can
-              never be counted twice. Evidence starts with this version.
             </p>
             <ul className="milestone-list">
               {[
@@ -104,6 +93,20 @@ export default function ProgressPanel(props: PanelProps) {
                 </li>
               ))}
             </ul>
+            <details className="progress-method">
+              <summary>How spaced-recall outfits are earned</summary>{" "}
+              <p>
+                A word qualifies after three correct typed reviews on three
+                different UTC dates, spanning at least seven days. Each review
+                must be due. An incorrect answer or “Again” starts that word’s
+                unearned count over.
+              </p>
+              <p className="hint">
+                Quizzes, imported words, XP and interval length do not earn
+                these outfits. Meaning edits start fresh; an already earned word
+                can never be counted twice. Evidence starts with this version.
+              </p>
+            </details>
             {companion.milestones.length > 0 && (
               <details>
                 <summary>Words that earned a milestone</summary>
@@ -128,12 +131,15 @@ export default function ProgressPanel(props: PanelProps) {
               Use a saved word in a sentence on three UTC dates to earn Pippa’s
               little daisy.
             </p>
-            <p className="hint">
-              Typing and browser transcripts count equally, at most once per
-              day. This checks text inclusion, not grammar, pronunciation or
-              verified speech. It never earns spaced-recall words or changes
-              review dates.
-            </p>
+            <details className="progress-method">
+              <summary>What expression practice records</summary>{" "}
+              <p className="hint">
+                Typing and browser transcripts count equally, at most once per
+                day. This checks text inclusion, not grammar, pronunciation or
+                verified speech. It never earns spaced-recall words or changes
+                review dates.
+              </p>
+            </details>
           </section>
         </div>
         <Pippa {...props} />

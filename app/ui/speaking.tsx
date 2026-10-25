@@ -89,6 +89,7 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
     if (!word) return;
     const current = ++generation.current;
     abortRecognition();
+    window.speechSynthesis?.cancel();
     retry.current = null;
     setChallenge(null);
     setResult(null);
@@ -262,7 +263,7 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
             <textarea
               ref={field}
               id="spoken-text"
-              rows={4}
+              rows={3}
               maxLength={2000}
               value={text}
               readOnly={
@@ -274,6 +275,11 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
               }}
               placeholder={`Use “${word.term}” and at least two other words.`}
             />
+            <p className="hint expression-mic-note">
+              {supported
+                ? "Microphone audio may use your browser’s speech service. Typed practice works too."
+                : "Microphone unavailable. Type your sentence instead."}
+            </p>
             <div className="expression-actions">
               {result ? (
                 <button
@@ -301,14 +307,16 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
               {supported && (
                 <button
                   type="button"
-                  className="secondary"
+                  className="secondary expression-microphone"
+                  aria-label={listening ? "Stop listening" : "Use microphone"}
+                  aria-pressed={listening}
                   disabled={busy || Boolean(result) || Boolean(retry.current)}
                   onClick={() =>
                     listening ? recognition.current?.stop() : listen()
                   }
                 >
                   <Mic size={18} />
-                  {listening ? "Stop listening" : "Use microphone"}
+                  <span>{listening ? "Stop listening" : "Use microphone"}</span>
                 </button>
               )}
             </div>
