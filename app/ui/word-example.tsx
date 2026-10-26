@@ -10,7 +10,12 @@ type Preview = {
   target: { term: string; translation: string };
   levelContext: LevelSnapshot;
   state: string;
-  result: { example: string } | null;
+  result: {
+    example: string;
+    status?: "generated" | "needs_review";
+    suggestedTerm?: string | null;
+    reason?: string;
+  } | null;
   applied: boolean;
   currentWord: Word | null;
 };
@@ -72,7 +77,8 @@ export default function WordExample({
   const adopt = (value: Preview | null, epoch: number) => {
     if (mounted.current && epoch === generation.current) {
       setPreview(value);
-      if (lock.current) focusAfter.current = value?.result ? "apply" : "read";
+      if (lock.current)
+        focusAfter.current = value?.result?.example ? "apply" : "read";
     }
   };
   useEffect(() => {
@@ -186,7 +192,12 @@ export default function WordExample({
       });
   }
   function apply() {
-    if (!preview?.result || dirty) return;
+    if (
+      !preview?.result?.example ||
+      preview.result.status === "needs_review" ||
+      dirty
+    )
+      return;
     localStorage.setItem(`${key}:applying`, "true");
     setApplyUncertain(true);
     void run(async (epoch) => {
@@ -308,7 +319,28 @@ export default function WordExample({
               : "No level was set for this preview"}{" "}
             · AI-generated; check the meaning and grammar.
           </p>
-          {preview.result ? (
+          {preview.result?.status === "needs_review" ? (
+            <div>
+              <p>
+                <strong>
+                  Review this saved word before generating an example.
+                </strong>
+              </p>
+              <p>{preview.result.reason}</p>
+              {preview.result.suggestedTerm && (
+                <p>
+                  AI spelling suggestion: {preview.target.term} →{" "}
+                  {preview.result.suggestedTerm}
+                </p>
+              )}
+              <p className="hint">
+                No example was generated or applied. Edit and save the word
+                above if needed, then discard this advisory to start a new,
+                separately consented request. Suggestions are not
+                dictionary-verified.
+              </p>
+            </div>
+          ) : preview.result?.example ? (
             <>
               <p>{preview.result.example}</p>
               <button

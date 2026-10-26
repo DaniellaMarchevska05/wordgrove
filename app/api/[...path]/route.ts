@@ -1,3 +1,4 @@
+import { plainImportPreview } from "@/lib/import-review";
 import {
   generateExample,
   readExample,
@@ -66,12 +67,7 @@ import {
   startExpression,
   submitExpression,
 } from "@/lib/companion";
-import {
-  extractionSchema,
-  preferencesSchema,
-  ratingSchema,
-  wordSchema,
-} from "@/lib/validation";
+import { preferencesSchema, ratingSchema, wordSchema } from "@/lib/validation";
 import { demoExtract, demoWords } from "@/lib/demo";
 import { extractWords, transcribe } from "@/lib/ai";
 import { validateMedia } from "@/lib/media";
@@ -254,10 +250,10 @@ async function handle(request: Request, mutation: boolean) {
         if (!dispatched) assertAccepted();
         const result =
           mode === "demo"
-            ? demoExtract(text)
+            ? plainImportPreview(demoExtract(text))
             : await extractWords(text, p, image, pdf, requestLevel);
         return reply({
-          words: extractionSchema.parse({ words: result }).words,
+          words: result,
           mode,
           preferences: p,
           source: mode === "demo" ? "demo" : "live",

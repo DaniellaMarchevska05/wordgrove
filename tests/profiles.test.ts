@@ -1,3 +1,4 @@
+import { unchangedFixture } from "./fixtures/assessed-words";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
@@ -402,14 +403,14 @@ test("monolingual extraction requests a same-language meaning in the existing fi
         /concise English definition.*translation field/,
       );
       const content = {
-        words: [
+        words: unchangedFixture([
           {
             term: "resilient",
             translation: "Able to recover after difficulty.",
             example: "A resilient plant grows again.",
             part: "adjective",
           },
-        ],
+        ]),
       };
       return new Response(
         JSON.stringify({

@@ -27,11 +27,17 @@ Legacy conversations had no language ownership. Upgrade binds them **once to the
 
 Czech uses `cs-CZ` browser speech when supported. A missing matching voice leaves a text fallback; it never silently plays another language. Same-language extraction asks for definitions in the existing meaning field with no extra model call. Free lesson definition preparation remains explicit/manual when no matching definition exists.
 
+## Spelling and sense during import
+
+Live import assesses spelling and sense within the same bounded extraction call. Editable preview rows show the **AI-read source** and any **AI spelling suggestion**; confident corrections are prefilled before examples are written. Valid gender/inflection and proper names should be preserved, rather than changed to dictionary lemmas. Suggestions are advisory, not verified OCR, dictionary or grammar checks.
+
+Uncertain source entries have no invented meaning/example and start unselected. Enter a word and meaning you have checked, then select the row manually. Editing a term/meaning removes the old AI assurance and example; final corrected/edited terms drive duplicate detection. Save stores only the usual word, meaning, example and part—assessment metadata stays in preview. Saved vocabulary is never rewritten by import.
+
 ## Examples at your level
 
 In **Settings**, choose a self-assessed A1–C2 level for each profile, or leave it **Not set**. New live extraction, lesson content and Tutor turns use that profile's level as a ceiling for surrounding vocabulary and grammar. The target word may be new or harder. Content is **aimed at** the level, not CEFR-certified. Saved words and existing lessons are never rewritten by a level change; already prepared/paid requests retain their original level snapshot.
 
-To improve an existing example, open **Words → Edit**, save any pending edits, then explicitly consent to **Generate example**. One bounded paid request makes a preview for the saved meaning and level. Review it, then **Apply example**; only the example changes, with no schedule, XP or cosmetic credit. Exact saved-word/phrase coverage is checked; meaning, naturalness and level remain approximate model judgments. Unknown generation outcomes are read back without automatic paid resend. Apply retries are idempotent, and edited/deleted words cannot receive stale previews. Discarding a preview makes no model call; another paid request needs fresh consent.
+To improve an existing example, open **Words → Edit**, save any pending edits, then explicitly consent to **Generate example**. One bounded paid request makes a preview for the saved meaning and level. Review it, then **Apply example**; only the example changes, with no schedule, XP or cosmetic credit. Exact saved-word/phrase coverage is checked; meaning, naturalness and level remain approximate model judgments. Unknown generation outcomes are read back without automatic paid resend. Apply retries are idempotent, and edited/deleted words cannot receive stale previews. Discarding a preview makes no model call; another paid request needs fresh consent. If the same call flags questionable spelling or sense, a saved **needs review** advisory offers no Apply action and exact retries do not spend again. Correct the saved word explicitly if needed; the generator never silently renames it.
 
 ## Features
 
