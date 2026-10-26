@@ -1,3 +1,4 @@
+import { migrateLevels } from "./level-store";
 import { migrateProfiles, registerProfile } from "./profiles";
 import { migrateSets } from "./set-store";
 import { migrateLessons, syncMeanings, updateMeaning } from "./lesson-store";
@@ -60,6 +61,7 @@ migrateCompanion(db);
 migrateLessons(db);
 migrateSets(db);
 migrateProfiles(db);
+migrateLevels(db);
 export type Word = WordInput & {
   id: string;
   learning: string;

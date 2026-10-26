@@ -1,3 +1,5 @@
+import { freezeLevel, savedLevel } from "./level-store";
+import type { LevelSnapshot } from "./learning-level";
 import type Database from "better-sqlite3";
 import { randomUUID, randomInt } from "node:crypto";
 import { HttpError } from "./security";
@@ -117,6 +119,7 @@ export function reserveSet(
   name = "",
   now = Date.now(),
   manualDefinitions?: ManualDefinition[],
+  levelContext?: LevelSnapshot,
 ) {
   if (
     wordIds.length < 1 ||
@@ -221,6 +224,7 @@ export function reserveSet(
         JSON.stringify(resolved),
         JSON.stringify(manualDefinitions ?? []),
       );
+      freezeLevel(db, id, p, levelContext);
       return { id, created: true };
     })
     .immediate();
@@ -462,6 +466,7 @@ export function readSet(db: Db, id: string, p: Preferences) {
     .get(id) as { state: string } | undefined;
   return {
     id,
+    levelContext: savedLevel(db, id),
     format: setFormat,
     matchingContract: definitionManifest(db, id).matching_contract,
     matchingLabel:

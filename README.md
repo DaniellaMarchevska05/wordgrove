@@ -27,6 +27,12 @@ Legacy conversations had no language ownership. Upgrade binds them **once to the
 
 Czech uses `cs-CZ` browser speech when supported. A missing matching voice leaves a text fallback; it never silently plays another language. Same-language extraction asks for definitions in the existing meaning field with no extra model call. Free lesson definition preparation remains explicit/manual when no matching definition exists.
 
+## Examples at your level
+
+In **Settings**, choose a self-assessed A1–C2 level for each profile, or leave it **Not set**. New live extraction, lesson content and Tutor turns use that profile's level as a ceiling for surrounding vocabulary and grammar. The target word may be new or harder. Content is **aimed at** the level, not CEFR-certified. Saved words and existing lessons are never rewritten by a level change; already prepared/paid requests retain their original level snapshot.
+
+To improve an existing example, open **Words → Edit**, save any pending edits, then explicitly consent to **Generate example**. One bounded paid request makes a preview for the saved meaning and level. Review it, then **Apply example**; only the example changes, with no schedule, XP or cosmetic credit. Exact saved-word/phrase coverage is checked; meaning, naturalness and level remain approximate model judgments. Unknown generation outcomes are read back without automatic paid resend. Apply retries are idempotent, and edited/deleted words cannot receive stale previews. Discarding a preview makes no model call; another paid request needs fresh consent.
+
 ## Features
 
 - **Words:** manual entry, search, edit/delete, pasted-text extraction and preview/edit/select/dedupe before saving. Live image/PDF/audio import accepts one validated file up to 5 MB. PDFs use an isolated real parser (6-second deadline, 192 MB JS heap), at most ten pages, 2000 points per page side and 12,000 extracted/glyph characters; encrypted/corrupt files are rejected. Scanned pages are sent as PDF file input to live AI. PDF pages incur text/image token costs. Images are static PNG/JPEG/WebP, at most 16 MP and 6000 px per side; audio WAV/MP3/M4A/WebM must be readable and at most 120 seconds. Uploads require live AI and are not stored.

@@ -1,9 +1,15 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import { preferencesSchema, type Preferences } from "./validation";
+import type { LearningLevel } from "./learning-level";
 import { HttpError } from "./security";
 type Db = Database.Database;
-export type LearningProfile = Preferences & { id: string; created: number };
+export type LearningProfile = Preferences & {
+  id: string;
+  created: number;
+  level: LearningLevel | null;
+  level_revision: number;
+};
 export function registerProfile(
   db: Db,
   p: Preferences,

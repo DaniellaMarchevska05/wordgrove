@@ -1,4 +1,5 @@
 "use client";
+import type { LearningLevel } from "@/lib/learning-level";
 
 import { useEffect, useRef, useState } from "react";
 import { Settings2, X } from "lucide-react";
@@ -36,6 +37,7 @@ export default function Wordgrove() {
     pair?: Preferences;
     label: string;
     route: string;
+    level?: LearningLevel | null;
   } | null>(null);
   const syncInFlight = useRef(false);
   const [synchronizing, setSynchronizing] = useState(false);
@@ -80,27 +82,37 @@ export default function Wordgrove() {
       selectionIntent.current = null;
       const matches =
         !intent ||
-        (intent.id
+        ((intent.id
           ? next.profile?.id === intent.id
           : next.preferences.learning === intent.pair?.learning &&
-            next.preferences.native === intent.pair?.native);
+            next.preferences.native === intent.pair?.native) &&
+          (intent?.level === undefined ||
+            next.profile?.level === intent.level));
       if (!matches) {
         setNotice(
-          `The requested ${intent!.label} profile was not opened. Active: ${next.preferences.learning} · meanings in ${next.preferences.native}.`,
+          intent?.route === "profile-level"
+            ? `Level not saved for ${intent.label}. Current level: ${next.profile?.level ?? "Not set"}.`
+            : `The requested ${intent!.label} profile was not opened. Active: ${next.preferences.learning} · meanings in ${next.preferences.native}.`,
         );
         return "not-opened";
       }
       setNotice(
-        confirmed
-          ? "Language preferences saved."
-          : "Languages synchronized with your saved data.",
+        intent?.route === "profile-level"
+          ? `${next.profile?.level ?? "Not set"} level saved.`
+          : confirmed
+            ? "Language preferences saved."
+            : "Languages synchronized with your saved data.",
       );
       return "opened";
     } catch {
       setSyncMessage(
-        confirmed
-          ? "Preferences saved. Your words could not synchronize yet."
-          : "The saved language pair could not be confirmed yet.",
+        selectionIntent.current?.route === "profile-level"
+          ? confirmed
+            ? "Level saved. Synchronization is still needed."
+            : "The saved level could not be confirmed yet."
+          : confirmed
+            ? "Preferences saved. Your words could not synchronize yet."
+            : "The saved language pair could not be confirmed yet.",
       );
       return "unknown";
     } finally {
@@ -113,13 +125,20 @@ export default function Wordgrove() {
     body: unknown,
   ): Promise<JourneyResult> {
     if (pairUncertain.current) return "unknown";
-    const input = body as Preferences & { id?: string };
-    const target = input.id
-      ? state?.profiles?.find((p) => p.id === input.id)
-      : input;
+    const input = body as Preferences & {
+      id?: string;
+      level?: LearningLevel | null;
+    };
+    const levelChange = route === "profile-level";
+    const target = levelChange
+      ? state?.profile
+      : input.id
+        ? state?.profiles?.find((p) => p.id === input.id)
+        : input;
     selectionIntent.current = {
-      id: input.id,
-      pair: input.id ? undefined : input,
+      id: levelChange ? state?.profile?.id : input.id,
+      pair: input.id || levelChange ? undefined : input,
+      ...(levelChange ? { level: input.level } : {}),
       label: target
         ? `${target.learning} · meanings in ${target.native}`
         : "selected",
@@ -131,19 +150,37 @@ export default function Wordgrove() {
     setNotice("");
     setSynchronizing(true);
     setSyncBusy(true);
-    setSyncMessage("Saving languages and synchronizing your words…");
+    setSyncMessage(
+      levelChange
+        ? "Saving your level…"
+        : "Saving languages and synchronizing your words…",
+    );
     let confirmed = false;
     try {
-      await api(route, body);
+      await api(route, body, levelChange ? state?.profile?.id : undefined);
       confirmed = true;
-      setSyncMessage("Preferences saved. Synchronizing your words…");
+      setSyncMessage(
+        levelChange
+          ? "Level saved. Synchronizing…"
+          : "Preferences saved. Synchronizing your words…",
+      );
     } catch {
-      setSyncMessage("Checking which language pair is saved…");
+      setSyncMessage(
+        levelChange
+          ? "Checking which level is saved…"
+          : "Checking which language pair is saved…",
+      );
     }
     return await synchronizePair(confirmed);
   }
   async function changePreferences(pair: Preferences) {
     await changeJourney("preferences", pair);
+  }
+  async function changeLevel(level: LearningLevel | null) {
+    await changeJourney("profile-level", {
+      level,
+      expectedRevision: state?.profile?.level_revision ?? 0,
+    });
   }
   useEffect(() => {
     const requestSync = () => {
@@ -179,8 +216,30 @@ export default function Wordgrove() {
     setTab(next);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
+  function acceptWord(id: string, word: AppState["words"][number] | null) {
+    if (word && word.id !== id) return;
+    ++generation.current;
+    setState((current) =>
+      current
+        ? {
+            ...current,
+            words: word
+              ? current.words.map((w) => (w.id === id ? word : w))
+              : current.words.filter((w) => w.id !== id),
+          }
+        : current,
+    );
+  }
   const props = state
-    ? { state, refresh, notify: setNotice, go, changePreferences }
+    ? {
+        state,
+        refresh,
+        notify: setNotice,
+        go,
+        changePreferences,
+        changeLevel,
+        acceptWord,
+      }
     : null;
   const practice = tab === "Review" || tab === "Quiz" || tab === "Lesson";
   return (
@@ -241,8 +300,9 @@ export default function Wordgrove() {
       <main id="main" className="silver-main" tabIndex={-1}>
         <ProfileContext.Provider
           key={
-            state?.profile?.id ??
-            `${state?.preferences.learning}:${state?.preferences.native}`
+            state?.profile?.id
+              ? `${state.profile.id}:${state.profile.level_revision ?? 0}`
+              : `${state?.preferences.learning}:${state?.preferences.native}`
           }
           value={state?.profile?.id}
         >

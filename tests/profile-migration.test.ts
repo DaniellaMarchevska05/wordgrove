@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-for (const version of [5, 6])
+for (const version of [5, 6, 7])
   test(`populated v${version} preserves original rows/checkpoints through profile upgrade and restart without reassigning legacy ownership`, () => {
     const dir = mkdtempSync(join(tmpdir(), `profiles-v${version}-`));
     const run = (phase: string) =>
@@ -31,18 +31,25 @@ for (const version of [5, 6])
       up = run("upgrade"),
       restart = run("restart");
     assert.equal(seed.version, version);
-    assert.equal(up.version, 7);
+    assert.equal(up.version, 8);
     assert.deepEqual(up.original, seed.snapshot);
     assert.deepEqual(up.unchangedCheckpoints, seed.checkpoints);
     assert.equal(up.denied, true);
     assert.match(up.reply, /blue notebook/);
-    assert.equal(restart.version, 7);
+    assert.equal(restart.version, 8);
+    assert.deepEqual(restart.levelRecovery, {
+      before: "reserved",
+      frozen: "A1",
+      current: "A2",
+      calls: 1,
+      state: "succeeded",
+    });
     assert.equal(restart.active, restart.ids.other);
     assert.equal(restart.legacyDenied, true);
     assert.equal(restart.unownedDenied, true);
     assert.equal(restart.czechMessages, 2);
     assert.equal(restart.legacyMessages, 4);
     assert.equal(restart.cursor, 1);
-    assert.equal(restart.receipts, version === 6 ? 2 : 1);
+    assert.equal(restart.receipts, version >= 6 ? 2 : 1);
     assert.equal(restart.firstCorrect, false);
   });

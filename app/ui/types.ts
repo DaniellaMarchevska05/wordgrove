@@ -1,3 +1,4 @@
+import type { LearningLevel } from "@/lib/learning-level";
 import type { Word } from "@/lib/db";
 import type { Preferences, WordInput } from "@/lib/validation";
 import type { companionState } from "@/lib/companion";
@@ -13,7 +14,12 @@ export type Progress = {
   today: number;
   activity: { date: string; count: number }[];
 };
-export type LearningProfile = Preferences & { id: string; created: number };
+export type LearningProfile = Preferences & {
+  id: string;
+  created: number;
+  level: LearningLevel | null;
+  level_revision: number;
+};
 export type AppState = {
   profiles: LearningProfile[];
   profile: LearningProfile;
@@ -50,6 +56,8 @@ export type PanelProps = {
   notify: (message: string) => void;
   go: (tab: Tab) => void;
   changePreferences: (pair: Preferences) => Promise<void>;
+  acceptWord?: (id: string, word: Word | null) => void;
+  changeLevel?: (level: LearningLevel | null) => Promise<void>;
 };
 export async function api<T = Record<string, unknown>>(
   route: string,
