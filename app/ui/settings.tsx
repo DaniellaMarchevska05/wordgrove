@@ -8,10 +8,6 @@ export default function Settings({ state, changePreferences }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function save() {
-    if (pair.learning === pair.native) {
-      setError("Choose different learning and native languages.");
-      return;
-    }
     setBusy(true);
     setError("");
     try {
@@ -50,7 +46,7 @@ export default function Settings({ state, changePreferences }: PanelProps) {
             </select>
           </label>
           <label>
-            Translate into
+            Meanings in
             <select
               value={pair.native}
               onChange={(e) =>
@@ -110,7 +106,7 @@ export default function Settings({ state, changePreferences }: PanelProps) {
       <section className="card">
         <div className="section-heading">
           <div>
-            <h2>Recent AI usage</h2>
+            <h2>Recent AI usage · all profiles</h2>
           </div>
           <span className="pill">Last 50 calls</span>
         </div>

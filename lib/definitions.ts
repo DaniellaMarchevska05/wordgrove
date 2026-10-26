@@ -33,7 +33,8 @@ export function validateDefinition(text: string, target: LessonTarget) {
     text.trim().length < 8 ||
     text.length > 180 ||
     answerKey(text) === answerKey(target.term) ||
-    answerKey(text) === answerKey(target.translation) ||
+    (target.learning !== target.native &&
+      answerKey(text) === answerKey(target.translation)) ||
     includesTerm(text, target.term)
   )
     throw new HttpError(

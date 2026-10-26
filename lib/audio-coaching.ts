@@ -150,6 +150,7 @@ export async function coachRecording(
   consent: boolean,
   provider: AudioProvider = openAIPronunciation,
   now = Date.now(),
+  beforeDispatch: () => void = () => {},
 ) {
   if (!consent)
     throw new HttpError(
@@ -173,6 +174,7 @@ export async function coachRecording(
   });
   if (media.kind !== "audio")
     throw new HttpError(400, "Choose WAV or MP3 audio only.");
+  beforeDispatch();
   const digest = payloadDigest(
     JSON.stringify({
       promptId,
@@ -216,6 +218,7 @@ export async function coachRecording(
       "This recording prompt expired. Prepare a fresh prompt before sending.",
     );
   assertTargets(db, [target], p);
+  beforeDispatch();
   dispatchPaidJob(db, job.id, now);
   const start = Date.now();
   let ok = false,

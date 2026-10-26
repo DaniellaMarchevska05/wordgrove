@@ -314,17 +314,60 @@ test("matching keyboard handoff completes two pairs via Tab/Enter, held Enter ca
   page.on("request", (r) => {
     if (r.url().endsWith("/api/set-item")) posts++;
   });
-  // Entering the board with ordinary Tab order; no locator/DOM focus calls.
-  for (let i = 0; i < 30; i++) {
+  // The persistent header has a data-dependent number of journeys. Traverse one
+  // measured tab cycle after the board settles; never jump focus programmatically.
+  await expect(page.locator(".set-word").first()).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Pause", exact: true }),
+  ).toBeEnabled();
+  const tabbables = await page.evaluate(
+    () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          "button,a[href],input,select,textarea,[tabindex]",
+        ),
+      ].filter(
+        (el) =>
+          el.tabIndex >= 0 &&
+          !el.matches(":disabled") &&
+          el.getClientRects().length > 0,
+      ).length,
+  );
+  const focusSequence: string[] = [];
+  let reached = false;
+  for (let i = 0; i < tabbables + 4; i++) {
+    focusSequence.push(
+      await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        return el
+          ? `${el.tagName}:${el.getAttribute("aria-label") || el.textContent?.trim().slice(0, 100) || el.id}`
+          : "none";
+      }),
+    );
     if (
       await page
         .locator(".set-word")
         .first()
-        .evaluate((e) => document.activeElement === e)
-    )
+        .evaluate((el) => document.activeElement === el)
+    ) {
+      reached = true;
       break;
+    }
     await page.keyboard.press("Tab");
   }
+  await test.info().attach("matching-tab-sequence", {
+    body: JSON.stringify(
+      {
+        profiles: await page.locator(".profile-button").count(),
+        tabbables,
+        focusSequence,
+      },
+      null,
+      2,
+    ),
+    contentType: "application/json",
+  });
+  expect(reached, JSON.stringify(focusSequence)).toBe(true);
   await expect(page.locator(".set-word").first()).toBeFocused();
   for (let index = 0; index < 2; index++) {
     await page.keyboard.press("Enter");
@@ -620,9 +663,21 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
   lateRelease();
   await returned;
   await expect(page.getByText(/Vocabulary set:/)).toHaveCount(0);
+  // Clearing an unvalidated legacy pointer dismisses it only for this profile;
+  // it must remain available for its rightful owner until server validation.
+  const profile = (await (await request.get("/api/state")).json()).profile;
   expect(
-    await page.evaluate(() => sessionStorage.getItem("wordgrove-set-focus")),
+    await page.evaluate(
+      (id) => sessionStorage.getItem(`wordgrove-set-focus:profile:${id}`),
+      profile.id,
+    ),
   ).toBeNull();
+  expect(
+    await page.evaluate(
+      (id) => sessionStorage.getItem(`wordgrove-set-dismissed:profile:${id}`),
+      profile.id,
+    ),
+  ).toBe(view.id);
   await expect(page.getByRole("textbox")).toHaveValue(
     "Keep my general chat draft.",
   );

@@ -7,13 +7,11 @@ export const languages = [
   "French",
   "German",
   "Polish",
+  "Czech",
 ] as const;
 export const preferencesSchema = z
   .object({ learning: z.enum(languages), native: z.enum(languages) })
-  .refine(
-    (v) => v.learning !== v.native,
-    "Choose different learning and native languages.",
-  );
+  .strict();
 export const wordSchema = z.object({
   term: z.string().trim().min(1).max(100),
   translation: z.string().trim().min(1).max(200),

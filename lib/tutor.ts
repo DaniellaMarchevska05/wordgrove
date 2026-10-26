@@ -1,3 +1,4 @@
+import { conversationOwner, registerProfile } from "./profiles";
 import { setTargets } from "./set-store";
 import {
   StateGraph,
@@ -162,31 +163,39 @@ export function turnTools(
   ];
 }
 
-export function conversations() {
+export function conversations(p = preferences()) {
   return db
     .prepare(
-      "SELECT id,mode,created FROM conversations ORDER BY created DESC LIMIT 30",
+      "SELECT c.id,c.mode,c.created FROM conversations c JOIN conversation_profiles o ON o.conversation_id=c.id JOIN learning_profiles p ON p.id=o.profile_id WHERE p.learning=? AND p.native=? ORDER BY c.created DESC LIMIT 30",
     )
-    .all();
+    .all(p.learning, p.native);
 }
-export function conversationHistory(id: string) {
-  if (!db.prepare("SELECT id FROM conversations WHERE id=?").get(id))
-    throw new HttpError(404, "Conversation not found.");
+export function conversationHistory(id: string, p = preferences()) {
+  conversationOwner(db, id, p);
   return db
     .prepare(
       "SELECT role,content FROM messages WHERE conversation_id=? ORDER BY created,rowid",
     )
     .all(id);
 }
-export function newConversation(mode: "demo" | "live") {
+export function newConversation(mode: "demo" | "live", p = preferences()) {
   if (mode === "live") requireKey();
-  const id = randomUUID();
-  db.prepare("INSERT INTO conversations VALUES(?,?,?)").run(
-    id,
-    mode,
-    Date.now(),
-  );
-  return { id, mode };
+  return db
+    .transaction(() => {
+      const profile = registerProfile(db, p),
+        id = randomUUID();
+      db.prepare("INSERT INTO conversations VALUES(?,?,?)").run(
+        id,
+        mode,
+        Date.now(),
+      );
+      db.prepare("INSERT INTO conversation_profiles VALUES(?,?)").run(
+        id,
+        profile.id,
+      );
+      return { id, mode };
+    })
+    .immediate();
 }
 function textContent(message: BaseMessage) {
   return typeof message.content === "string"
@@ -201,13 +210,10 @@ export async function tutorTurn(
   text: string,
   focusWordId?: string,
   setId?: string,
+  p = preferences(),
 ) {
-  const p = preferences();
+  const conversation = conversationOwner(db, id, p);
   const tools = turnTools(p, focusWordId, setId);
-  const conversation = db
-    .prepare("SELECT mode FROM conversations WHERE id=?")
-    .get(id) as { mode: "demo" | "live" } | undefined;
-  if (!conversation) throw new HttpError(404, "Conversation not found.");
   if (busy.has(id))
     throw new HttpError(
       409,

@@ -15,9 +15,17 @@ npm run dev
 
 Open http://127.0.0.1:3000. For production: `npm run build`, then `npm run start`. Data lives in `./data`; set `WORDGROVE_DATA_DIR` to another persistent directory if needed. Keep both `wordgrove.sqlite` and `tutor.sqlite`. Stop the server before copying the entire data directory for backup.
 
-Manual entry, free lessons, reviews, quizzes, expression practice and clearly labeled demo extraction/tutor are free and keyless. Choose the six-word English → Ukrainian sample explicitly, or add your own words. Language collections and Pippa’s wardrobe are scoped to the selected learning/native pair.
+Manual entry, free lessons, reviews, quizzes, expression practice and clearly labeled demo extraction/tutor are free and keyless. Choose the six-word English → Ukrainian sample explicitly, or add your own words. Saved learning profiles have explicit **Learning language** and **Meanings in** choices. Use the compact header buttons on any page to switch; add Czech → English, English → English, or another supported pair without changing existing collections. Same-language meanings are definitions, while Review still grades the exact normalized saved meaning. Words, schedules, lessons, progress, Pippa’s wardrobe and Tutor conversations are journey-scoped; the server key and device-wide usage remain shared.
 
 For optional paid AI, copy `.env.example` to `.env.local`, set server-only `OPENAI_API_KEY`, and restart. Never use a `NEXT_PUBLIC_` key. `OPENAI_MODEL` defaults to `gpt-4.1-mini`; `OPENAI_TRANSCRIPTION_MODEL` defaults to `gpt-transcribe`. `OPENAI_AUDIO_FEEDBACK_MODEL` defaults to `gpt-audio-1.5` for optional recording coaching. Models are configurable and account availability must be checked. Live failures return errors; demo output is never silently substituted.
+
+## Profiles and switching
+
+Adding a profile and opening it is atomic; choosing an existing pair reuses its ID. Existing durable language collections are discovered automatically. A lost or failed switch blocks learning until authoritative state is read; Retry synchronizes without resending the change. If the requested profile was not opened, the UI names the actual active journey and retains new-profile choices. Other tabs receive a notification and reconcile state; stale UI requests are rejected rather than redirected to another profile.
+
+Legacy conversations had no language ownership. Upgrade binds them **once to the profile current at migration**, without inferring language from content or changing conversation/thread IDs, messages or checkpoints. Conversation/draft/focus browser keys are now profile-scoped. Legacy pointers migrate only after ownership validation; unmatched pointers remain available to their rightful profile. Worksheet UUID keys remain compatible. These are local learning journeys, not accounts or authentication.
+
+Czech uses `cs-CZ` browser speech when supported. A missing matching voice leaves a text fallback; it never silently plays another language. Same-language extraction asks for definitions in the existing meaning field with no extra model call. Free lesson definition preparation remains explicit/manual when no matching definition exists.
 
 ## Features
 
@@ -46,7 +54,7 @@ Expression practice on three distinct UTC dates unlocks a flower, at most one cr
 
 ## Architecture, privacy and limits
 
-One Next.js/TypeScript Node app uses SQLite WAL application tables and a separate file-backed LangGraph `SqliteSaver` with synchronous durability. Additive schema v6 preserves populated v1–v5 data, schedules, transcripts and checkpoints. Each run has a format discriminator; global schema version never decides its grading behavior. Lesson receipts/evidence/schedules are separate from legacy SRS and cosmetics; monotonic meaning generations and source revisions protect edited prompts. Existing `wordgrove` browser keys and thread IDs remain compatible.
+One Next.js/TypeScript Node app uses SQLite WAL application tables and a separate file-backed LangGraph `SqliteSaver` with synchronous durability. Additive schema v7 preserves populated v1–v6 data, schedules, transcripts and checkpoints. Each run has a format discriminator; global schema version never decides its grading behavior. Lesson receipts/evidence/schedules are separate from legacy SRS and cosmetics; monotonic meaning generations and source revisions protect edited prompts. Existing `wordgrove` browser keys and thread IDs remain compatible.
 
 ```mermaid
 flowchart LR
@@ -80,4 +88,4 @@ npm audit --omit=dev
 
 E2E uses the normal `.next` production build, isolated fresh data and production port 3101. For a separate build, use the same `WORDGROVE_NEXT_DIST_DIR` override for build and E2E. Tests run with provider/tracing keys blank. It defaults to installed Chrome; alternatively run `npx playwright install chromium` and `PLAYWRIGHT_CHANNEL=chromium npm run test:e2e`. The focused interaction script requires a separately started fresh production server on 3102; see [verification](docs/verification.md).
 
-Current evidence: **43 current production E2E tests, 23 native asset checks and production build/typecheck; the unchanged backend baseline has 59 passing unit/media/migration/restart tests and zero audit findings**; see [verification](docs/verification.md). Earlier focused interaction results are historical baseline evidence; see [verification](docs/verification.md). Paid OpenAI, remote Langfuse export and physical microphone behavior remain unverified. Next steps are opt-in credentialed/device checks, accepted-answer variants and export/restore UI. See [asset/font provenance](docs/assets.md).
+Current evidence: **66 unit/media/migration/restart tests, 47 production E2E tests, 23 native asset checks, production build/typecheck and zero audit findings**; see [verification](docs/verification.md). Earlier focused interaction results are historical baseline evidence; see [verification](docs/verification.md). Paid OpenAI, remote Langfuse export and physical microphone behavior remain unverified. Next steps are opt-in credentialed/device checks, accepted-answer variants and export/restore UI. See [asset/font provenance](docs/assets.md).
