@@ -1,3 +1,4 @@
+import { migrateProfiles, registerProfile } from "./profiles";
 import { migrateSets } from "./set-store";
 import { migrateLessons, syncMeanings, updateMeaning } from "./lesson-store";
 import { HttpError } from "./security";
@@ -58,6 +59,7 @@ CREATE INDEX IF NOT EXISTS events_created ON events(created);
 migrateCompanion(db);
 migrateLessons(db);
 migrateSets(db);
+migrateProfiles(db);
 export type Word = WordInput & {
   id: string;
   learning: string;
@@ -75,8 +77,13 @@ export const preferences = () =>
     .get() as Preferences;
 export const setPreferences = (p: Preferences) =>
   db
-    .prepare("UPDATE settings SET learning=?,native=? WHERE id=1")
-    .run(p.learning, p.native);
+    .transaction(() => {
+      registerProfile(db, p);
+      return db
+        .prepare("UPDATE settings SET learning=?,native=? WHERE id=1")
+        .run(p.learning, p.native);
+    })
+    .immediate();
 export const words = () =>
   db.prepare("SELECT * FROM words ORDER BY created DESC,term").all() as Word[];
 function event(
@@ -100,6 +107,7 @@ export function addWords(
   p = preferences(),
 ) {
   return db.transaction(() => {
+    registerProfile(db, p);
     let added = 0;
     for (const w of input) {
       const result = db

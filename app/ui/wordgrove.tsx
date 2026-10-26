@@ -10,6 +10,8 @@ import TutorPanel from "./tutor-panel";
 import Speaking from "./speaking";
 import Settings from "./settings";
 import ProgressPanel from "./progress";
+import ProfileSwitcher, { type JourneyResult } from "./profile-switcher";
+import { ProfileContext } from "./profile-context";
 import { api, type AppState, type Preferences, type Tab } from "./types";
 
 const navigation = [
@@ -27,6 +29,14 @@ export default function Wordgrove() {
   const [notice, setNotice] = useState("");
   const generation = useRef(0);
   const pairUncertain = useRef(false);
+  const broadcastPending = useRef(false),
+    resyncRequested = useRef(false);
+  const selectionIntent = useRef<{
+    id?: string;
+    pair?: Preferences;
+    label: string;
+    route: string;
+  } | null>(null);
   const syncInFlight = useRef(false);
   const [synchronizing, setSynchronizing] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -37,49 +47,126 @@ export default function Wordgrove() {
     const next = await api<AppState>("state");
     if (request === generation.current) setState(next);
   }
-  async function synchronizePair(confirmed = false) {
-    if (syncInFlight.current) return;
+  async function synchronizePair(confirmed = false): Promise<JourneyResult> {
+    if (syncInFlight.current) {
+      resyncRequested.current = true;
+      return "unknown";
+    }
     syncInFlight.current = true;
     setSyncBusy(true);
     try {
       ++generation.current;
-      const next = await api<AppState>("state");
+      let next: AppState;
+      do {
+        resyncRequested.current = false;
+        next = await api<AppState>("state");
+      } while (resyncRequested.current);
       setState(next);
+      if (broadcastPending.current) {
+        broadcastPending.current = false;
+        try {
+          localStorage.setItem(
+            "wordgrove-profile-change",
+            JSON.stringify({
+              id: next.profile?.id,
+              nonce: crypto.randomUUID(),
+            }),
+          );
+        } catch {}
+      }
       pairUncertain.current = false;
       setSynchronizing(false);
+      const intent = selectionIntent.current;
+      selectionIntent.current = null;
+      const matches =
+        !intent ||
+        (intent.id
+          ? next.profile?.id === intent.id
+          : next.preferences.learning === intent.pair?.learning &&
+            next.preferences.native === intent.pair?.native);
+      if (!matches) {
+        setNotice(
+          `The requested ${intent!.label} profile was not opened. Active: ${next.preferences.learning} · meanings in ${next.preferences.native}.`,
+        );
+        return "not-opened";
+      }
       setNotice(
         confirmed
           ? "Language preferences saved."
           : "Languages synchronized with your saved data.",
       );
+      return "opened";
     } catch {
       setSyncMessage(
         confirmed
           ? "Preferences saved. Your words could not synchronize yet."
           : "The saved language pair could not be confirmed yet.",
       );
+      return "unknown";
     } finally {
       syncInFlight.current = false;
       setSyncBusy(false);
     }
   }
-  async function changePreferences(pair: Preferences) {
-    if (pairUncertain.current) return;
+  async function changeJourney(
+    route: string,
+    body: unknown,
+  ): Promise<JourneyResult> {
+    if (pairUncertain.current) return "unknown";
+    const input = body as Preferences & { id?: string };
+    const target = input.id
+      ? state?.profiles?.find((p) => p.id === input.id)
+      : input;
+    selectionIntent.current = {
+      id: input.id,
+      pair: input.id ? undefined : input,
+      label: target
+        ? `${target.learning} · meanings in ${target.native}`
+        : "selected",
+      route,
+    };
     pairUncertain.current = true;
+    broadcastPending.current = true;
     ++generation.current;
+    setNotice("");
     setSynchronizing(true);
     setSyncBusy(true);
     setSyncMessage("Saving languages and synchronizing your words…");
     let confirmed = false;
     try {
-      await api("preferences", pair);
+      await api(route, body);
       confirmed = true;
       setSyncMessage("Preferences saved. Synchronizing your words…");
     } catch {
       setSyncMessage("Checking which language pair is saved…");
     }
-    await synchronizePair(confirmed);
+    return await synchronizePair(confirmed);
   }
+  async function changePreferences(pair: Preferences) {
+    await changeJourney("preferences", pair);
+  }
+  useEffect(() => {
+    const requestSync = () => {
+      if (pairUncertain.current) {
+        resyncRequested.current = true;
+        return;
+      }
+      pairUncertain.current = true;
+      ++generation.current;
+      setSynchronizing(true);
+      setSyncMessage("Synchronizing the profile selected in another window…");
+      void synchronizePair();
+    };
+    const changed = (e: StorageEvent) => {
+      if (e.key === "wordgrove-profile-change") requestSync();
+    };
+    window.addEventListener("storage", changed);
+    window.addEventListener("wordgrove-profile-stale", requestSync);
+    return () => {
+      window.removeEventListener("storage", changed);
+      window.removeEventListener("wordgrove-profile-stale", requestSync);
+    };
+  }, []);
   useEffect(() => {
     void refresh().catch((e) => setError((e as Error).message));
   }, []);
@@ -102,13 +189,27 @@ export default function Wordgrove() {
         Skip to content
       </a>
       <header className="silver-header">
-        <button
-          className="silver-brand"
-          disabled={synchronizing}
-          onClick={() => go("Review")}
-        >
-          Wordgrove
-        </button>
+        <div className="silver-identity">
+          {" "}
+          <button
+            className="silver-brand"
+            disabled={synchronizing}
+            onClick={() => go("Review")}
+          >
+            Wordgrove
+          </button>
+          {state && (
+            <ProfileSwitcher
+              profiles={state.profiles ?? []}
+              current={state.profile}
+              busy={synchronizing}
+              onSwitch={(id) => changeJourney("profile-switch", { id })}
+              onCreate={(pair) =>
+                changeJourney("profile-create", { ...pair, activate: true })
+              }
+            />
+          )}
+        </div>
         <nav aria-label="Main navigation">
           {navigation.map(({ tab: destination, label }) => (
             <button
@@ -138,64 +239,73 @@ export default function Wordgrove() {
         </button>
       </header>
       <main id="main" className="silver-main" tabIndex={-1}>
-        {synchronizing ? (
-          <section className="silver-loading" aria-live="polite">
-            <h1>Synchronizing languages</h1>
-            <p>
-              {syncMessage} Practice will be available as soon as the saved pair
-              is confirmed.
-            </p>
-            <button
-              className="silver-primary"
-              disabled={syncBusy}
-              onClick={() => void synchronizePair()}
-            >
-              {syncBusy ? "Synchronizing…" : "Retry synchronization"}
-            </button>
-          </section>
-        ) : !state ? (
-          <section className="silver-loading" aria-live="polite">
-            <h1>
-              {error ? "Could not load your words" : "Loading your words…"}
-            </h1>
-            {error && (
-              <>
-                <p role="alert">{error}</p>
-                <button
-                  className="silver-primary"
-                  onClick={() =>
-                    void refresh()
-                      .then(() => setError(""))
-                      .catch((e) => setError((e as Error).message))
-                  }
-                >
-                  Try again
-                </button>
-              </>
-            )}
-          </section>
-        ) : tab === "Lesson" ? (
-          <LessonPanel
-            key={`lesson:${state.preferences.learning}:${state.preferences.native}`}
-            {...props!}
-          />
-        ) : practice ? (
-          <Practice
-            key={`${tab}:${state.preferences.learning}:${state.preferences.native}`}
-            kind={tab === "Review" ? "review" : "quiz"}
-            {...props!}
-          />
-        ) : tab === "Garden" ? (
-          <ProgressPanel {...props!} />
-        ) : (
-          <div className="silver-existing">
-            {tab === "Library" && <Library {...props!} />}
-            {tab === "Import" && <Importer {...props!} />}
-            {tab === "Tutor" && <TutorPanel {...props!} />}
-            {tab === "Speaking" && <Speaking {...props!} />}
-            {tab === "Settings" && <Settings {...props!} />}
-          </div>
-        )}
+        <ProfileContext.Provider
+          key={
+            state?.profile?.id ??
+            `${state?.preferences.learning}:${state?.preferences.native}`
+          }
+          value={state?.profile?.id}
+        >
+          {synchronizing ? (
+            <section className="silver-loading" aria-live="polite">
+              <h1>Synchronizing languages</h1>
+              <p>
+                {syncMessage} Practice will be available as soon as the saved
+                pair is confirmed.
+              </p>
+              <button
+                className="silver-primary"
+                id="profile-sync-retry"
+                disabled={syncBusy}
+                onClick={() => void synchronizePair()}
+              >
+                {syncBusy ? "Synchronizing…" : "Retry synchronization"}
+              </button>
+            </section>
+          ) : !state ? (
+            <section className="silver-loading" aria-live="polite">
+              <h1>
+                {error ? "Could not load your words" : "Loading your words…"}
+              </h1>
+              {error && (
+                <>
+                  <p role="alert">{error}</p>
+                  <button
+                    className="silver-primary"
+                    onClick={() =>
+                      void refresh()
+                        .then(() => setError(""))
+                        .catch((e) => setError((e as Error).message))
+                    }
+                  >
+                    Try again
+                  </button>
+                </>
+              )}
+            </section>
+          ) : tab === "Lesson" ? (
+            <LessonPanel
+              key={`lesson:${state.preferences.learning}:${state.preferences.native}`}
+              {...props!}
+            />
+          ) : practice ? (
+            <Practice
+              key={`${tab}:${state.preferences.learning}:${state.preferences.native}`}
+              kind={tab === "Review" ? "review" : "quiz"}
+              {...props!}
+            />
+          ) : tab === "Garden" ? (
+            <ProgressPanel {...props!} />
+          ) : (
+            <div className="silver-existing">
+              {tab === "Library" && <Library {...props!} />}
+              {tab === "Import" && <Importer {...props!} />}
+              {tab === "Tutor" && <TutorPanel {...props!} />}
+              {tab === "Speaking" && <Speaking {...props!} />}
+              {tab === "Settings" && <Settings {...props!} />}
+            </div>
+          )}
+        </ProfileContext.Provider>
       </main>
       {notice && (
         <div className="silver-notice" role="status">

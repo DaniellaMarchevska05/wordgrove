@@ -1,9 +1,10 @@
 "use client";
+import { useProfileApi } from "./profile-context";
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import type { Rating } from "@/lib/validation";
-import { api, type PanelProps } from "./types";
+import { type PanelProps } from "./types";
 import Pippa, { wardrobe } from "./pippa";
 import QuickAdd from "./quick-add";
 
@@ -30,6 +31,7 @@ type Attempt = {
 export default function Practice(
   props: PanelProps & { kind: "review" | "quiz" },
 ) {
+  const api = useProfileApi();
   const { state, refresh, notify, go, kind } = props;
   const inFlight = useRef(false);
   const retryPayload = useRef<Attempt | null>(null);
@@ -200,6 +202,16 @@ export default function Practice(
     setBusy(true);
     setError("");
     try {
+      if (
+        state.preferences.learning !== "English" ||
+        state.preferences.native !== "Ukrainian"
+      ) {
+        await props.changePreferences({
+          learning: "English",
+          native: "Ukrainian",
+        });
+        return;
+      }
       await api("demo", {});
       try {
         await refresh();
@@ -255,8 +267,11 @@ export default function Practice(
                 <>
                   <h2>Add a word to begin</h2>
                   <p>
-                    Save a word and its translation. You can practice it right
-                    away.
+                    Save a word and its{" "}
+                    {state.preferences.learning === state.preferences.native
+                      ? "meaning"
+                      : "translation"}
+                    . You can practice it right away.
                   </p>
                   <QuickAdd {...props} />
                   <div className="practice-demo-option">
@@ -265,7 +280,12 @@ export default function Practice(
                       disabled={busy}
                       onClick={() => void sample()}
                     >
-                      {busy ? "Adding samples…" : "Try 6 sample words"}
+                      {busy
+                        ? "Adding samples…"
+                        : state.preferences.learning === "English" &&
+                            state.preferences.native === "Ukrainian"
+                          ? "Try 6 sample words"
+                          : "Switch to sample languages"}
                     </button>
                     <span>English → Ukrainian · free demo</span>
                   </div>
@@ -279,8 +299,8 @@ export default function Practice(
                   </h2>
                   <p>
                     {kind === "review"
-                      ? `Recall the ${state.preferences.native} translation, one word at a time.`
-                      : "Choose the translation for each of your saved words."}
+                      ? `Recall the ${state.preferences.native} ${state.preferences.learning === state.preferences.native ? "meaning" : "translation"}, one word at a time.`
+                      : `Choose the ${state.preferences.learning === state.preferences.native ? "meaning" : "translation"} for each of your saved words.`}
                   </p>
                   <button
                     ref={startButton}
@@ -356,7 +376,12 @@ export default function Practice(
                 value={index + Number(Boolean(result))}
               />
               <div className="practice-cue">
-                <p>Translate into {state.preferences.native}</p>
+                <p>
+                  {state.preferences.learning === state.preferences.native
+                    ? "Recall the saved meaning in"
+                    : "Translate into"}{" "}
+                  {state.preferences.native}
+                </p>
                 <h2>{item.term}</h2>
                 {kind === "review" && item.example && (
                   <p className="practice-example">{item.example}</p>
@@ -391,7 +416,12 @@ export default function Practice(
                     }
                     aria-busy={busy}
                   >
-                    <legend>Choose the translation</legend>
+                    <legend>
+                      Choose the{" "}
+                      {state.preferences.learning === state.preferences.native
+                        ? "meaning"
+                        : "translation"}
+                    </legend>
                     {item.options.map((option, optionIndex) => {
                       const selected = answer === option;
                       const correct = Boolean(
@@ -429,7 +459,9 @@ export default function Practice(
                   </fieldset>
                 ) : (
                   <label className="recall-label">
-                    Your translation
+                    {state.preferences.learning === state.preferences.native
+                      ? "Your meaning"
+                      : "Your translation"}
                     <input
                       ref={input}
                       autoComplete="off"
@@ -458,7 +490,11 @@ export default function Practice(
                         <div className="quiz-feedback-shape" key={option}>
                           <strong>&nbsp;</strong>
                           <p>
-                            Translation: <b>{option}</b>
+                            {state.preferences.learning ===
+                            state.preferences.native
+                              ? "Meaning"
+                              : "Translation"}
+                            : <b>{option}</b>
                           </p>
                           <span>&nbsp;</span>
                         </div>
@@ -483,7 +519,10 @@ export default function Practice(
                         )}
                       </strong>
                       <p>
-                        Translation: <b>{result.expected}</b>
+                        {state.preferences.learning === state.preferences.native
+                          ? "Meaning"
+                          : "Translation"}
+                        : <b>{result.expected}</b>
                       </p>
                       <span>
                         Next review{" "}

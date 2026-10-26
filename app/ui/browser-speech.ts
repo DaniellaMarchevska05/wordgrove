@@ -6,6 +6,7 @@ export const speechLanguage: Record<string, string> = {
   French: "fr-FR",
   German: "de-DE",
   Polish: "pl-PL",
+  Czech: "cs-CZ",
   Spanish: "es-ES",
 };
 type Recognition = {

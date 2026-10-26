@@ -13,7 +13,10 @@ export type Progress = {
   today: number;
   activity: { date: string; count: number }[];
 };
+export type LearningProfile = Preferences & { id: string; created: number };
 export type AppState = {
+  profiles: LearningProfile[];
+  profile: LearningProfile;
   words: Word[];
   preferences: Preferences;
   progress: Progress;
@@ -51,17 +54,23 @@ export type PanelProps = {
 export async function api<T = Record<string, unknown>>(
   route: string,
   body?: unknown,
+  profileId?: string,
 ): Promise<T> {
   const response = await fetch(
     `/api/${route}`,
     body === undefined
-      ? { cache: "no-store" }
+      ? {
+          cache: "no-store",
+          headers: profileId ? { "X-Wordgrove-Profile": profileId } : undefined,
+        }
       : {
           method: "POST",
-          headers:
-            body instanceof FormData
+          headers: {
+            ...(body instanceof FormData
               ? {}
-              : { "Content-Type": "application/json" },
+              : { "Content-Type": "application/json" }),
+            ...(profileId ? { "X-Wordgrove-Profile": profileId } : {}),
+          },
           body: body instanceof FormData ? body : JSON.stringify(body),
         },
   );
@@ -71,6 +80,12 @@ export async function api<T = Record<string, unknown>>(
   } catch {
     throw new Error("The server could not finish this request. Please retry.");
   }
+  if (
+    !response.ok &&
+    result.code === "PROFILE_CHANGED" &&
+    typeof window !== "undefined"
+  )
+    window.dispatchEvent(new Event("wordgrove-profile-stale"));
   if (!response.ok)
     throw new ApiError(
       result.error || "Something went wrong. Please retry.",
@@ -86,3 +101,10 @@ export class ApiError extends Error {
     super(message);
   }
 }
+
+export const meaningLabel = (p: Preferences) =>
+  p.learning === p.native ? "Meaning" : "Translation";
+export const pairDescription = (p: Preferences) =>
+  p.learning === p.native
+    ? `${p.learning} · meanings in ${p.native}`
+    : `${p.learning} → ${p.native}`;

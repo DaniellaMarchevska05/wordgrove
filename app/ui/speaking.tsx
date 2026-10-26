@@ -1,8 +1,9 @@
 "use client";
+import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import AudioCoach from "./audio-coach";
 import { Mic, Volume2 } from "lucide-react";
-import { api, ApiError, type PanelProps } from "./types";
+import { ApiError, type PanelProps } from "./types";
 
 type Recognition = {
   lang: string;
@@ -23,6 +24,7 @@ type Saved = {
 type Payload = { id: string; sentence: string; source: "typed" | "browser" };
 
 export default function Speaking({ state, go, refresh, notify }: PanelProps) {
+  const api = useProfileApi();
   const pair = state.preferences;
   const candidates = state.words.filter(
     (w) => w.learning === pair.learning && w.native === pair.native,
@@ -51,6 +53,7 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
       French: "fr-FR",
       German: "de-DE",
       Polish: "pl-PL",
+      Czech: "cs-CZ",
     } as Record<string, string>
   )[pair.learning];
 

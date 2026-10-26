@@ -1,9 +1,10 @@
 "use client";
+import { useProfileApi } from "./profile-context";
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { Outfit } from "@/lib/companion";
-import { api, type PanelProps } from "./types";
+import { type PanelProps } from "./types";
 
 export const wardrobe: { id: Outfit; name: string; requirement: string }[] = [
   { id: "plain", name: "Just Pippa", requirement: "Always yours" },
@@ -44,6 +45,7 @@ export default function Pippa({
   quizItemId?: string;
   quizVerdict?: "correct" | "incorrect";
 }) {
+  const api = useProfileApi();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);

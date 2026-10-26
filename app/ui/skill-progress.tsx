@@ -1,9 +1,11 @@
 "use client";
+import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import type { skillProgress } from "@/lib/lesson-store";
-import { api } from "./types";
+import {} from "./types";
 type Rows = ReturnType<typeof skillProgress>;
 export default function SkillProgress() {
+  const api = useProfileApi();
   const [rows, setRows] = useState<Rows | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);

@@ -1,6 +1,7 @@
 "use client";
+import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
-import { api } from "./types";
+import {} from "./types";
 import type { coachingHistory } from "@/lib/audio-coaching";
 type History = ReturnType<typeof coachingHistory>;
 export default function AudioCoach({
@@ -10,6 +11,7 @@ export default function AudioCoach({
   wordId?: string;
   configured: boolean;
 }) {
+  const api = useProfileApi();
   const [prompt, setPrompt] = useState<{
       id: string;
       term: string;

@@ -1,9 +1,10 @@
 "use client";
+import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import type { readSet } from "@/lib/set-store";
 import type { FrozenDefinition, ManualDefinition } from "@/lib/definitions";
 import type { SetAnswer, SetReceipt } from "@/lib/set-types";
-import { api, type PanelProps } from "./types";
+import { type PanelProps } from "./types";
 import Pippa from "./pippa";
 import LegacyLesson from "./lesson-panel";
 import { useBrowserVoice } from "./browser-speech";
@@ -20,6 +21,7 @@ type Payload = {
   answer: SetAnswer;
 };
 export default function SetLessonPanel(props: PanelProps) {
+  const api = useProfileApi();
   const { state, go } = props,
     pair = state.preferences;
   const words = state.words.filter(
@@ -839,7 +841,14 @@ export default function SetLessonPanel(props: PanelProps) {
               <button
                 className="silver-primary"
                 onClick={() => {
-                  sessionStorage.setItem("wordgrove-set-focus", lesson.id);
+                  sessionStorage.setItem(
+                    profileKey(
+                      "wordgrove-set-focus",
+                      state.profile?.id ??
+                        `${state.preferences.learning}:${state.preferences.native}`,
+                    ),
+                    lesson.id,
+                  );
                   go("Tutor");
                 }}
               >
@@ -874,8 +883,11 @@ export default function SetLessonPanel(props: PanelProps) {
                 {stage.kind === "overview" && (
                   <>
                     <p>
-                      Read every word and its translation. All exercises in this
-                      lesson are supported practice.
+                      Read every word and its{" "}
+                      {pair.learning === pair.native
+                        ? "meaning"
+                        : "translation"}
+                      . All exercises in this lesson are supported practice.
                     </p>
                     <ol className="set-overview">
                       {lesson.targets.map((w) => (

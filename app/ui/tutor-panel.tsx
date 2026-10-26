@@ -1,15 +1,33 @@
 "use client";
+import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Mic, Plus, Square, SlidersHorizontal } from "lucide-react";
 import { useDictation, useBrowserVoice } from "./browser-speech";
-import { api, type PanelProps } from "./types";
+import { ApiError, type PanelProps } from "./types";
 type Message = { role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh }: PanelProps) {
-  const [setPointer, setSetPointer] = useState(() =>
-    typeof window === "undefined"
-      ? ""
-      : sessionStorage.getItem("wordgrove-set-focus") || "",
-  );
+  const api = useProfileApi();
+  const scope =
+    state.profile?.id ??
+    `${state.preferences.learning}:${state.preferences.native}`;
+  const conversationKey = profileKey("wordgrove-conversation", scope),
+    draftKey = profileKey("wordgrove-tutor-draft", scope),
+    setKey = profileKey("wordgrove-set-focus", scope),
+    focusKey = profileKey("wordgrove-lesson-focus", scope),
+    dismissKey = profileKey("wordgrove-set-dismissed", scope);
+  const mounted = useRef(true),
+    operation = useRef(0),
+    legacySet = useRef(false),
+    verifiedSet = useRef(false);
+
+  const [setPointer, setSetPointer] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const own = sessionStorage.getItem(setKey);
+    if (own) return own;
+    const old = sessionStorage.getItem("wordgrove-set-focus") || "";
+    legacySet.current = !!old;
+    return old && sessionStorage.getItem(dismissKey) !== old ? old : "";
+  });
   const [contextState, setContextState] = useState<
     "none" | "pending" | "failed" | "ready"
   >(() => (setPointer ? "pending" : "none"));
@@ -29,7 +47,29 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
   const [id, setId] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [mode, setMode] = useState<"demo" | "live">("demo");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      const draft = localStorage.getItem(draftKey) || "";
+      return draft.length <= 2000 ? draft : "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      operation.current++;
+      loading.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    try {
+      if (text) localStorage.setItem(draftKey, text);
+      else localStorage.removeItem(draftKey);
+    } catch {}
+  }, [text, draftKey]);
   const [transcriptSource, setTranscriptSource] = useState(false);
   const dictation = useDictation(state.preferences.learning, (transcript) => {
     setText((previous) =>
@@ -89,7 +129,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     setAnnouncement("");
     setMessages([]);
     setError("");
-    localStorage.removeItem("wordgrove-conversation");
+    localStorage.removeItem(conversationKey);
     composer.current?.focus();
   }
   function usePrompt(value: string) {
@@ -100,9 +140,18 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
   }
 
   useEffect(() => {
-    const focus = sessionStorage.getItem("wordgrove-lesson-focus");
-    if (focus && focusWords.some((w) => w.id === focus)) setFocusWordId(focus);
-    const stored = localStorage.getItem("wordgrove-conversation");
+    const focus =
+      sessionStorage.getItem(focusKey) ||
+      sessionStorage.getItem("wordgrove-lesson-focus");
+    if (focus && focusWords.some((w) => w.id === focus)) {
+      setFocusWordId(focus);
+      sessionStorage.setItem(focusKey, focus);
+      if (sessionStorage.getItem("wordgrove-lesson-focus") === focus)
+        sessionStorage.removeItem("wordgrove-lesson-focus");
+    }
+    const own = localStorage.getItem(conversationKey),
+      old = localStorage.getItem("wordgrove-conversation"),
+      stored = own || old;
     if (stored && state.conversations.some((c) => c.id === stored))
       void load(stored);
     // The conversation ID is a local pointer; the server checks its durable record.
@@ -116,11 +165,21 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         `set-lesson?id=${encodeURIComponent(pointer)}`,
       );
       if (generation !== contextGeneration.current) return;
+      verifiedSet.current = true;
+      sessionStorage.setItem(setKey, pointer);
+      if (sessionStorage.getItem("wordgrove-set-focus") === pointer)
+        sessionStorage.removeItem("wordgrove-set-focus");
       setSetId(pointer);
       setSetTerms(view.targets.map((w) => w.term));
       setContextState("ready");
-    } catch {
-      if (generation === contextGeneration.current) setContextState("failed");
+    } catch (e) {
+      if (generation !== contextGeneration.current) return;
+      if (legacySet.current && e instanceof ApiError && e.status === 404) {
+        setSetPointer("");
+        setContextState("none");
+        return;
+      }
+      setContextState("failed");
     }
   }
   useEffect(() => {
@@ -135,10 +194,17 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     setSetId("");
     setSetTerms([]);
     setContextState("none");
-    sessionStorage.removeItem("wordgrove-set-focus");
+    sessionStorage.removeItem(setKey);
+    if (setPointer) sessionStorage.setItem(dismissKey, setPointer);
+    if (
+      verifiedSet.current &&
+      sessionStorage.getItem("wordgrove-set-focus") === setPointer
+    )
+      sessionStorage.removeItem("wordgrove-set-focus");
   }
   async function load(value: string) {
     if (loading.current || dictating) return;
+    const current = ++operation.current;
     loading.current = true;
     setBusy(true);
     setLoadingHistory(true);
@@ -148,21 +214,26 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       const history = await api<{ messages: Message[] }>(
         `conversation?id=${encodeURIComponent(value)}`,
       );
+      if (!mounted.current || current !== operation.current) return;
       setId(value);
       followNext.current = true;
       setMessages(history.messages);
       setMode(state.conversations.find((c) => c.id === value)?.mode || "demo");
-      localStorage.setItem("wordgrove-conversation", value);
+      localStorage.setItem(conversationKey, value);
+      if (localStorage.getItem("wordgrove-conversation") === value)
+        localStorage.removeItem("wordgrove-conversation");
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current && current === operation.current)
+        setError((e as Error).message);
     } finally {
-      loading.current = false;
-      setBusy(false);
+      if (current === operation.current) loading.current = false;
+      if (mounted.current && current === operation.current) setBusy(false);
       setLoadingHistory(false);
     }
   }
   async function send() {
     if (!text.trim() || loading.current || dictating || contextBlocked) return;
+    const current = ++operation.current;
     loading.current = true;
     setBusy(true);
     setError("");
@@ -174,10 +245,11 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           "new-conversation",
           { mode },
         );
+        if (!mounted.current || current !== operation.current) return;
         activeId = created.id;
         setId(activeId);
         setMode(created.mode);
-        localStorage.setItem("wordgrove-conversation", activeId);
+        localStorage.setItem(conversationKey, activeId);
       }
       const result = await api<{ reply: string }>("tutor", {
         id: activeId,
@@ -185,6 +257,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         ...(focusWordId ? { focusWordId } : {}),
         ...(lessonSetId ? { setId: lessonSetId } : {}),
       });
+      if (!mounted.current || current !== operation.current) return;
       followNext.current = nearBottom.current;
       setMessages((previous) => [
         ...previous,
@@ -199,10 +272,11 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         ),
       );
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current && current === operation.current)
+        setError((e as Error).message);
     } finally {
-      loading.current = false;
-      setBusy(false);
+      if (current === operation.current) loading.current = false;
+      if (mounted.current && current === operation.current) setBusy(false);
     }
   }
   return (

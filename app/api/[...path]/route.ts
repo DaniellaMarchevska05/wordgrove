@@ -1,3 +1,12 @@
+import {
+  profiles,
+  currentProfile,
+  registerProfile,
+  switchProfile,
+  assertProfile,
+  ProfileChangedError,
+  createProfile,
+} from "@/lib/profiles";
 import { startSet } from "@/lib/set-lessons";
 import {
   activeSet,
@@ -82,49 +91,65 @@ async function handle(request: Request, mutation: boolean) {
     guard(request, mutation);
 
     const path = new URL(request.url).pathname.split("/").at(-1);
+    const requestPair = preferences();
+    const profileHeader = request.headers.get("X-Wordgrove-Profile");
+    const exempt =
+      path === "state" ||
+      (mutation &&
+        ["profile-create", "profile-switch", "preferences"].includes(
+          path || "",
+        ));
+    const assertAccepted = () => {
+      if (profileHeader && !exempt) assertProfile(db, id.parse(profileHeader));
+    };
+    assertAccepted();
     if (!mutation) {
       if (path === "set-lesson") {
-        const p = preferences(),
+        const p = requestPair,
           requested = new URL(request.url).searchParams.get("id"),
           value = requested ? id.parse(requested) : activeSet(db, p)?.id;
         return reply(value ? readSet(db, value, p) : null);
       }
       if (path === "lesson") {
-        const p = preferences(),
+        const p = requestPair,
           requested = new URL(request.url).searchParams.get("id");
         const lessonId = requested
           ? id.parse(requested)
           : activeLesson(db, p)?.id;
         return reply(lessonId ? readLesson(db, lessonId, p) : null);
       }
-      if (path === "coaching") return reply(coachingHistory(db, preferences()));
-      if (path === "skills") return reply(skillProgress(db, preferences()));
+      if (path === "coaching") return reply(coachingHistory(db, requestPair));
+      if (path === "skills") return reply(skillProgress(db, requestPair));
       if (path === "state")
         return reply({
+          profiles: profiles(db),
+          profile: currentProfile(db),
           words: words(),
           progress: progress(),
-          companion: companionState(db, preferences()),
-          preferences: preferences(),
+          companion: companionState(db, requestPair),
+          preferences: requestPair,
           liveConfigured: Boolean(process.env.OPENAI_API_KEY),
           usage: usageList(),
-          conversations: conversations(),
+          conversations: conversations(requestPair),
         });
       if (path === "conversation")
         return reply({
           messages: conversationHistory(
             id.parse(new URL(request.url).searchParams.get("id")),
+            requestPair,
           ),
         });
       throw new HttpError(404, "Route not found.");
     }
     if (path === "audio-coach") {
-      const pair = preferences();
+      const pair = requestPair;
       const bytes = await boundedBody(request, 2 * 1024 * 1024 + 16384);
       const parsed = await new Request("http://127.0.0.1", {
         method: "POST",
         headers: { "content-type": request.headers.get("content-type") || "" },
         body: bytes,
       }).formData();
+      assertAccepted();
       const entries = [...parsed.entries()];
       if (
         entries.length !== 3 ||
@@ -145,6 +170,9 @@ async function handle(request: Request, mutation: boolean) {
           id.parse(parsed.get("promptId")),
           parsed.get("file") as File,
           true,
+          undefined,
+          Date.now(),
+          assertAccepted,
         ),
       );
     }
@@ -152,12 +180,13 @@ async function handle(request: Request, mutation: boolean) {
       if (extractionBusy)
         throw new HttpError(429, "An import is already running. Please wait.");
       extractionBusy = true;
-      const p = preferences();
+      const p = requestPair;
       try {
         let text = "",
           mode: "demo" | "live" = "live",
           image: Buffer | undefined,
           pdf: Buffer | undefined;
+        let dispatched = false;
         if (
           request.headers.get("content-type")?.startsWith("multipart/form-data")
         ) {
@@ -181,7 +210,11 @@ async function handle(request: Request, mutation: boolean) {
           } else {
             const media = await validateMedia(entries[0][1]);
             if (media.kind === "image") image = media.buffer;
-            else text = await transcribe(media.buffer, media.mime);
+            else {
+              assertAccepted();
+              dispatched = true;
+              text = await transcribe(media.buffer, media.mime);
+            }
           }
         } else {
           const body = z
@@ -202,6 +235,7 @@ async function handle(request: Request, mutation: boolean) {
             400,
             "The free sample is English → Ukrainian. Switch preferences to this pair or use manual entry/live AI.",
           );
+        if (!dispatched) assertAccepted();
         const result =
           mode === "demo"
             ? demoExtract(text)
@@ -217,21 +251,22 @@ async function handle(request: Request, mutation: boolean) {
       }
     }
     const body = await jsonBody(request);
+    assertAccepted();
     if (path === "coaching-status") {
       z.object({}).strict().parse(body);
       recoverPaidJobs(db);
-      return reply(coachingHistory(db, preferences()));
+      return reply(coachingHistory(db, requestPair));
     }
     if (path === "audio-prompt") {
       const v = z.object({ wordId: id }).strict().parse(body);
-      return reply(audioPrompt(db, preferences(), v.wordId));
+      return reply(audioPrompt(db, requestPair, v.wordId));
     }
     if (path === "set-definitions") {
       const v = z
         .object({ wordIds: z.array(id).min(1).max(20) })
         .strict()
         .parse(body);
-      return reply(previewDefinitions(db, preferences(), v.wordIds));
+      return reply(previewDefinitions(db, requestPair, v.wordIds));
     }
     if (path === "set-worksheet") {
       const v = z
@@ -258,7 +293,7 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       return reply(
-        submitSetWorksheet(db, v.lessonId, v.stageId, preferences(), v.rows),
+        submitSetWorksheet(db, v.lessonId, v.stageId, requestPair, v.rows),
       );
     }
     if (path === "set-start") {
@@ -284,7 +319,7 @@ async function handle(request: Request, mutation: boolean) {
           })
           .strict()
           .parse(body),
-        p = preferences();
+        p = requestPair;
       return reply(
         await startSet(
           v.requestId,
@@ -306,7 +341,7 @@ async function handle(request: Request, mutation: boolean) {
         })
         .strict()
         .parse(body);
-      readSet(db, v.lessonId, preferences());
+      readSet(db, v.lessonId, requestPair);
       const item = db
         .prepare(
           "SELECT definition FROM lesson_steps WHERE id=? AND lesson_id=?",
@@ -325,7 +360,7 @@ async function handle(request: Request, mutation: boolean) {
           v.lessonId,
           v.stageId,
           v.itemId,
-          preferences(),
+          requestPair,
           v.answer,
         ),
       );
@@ -340,7 +375,7 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       return reply(
-        continueSet(db, v.lessonId, v.stageId, preferences(), v.answer),
+        continueSet(db, v.lessonId, v.stageId, requestPair, v.answer),
       );
     }
     if (path === "set-state") {
@@ -351,7 +386,7 @@ async function handle(request: Request, mutation: boolean) {
           })
           .strict()
           .parse(body),
-        p = preferences();
+        p = requestPair;
       readSet(db, v.lessonId, p);
       recoverPaidJobs(db);
       if (v.action === "abandon") abandonLesson(db, v.lessonId, p);
@@ -361,7 +396,7 @@ async function handle(request: Request, mutation: boolean) {
     }
     if (path === "set-prepare") {
       const v = z.object({ lessonId: id }).strict().parse(body),
-        p = preferences(),
+        p = requestPair,
         saved = setPreparation(db, v.lessonId, p);
       return reply(
         await startSet(
@@ -376,7 +411,7 @@ async function handle(request: Request, mutation: boolean) {
     }
     if (path === "lesson-prepare") {
       const v = z.object({ lessonId: id }).strict().parse(body),
-        pair = preferences();
+        pair = requestPair;
       const saved = preparationRequest(db, v.lessonId, pair);
       return reply(await startLesson(saved.requestId, saved.mode, pair));
     }
@@ -385,7 +420,7 @@ async function handle(request: Request, mutation: boolean) {
         .object({ requestId: id, mode: z.enum(["free", "live"]) })
         .strict()
         .parse(body);
-      const pair = preferences();
+      const pair = requestPair;
       return reply(await startLesson(v.requestId, v.mode, pair));
     }
     if (path === "lesson-answer") {
@@ -394,7 +429,7 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       return reply(
-        submitLessonStep(db, v.lessonId, v.stepId, preferences(), v.answer),
+        submitLessonStep(db, v.lessonId, v.stepId, requestPair, v.answer),
       );
     }
     if (path === "lesson-expose") {
@@ -403,7 +438,7 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       return reply(
-        exposeLessonStep(db, v.lessonId, v.stepId, preferences(), v.kind),
+        exposeLessonStep(db, v.lessonId, v.stepId, requestPair, v.kind),
       );
     }
     if (path === "lesson-state") {
@@ -414,7 +449,7 @@ async function handle(request: Request, mutation: boolean) {
           })
           .strict()
           .parse(body),
-        p = preferences();
+        p = requestPair;
       readLesson(db, v.lessonId, p);
       recoverPaidJobs(db);
       if (v.action === "abandon") abandonLesson(db, v.lessonId, p);
@@ -427,11 +462,11 @@ async function handle(request: Request, mutation: boolean) {
         .object({ outfit: z.enum(outfits) })
         .strict()
         .parse(body);
-      return reply(selectOutfit(db, preferences(), v.outfit));
+      return reply(selectOutfit(db, requestPair, v.outfit));
     }
     if (path === "expression-start") {
       const v = z.object({ wordId: id }).strict().parse(body);
-      return reply(startExpression(db, preferences(), v.wordId));
+      return reply(startExpression(db, requestPair, v.wordId));
     }
     if (path === "expression-answer") {
       const v = z
@@ -443,8 +478,29 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       return reply(
-        submitExpression(db, preferences(), v.id, v.sentence, v.source),
+        submitExpression(db, requestPair, v.id, v.sentence, v.source),
       );
+    }
+    if (path === "profile-create") {
+      const v = z
+        .object({
+          learning: preferencesSchema.shape.learning,
+          native: preferencesSchema.shape.native,
+          activate: z.boolean().default(false),
+        })
+        .strict()
+        .parse(body);
+      return reply(
+        createProfile(
+          db,
+          { learning: v.learning, native: v.native },
+          v.activate,
+        ),
+      );
+    }
+    if (path === "profile-switch") {
+      const v = z.object({ id }).strict().parse(body);
+      return reply(switchProfile(db, v.id));
     }
     if (path === "preferences") {
       const p = preferencesSchema.parse(body);
@@ -466,11 +522,30 @@ async function handle(request: Request, mutation: boolean) {
           v.preferences.native !== "Ukrainian")
       )
         throw new HttpError(400, "Demo words use English → Ukrainian only.");
+      if (
+        profileHeader &&
+        (v.preferences.learning !== requestPair.learning ||
+          v.preferences.native !== requestPair.native)
+      )
+        throw new HttpError(
+          409,
+          "Save these words in their original learning profile.",
+        );
       return reply(addWords(v.words, v.source, v.preferences));
     }
     if (path === "demo") {
       z.object({}).strict().parse(body);
-      setPreferences({ learning: "English", native: "Ukrainian" });
+      if (
+        profileHeader &&
+        (requestPair.learning !== "English" ||
+          requestPair.native !== "Ukrainian")
+      )
+        throw new HttpError(
+          409,
+          "Select the English → Ukrainian profile before adding sample words.",
+        );
+      if (!profileHeader)
+        setPreferences({ learning: "English", native: "Ukrainian" });
       return reply(
         addWords(demoWords, "demo", {
           learning: "English",
@@ -483,11 +558,29 @@ async function handle(request: Request, mutation: boolean) {
         .object({ id, ...wordSchema.shape })
         .strict()
         .parse(body);
+      if (
+        profileHeader &&
+        !db
+          .prepare(
+            "SELECT id FROM words WHERE id=? AND learning=? AND native=?",
+          )
+          .get(v.id, requestPair.learning, requestPair.native)
+      )
+        throw new HttpError(404, "Word not found for this learning profile.");
       updateWord(v.id, v);
       return reply({ ok: true });
     }
     if (path === "delete") {
       const v = z.object({ id }).strict().parse(body);
+      if (
+        profileHeader &&
+        !db
+          .prepare(
+            "SELECT id FROM words WHERE id=? AND learning=? AND native=?",
+          )
+          .get(v.id, requestPair.learning, requestPair.native)
+      )
+        throw new HttpError(404, "Word not found for this learning profile.");
       deleteWord(v.id);
       return reply({ ok: true });
     }
@@ -515,7 +608,7 @@ async function handle(request: Request, mutation: boolean) {
         .object({ mode: z.enum(["demo", "live"]) })
         .strict()
         .parse(body);
-      return reply(newConversation(v.mode));
+      return reply(newConversation(v.mode, requestPair));
     }
     if (path === "tutor") {
       const v = z
@@ -527,10 +620,17 @@ async function handle(request: Request, mutation: boolean) {
         })
         .strict()
         .parse(body);
-      return reply(await tutorTurn(v.id, v.text, v.focusWordId, v.setId));
+      return reply(
+        await tutorTurn(v.id, v.text, v.focusWordId, v.setId, requestPair),
+      );
     }
     throw new HttpError(404, "Route not found.");
   } catch (error) {
+    if (error instanceof ProfileChangedError)
+      return reply(
+        { error: error.message, code: "PROFILE_CHANGED" },
+        error.status,
+      );
     if (error instanceof HttpError)
       return reply({ error: error.message }, error.status);
     if (error instanceof ZodError)

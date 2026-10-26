@@ -1,9 +1,10 @@
 "use client";
+import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
 import type { readLesson } from "@/lib/lesson-store";
 import type { LessonReceipt } from "@/lib/lesson-types";
-import { api, type PanelProps } from "./types";
+import { type PanelProps } from "./types";
 import Pippa from "./pippa";
 import QuickAdd from "./quick-add";
 type Lesson = ReturnType<typeof readLesson>;
@@ -14,8 +15,10 @@ const languages: Record<string, string> = {
   German: "de",
   Spanish: "es",
   Polish: "pl",
+  Czech: "cs",
 };
 export default function LessonPanel(props: PanelProps) {
+  const api = useProfileApi();
   const { state, go } = props;
   const [lesson, setLesson] = useState<Lesson | null>(null),
     [loading, setLoading] = useState(true),
@@ -486,7 +489,11 @@ export default function LessonPanel(props: PanelProps) {
                     onClick={() => {
                       if (lesson.targets[0])
                         sessionStorage.setItem(
-                          "wordgrove-lesson-focus",
+                          profileKey(
+                            "wordgrove-lesson-focus",
+                            state.profile?.id ??
+                              `${state.preferences.learning}:${state.preferences.native}`,
+                          ),
                           lesson.targets[0].id,
                         );
                       go("Tutor");

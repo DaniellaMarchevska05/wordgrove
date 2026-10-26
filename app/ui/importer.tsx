@@ -1,12 +1,9 @@
 "use client";
+import { meaningLabel } from "./types";
+import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
-import {
-  api,
-  type PanelProps,
-  type WordInput,
-  type Preferences,
-} from "./types";
+import { type PanelProps, type WordInput, type Preferences } from "./types";
 
 const blank: WordInput = {
   term: "",
@@ -15,6 +12,7 @@ const blank: WordInput = {
   part: "word",
 };
 export default function Importer({ state, refresh, notify, go }: PanelProps) {
+  const api = useProfileApi();
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false),
     mounted = useRef(true);
@@ -238,7 +236,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 />
               </label>
               <label>
-                Translation
+                {meaningLabel(state.preferences)}
                 <input
                   maxLength={200}
                   value={manual.translation}
@@ -334,7 +332,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     />
                   </label>
                   <label>
-                    Translation
+                    {meaningLabel(state.preferences)}
                     <input
                       value={w.translation}
                       maxLength={200}

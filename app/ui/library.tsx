@@ -1,8 +1,11 @@
 "use client";
+import { meaningLabel } from "./types";
+import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
-import { api, type PanelProps, type Word } from "./types";
+import { type PanelProps, type Word } from "./types";
 export default function Library({ state, refresh, notify, go }: PanelProps) {
+  const api = useProfileApi();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Word | null>(null);
   const [deleting, setDeleting] = useState<Word | null>(null);
@@ -207,7 +210,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
               />
             </label>
             <label>
-              Translation
+              {meaningLabel(state.preferences)}
               <input
                 required
                 maxLength={200}

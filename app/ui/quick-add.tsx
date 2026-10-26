@@ -1,10 +1,13 @@
 "use client";
+import { meaningLabel } from "./types";
+import { useProfileApi } from "./profile-context";
 
 import { useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { api, type PanelProps } from "./types";
+import { type PanelProps } from "./types";
 
 export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
+  const api = useProfileApi();
   const dialog = useRef<HTMLDialogElement>(null);
   const wordField = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
@@ -91,7 +94,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
             />
           </label>
           <label>
-            Translation in {state.preferences.native}
+            {meaningLabel(state.preferences)} in {state.preferences.native}
             <input
               required
               maxLength={200}
