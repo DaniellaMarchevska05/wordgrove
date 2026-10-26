@@ -316,6 +316,9 @@ test("saved-word example authority, exact target validation, stable paid ownersh
             /exact saved word or phrase unchanged/,
           );
           const result = {
+            status: "generated",
+            suggestedTerm: null,
+            reason: "",
             example: "We make art with paper at home.",
             targetForm: "art",
           };

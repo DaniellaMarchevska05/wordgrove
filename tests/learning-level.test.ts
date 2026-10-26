@@ -1,3 +1,4 @@
+import { unchangedFixture } from "./fixtures/assessed-words";
 import o200k from "js-tiktoken/ranks/o200k_base";
 import cl100k from "js-tiktoken/ranks/cl100k_base";
 import { test } from "node:test";
@@ -209,14 +210,14 @@ test("provider stubs see one frozen level across extraction, set/legacy lesson p
       const content =
         purpose === "extraction"
           ? {
-              words: [
+              words: unchangedFixture([
                 {
                   term: word.term,
                   translation: word.translation,
                   example: target.example,
                   part: "verb",
                 },
-              ],
+              ]),
             }
           : purpose === "set"
             ? {

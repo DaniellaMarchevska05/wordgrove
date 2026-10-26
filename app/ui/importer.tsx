@@ -1,5 +1,11 @@
 "use client";
 import { meaningLabel } from "./types";
+import {
+  plainImportPreview,
+  savedWordFields,
+  unresolvedPreview,
+  type ImportPreviewWord,
+} from "@/lib/import-review";
 import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
@@ -26,7 +32,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   const [text, setText] = useState("");
   const [mode, setMode] = useState<"demo" | "live">("demo");
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<WordInput[]>([]);
+  const [preview, setPreview] = useState<ImportPreviewWord[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [source, setSource] = useState<"demo" | "live" | "manual">("manual");
   const [pair, setPair] = useState<Preferences>(state.preferences);
@@ -42,14 +48,36 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         v.native === p.native &&
         norm(v.term) === norm(w.term),
     );
-  function showPreview(input: WordInput[], s: typeof source, p: Preferences) {
+  function repeated(
+    w: ImportPreviewWord,
+    input: ImportPreviewWord[],
+    index: number,
+  ) {
+    return input.some(
+      (other, i) =>
+        i < index &&
+        !unresolvedPreview(other) &&
+        norm(other.term) === norm(w.term),
+    );
+  }
+  function showPreview(
+    input: ImportPreviewWord[],
+    s: typeof source,
+    p: Preferences,
+  ) {
     setPreview(input);
     setSource(s);
     setPair(p);
     requestAnimationFrame(() => previewHeading.current?.focus());
     setSelected(
       new Set(
-        input.map((w, i) => (duplicate(w, p) ? -1 : i)).filter((i) => i >= 0),
+        input
+          .map((w, i) =>
+            duplicate(w, p) || repeated(w, input, i) || unresolvedPreview(w)
+              ? -1
+              : i,
+          )
+          .filter((i) => i >= 0),
       ),
     );
   }
@@ -67,7 +95,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         body = form;
       }
       const result = await api<{
-        words: WordInput[];
+        words: ImportPreviewWord[];
         source: "demo" | "live";
         preferences: Preferences;
       }>("extract", body);
@@ -87,7 +115,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     setError("");
     try {
       const result = await api<{ added: number; duplicates: number }>("save", {
-        words: preview.filter((_, i) => selected.has(i)),
+        words: preview.filter((_, i) => selected.has(i)).map(savedWordFields),
         source,
         preferences: pair,
       });
@@ -106,8 +134,29 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     }
   }
   function edit(index: number, key: keyof WordInput, value: string) {
-    setPreview((v) =>
-      v.map((w, i) => (i === index ? { ...w, [key]: value } : w)),
+    const next = preview.map((w, i) =>
+      i === index
+        ? {
+            ...w,
+            [key]: value,
+            ...(w.spelling ? { manuallyEdited: true } : {}),
+            ...((key === "term" || key === "translation") && w[key] !== value
+              ? { example: "" }
+              : {}),
+          }
+        : w,
+    );
+    setPreview(next);
+    setSelected(
+      (s) =>
+        new Set(
+          [...s].filter(
+            (i) =>
+              !unresolvedPreview(next[i]) &&
+              !duplicate(next[i], pair) &&
+              !repeated(next[i], next, i),
+          ),
+        ),
     );
   }
   return (
@@ -271,7 +320,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             }
             onClick={() =>
               tab === "manual"
-                ? showPreview([manual], "manual", state.preferences)
+                ? showPreview(
+                    plainImportPreview([manual]),
+                    "manual",
+                    state.preferences,
+                  )
                 : void extract()
             }
           >
@@ -311,6 +364,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   <input
                     type="checkbox"
                     aria-label={`Select ${w.term || "word " + (i + 1)}`}
+                    disabled={
+                      unresolvedPreview(w) ||
+                      duplicate(w, pair) ||
+                      repeated(w, preview, i)
+                    }
                     checked={selected.has(i)}
                     onChange={(e) =>
                       setSelected((s) => {
@@ -323,6 +381,45 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   />
                 </label>
                 <div className="form-grid">
+                  {w.spelling && (
+                    <div className="full-width hint">
+                      <p>
+                        AI-read source:{" "}
+                        <strong>{w.spelling.originalTerm}</strong>
+                      </p>
+                      {w.manuallyEdited ? (
+                        <p>
+                          Manually edited · the AI assessment and example no
+                          longer apply. Check your word, meaning and example
+                          before selecting.
+                        </p>
+                      ) : (
+                        <>
+                          <p>
+                            {w.spelling.status === "corrected" ? (
+                              <>
+                                AI suggestion:{" "}
+                                <strong>
+                                  {w.spelling.originalTerm} → {w.term}
+                                </strong>
+                              </>
+                            ) : w.spelling.status === "uncertain" ? (
+                              "Needs manual review · not selected"
+                            ) : (
+                              "AI suggests keeping this spelling"
+                            )}
+                          </p>
+                          <p>{w.spelling.reason}</p>
+                        </>
+                      )}
+                      {unresolvedPreview(w) && (
+                        <p>
+                          Enter a word and meaning you have checked, then select
+                          this row. An example is optional.
+                        </p>
+                      )}
+                    </div>
+                  )}
                   <label>
                     Word
                     <input
@@ -347,6 +444,12 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                       onChange={(e) => edit(i, "example", e.target.value)}
                     />
                   </label>
+                  {repeated(w, preview, i) && (
+                    <span className="hint full-width">
+                      Repeated final word in this preview · select its first
+                      occurrence.
+                    </span>
+                  )}
                   {duplicate(w, pair) && (
                     <span className="hint full-width">
                       Already saved · saving skips this duplicate.
