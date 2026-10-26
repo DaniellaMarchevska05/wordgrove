@@ -1,16 +1,24 @@
 "use client";
 import { meaningLabel } from "./types";
+import WordExample from "./word-example";
 import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { type PanelProps, type Word } from "./types";
-export default function Library({ state, refresh, notify, go }: PanelProps) {
+export default function Library({
+  state,
+  refresh,
+  notify,
+  go,
+  acceptWord,
+}: PanelProps) {
   const api = useProfileApi();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Word | null>(null);
   const [deleting, setDeleting] = useState<Word | null>(null);
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
+  const [exampleBusy, setExampleBusy] = useState(false);
   const [error, setError] = useState("");
   const firstField = useRef<HTMLInputElement>(null);
   const searchField = useRef<HTMLInputElement>(null);
@@ -30,7 +38,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
       .includes(query.trim().toLowerCase()),
   );
   async function save() {
-    if (!editing || inFlight.current) return;
+    if (!editing || inFlight.current || exampleBusy) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -127,7 +135,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                 </span>
                 <span className="word-actions">
                   <button
-                    disabled={busy}
+                    disabled={busy || exampleBusy}
                     aria-label={`Edit ${w.term}`}
                     onClick={() => {
                       setEditing({ ...w });
@@ -138,7 +146,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                     <Pencil size={16} />
                   </button>
                   <button
-                    disabled={busy}
+                    disabled={busy || exampleBusy}
                     aria-label={`Delete ${w.term}`}
                     onClick={() => {
                       setDeleting(w);
@@ -174,14 +182,14 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
         aria-labelledby="edit-title"
         ref={dialog}
         onCancel={(e) => {
-          if (inFlight.current) e.preventDefault();
+          if (inFlight.current || exampleBusy) e.preventDefault();
           else setError("");
         }}
       >
         <div className="row spread">
           <h2 id="edit-title">Edit word</h2>
           <button
-            disabled={busy}
+            disabled={busy || exampleBusy}
             aria-label="Close edit dialog"
             onClick={() => dialog.current?.close()}
           >
@@ -202,7 +210,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
                 autoFocus
                 required
                 maxLength={100}
-                readOnly={busy}
+                readOnly={busy || exampleBusy}
                 value={editing.term}
                 onChange={(e) =>
                   setEditing({ ...editing, term: e.target.value })
@@ -214,7 +222,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
               <input
                 required
                 maxLength={200}
-                readOnly={busy}
+                readOnly={busy || exampleBusy}
                 value={editing.translation}
                 onChange={(e) =>
                   setEditing({ ...editing, translation: e.target.value })
@@ -225,19 +233,47 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
               Example
               <textarea
                 maxLength={400}
-                readOnly={busy}
+                readOnly={busy || exampleBusy}
                 value={editing.example}
                 onChange={(e) =>
                   setEditing({ ...editing, example: e.target.value })
                 }
               />
             </label>
+            <WordExample
+              key={`${state.profile.id}:${editing.id}`}
+              word={editing}
+              profileId={state.profile.id}
+              liveConfigured={state.liveConfigured}
+              currentLevel={state.profile.level}
+              disabled={busy}
+              dirty={
+                !current.some(
+                  (w) =>
+                    w.id === editing.id &&
+                    w.term === editing.term &&
+                    w.translation === editing.translation &&
+                    w.example === editing.example &&
+                    w.part === editing.part,
+                )
+              }
+              onBusy={setExampleBusy}
+              onApplied={(word) => {
+                acceptWord?.(editing.id, word);
+                dialog.current?.close();
+                setEditing(null);
+                notify("Example applied.");
+                void refresh().catch(() =>
+                  notify("Example applied. Reload to refresh your collection."),
+                );
+              }}
+            />
             {error && (
               <p className="error" role="alert">
                 {error}
               </p>
             )}
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || exampleBusy}>
               {busy ? "Saving…" : "Save changes"}
             </button>
           </form>
@@ -247,7 +283,7 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
         aria-labelledby="delete-title"
         ref={deletion}
         onCancel={(e) => {
-          if (inFlight.current) e.preventDefault();
+          if (inFlight.current || exampleBusy) e.preventDefault();
         }}
       >
         <h2 id="delete-title">Remove “{deleting?.term}”?</h2>
@@ -264,12 +300,16 @@ export default function Library({ state, refresh, notify, go }: PanelProps) {
           <button
             className="secondary"
             autoFocus
-            disabled={busy}
+            disabled={busy || exampleBusy}
             onClick={() => deletion.current?.close()}
           >
             Keep word
           </button>
-          <button className="danger" disabled={busy} onClick={remove}>
+          <button
+            className="danger"
+            disabled={busy || exampleBusy}
+            onClick={remove}
+          >
             {busy ? "Removing…" : "Remove word"}
           </button>
         </div>

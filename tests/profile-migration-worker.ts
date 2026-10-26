@@ -77,7 +77,7 @@ if (phase.startsWith("seed")) {
   syncMeanings(db);
   const ids = ["legacy-word", extra],
     manual =
-      version === 6
+      version >= 6
         ? [
             {
               wordId: extra,
@@ -276,6 +276,10 @@ if (phase.startsWith("seed")) {
       12,
     );
   }
+  if (version === 7) {
+    const { migrateProfiles } = await import("../lib/profiles");
+    migrateProfiles(db);
+  }
   const data = {
     version: db.pragma("user_version", { simple: true }),
     runId,
@@ -342,12 +346,27 @@ if (phase.startsWith("seed")) {
     app.db
       .prepare("INSERT INTO conversations VALUES(?,?,?)")
       .run("later-unowned", "demo", 1);
+    const levels = await import("../lib/level-store"),
+      examples = await import("../lib/word-examples");
+    levels.setProfileLevel(app.db, other.id, "A1", 0);
+    const previewRequest = randomUUID(),
+      previewWord = app.words().find((w) => w.term === "strom")!;
+    examples.reserveExample(
+      app.db,
+      previewRequest,
+      previewWord.id,
+      { learning: "Czech", native: "English" },
+      levels.captureLevel(app.db, { learning: "Czech", native: "English" }),
+    );
+    levels.setProfileLevel(app.db, other.id, "A2", 1);
     writeFileSync(
       join(dir, "profile-ids.json"),
       JSON.stringify({
         owner: owner.id,
         other: other.id,
         newThread: newThread.id,
+        previewRequest,
+        previewWord: previewWord.id,
       }),
     );
     console.log(
@@ -377,11 +396,51 @@ if (phase.startsWith("seed")) {
       unownedDenied = true;
     }
     const czech = tutor.conversationHistory(ids.newThread);
+    const examples = await import("../lib/word-examples"),
+      levels = await import("../lib/level-store");
+    const previewPair = { learning: "Czech", native: "English" } as const;
+    const beforeJob = examples.readExample(
+      app.db,
+      ids.previewRequest,
+      previewPair,
+    )!;
+    let providerCalls = 0;
+    const preview = await examples.generateExample(
+      app.db,
+      ids.previewRequest,
+      ids.previewWord,
+      previewPair,
+      true,
+      levels.captureLevel(app.db, previewPair),
+      async (_target, context) => {
+        providerCalls++;
+        if (context.level !== "A1")
+          throw new Error("Frozen owner level was replaced after restart");
+        return {
+          result: {
+            example: "Za domem roste velký strom.",
+            targetForm: "strom",
+          },
+          requestId: "stub-after-restart",
+          input: 0,
+          output: 0,
+        };
+      },
+    );
+    const levelRecovery = {
+      before: beforeJob.state,
+      frozen: preview.levelContext.level,
+      current: levels.captureLevel(app.db, previewPair).level,
+      calls: providerCalls,
+      state: preview.state,
+    };
+
     p.switchProfile(app.db, ids.owner);
     const view = readSet(app.db, seed.runId, pair);
     console.log(
       JSON.stringify({
         active,
+        levelRecovery,
         ids,
         legacyDenied,
         unownedDenied,

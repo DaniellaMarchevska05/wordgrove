@@ -1,9 +1,31 @@
 "use client";
 import { useState } from "react";
 import { Check, LockKeyhole } from "lucide-react";
+import { cefrLevels, type LearningLevel } from "@/lib/learning-level";
 import { languages } from "@/lib/validation";
 import { type PanelProps } from "./types";
-export default function Settings({ state, changePreferences }: PanelProps) {
+export default function Settings({
+  state,
+  changePreferences,
+  changeLevel,
+}: PanelProps) {
+  const [level, setLevel] = useState<LearningLevel | "">(
+    state.profile?.level ?? "",
+  );
+  const [levelBusy, setLevelBusy] = useState(false),
+    [levelError, setLevelError] = useState("");
+  async function saveLevel() {
+    if (levelBusy || !changeLevel) return;
+    setLevelBusy(true);
+    setLevelError("");
+    try {
+      await changeLevel(level || null);
+    } catch (e) {
+      setLevelError((e as Error).message);
+    } finally {
+      setLevelBusy(false);
+    }
+  }
   const [pair, setPair] = useState(state.preferences);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,6 +96,37 @@ export default function Settings({ state, changePreferences }: PanelProps) {
         <button className="primary" disabled={busy} onClick={save}>
           <Check size={17} />
           {busy ? "Saving…" : "Save preferences"}
+        </button>
+      </section>
+      <section className="card">
+        <h2>Your level in {state.preferences.learning}</h2>
+        <label>
+          Self-assessed level
+          <select
+            value={level}
+            disabled={levelBusy}
+            onChange={(e) => setLevel(e.target.value as LearningLevel | "")}
+          >
+            <option value="">Not set</option>
+            {cefrLevels.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="hint">
+          New AI examples and practice are aimed at this level. Existing saved
+          examples and lessons stay unchanged. This is your preference, not a
+          test result.
+        </p>
+        {levelError && <p role="alert">{levelError}</p>}
+        <button
+          className="primary"
+          disabled={levelBusy || level === (state.profile?.level ?? "")}
+          onClick={() => void saveLevel()}
+        >
+          {levelBusy ? "Saving…" : "Save level"}
         </button>
       </section>
       <section className="card privacy-card">

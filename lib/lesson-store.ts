@@ -1,3 +1,5 @@
+import { freezeLevel, savedLevel } from "./level-store";
+import type { LevelSnapshot } from "./learning-level";
 import type Database from "better-sqlite3";
 import { randomUUID, createHash } from "node:crypto";
 import { HttpError } from "./security";
@@ -266,6 +268,7 @@ export function reserveLesson(
   mode: "free" | "live",
   p: Preferences,
   now = Date.now(),
+  levelContext?: LevelSnapshot,
 ) {
   return db
     .transaction(() => {
@@ -311,6 +314,7 @@ export function reserveLesson(
         now,
         now,
       );
+      freezeLevel(db, id, p, levelContext);
       return { id, created: true };
     })
     .immediate();
@@ -430,6 +434,7 @@ export function readLesson(db: Db, id: string, p: Preferences) {
   return {
     preparation,
     id: run.id,
+    levelContext: savedLevel(db, id),
     mode: run.mode,
     status: run.status,
     pair: { learning: run.learning, native: run.native },

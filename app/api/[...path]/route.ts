@@ -1,4 +1,11 @@
 import {
+  generateExample,
+  readExample,
+  applyExample,
+} from "@/lib/word-examples";
+import { captureLevel, setProfileLevel } from "@/lib/level-store";
+import { levelSchema } from "@/lib/learning-level";
+import {
   profiles,
   currentProfile,
   registerProfile,
@@ -103,7 +110,16 @@ async function handle(request: Request, mutation: boolean) {
       if (profileHeader && !exempt) assertProfile(db, id.parse(profileHeader));
     };
     assertAccepted();
+    const requestLevel = captureLevel(db, requestPair);
     if (!mutation) {
+      if (path === "word-example")
+        return reply(
+          readExample(
+            db,
+            id.parse(new URL(request.url).searchParams.get("requestId")),
+            requestPair,
+          ),
+        );
       if (path === "set-lesson") {
         const p = requestPair,
           requested = new URL(request.url).searchParams.get("id"),
@@ -239,7 +255,7 @@ async function handle(request: Request, mutation: boolean) {
         const result =
           mode === "demo"
             ? demoExtract(text)
-            : await extractWords(text, p, image, pdf);
+            : await extractWords(text, p, image, pdf, requestLevel);
         return reply({
           words: extractionSchema.parse({ words: result }).words,
           mode,
@@ -328,6 +344,7 @@ async function handle(request: Request, mutation: boolean) {
           v.wordIds,
           v.name,
           v.manualDefinitions ?? [],
+          requestLevel,
         ),
       );
     }
@@ -406,6 +423,7 @@ async function handle(request: Request, mutation: boolean) {
           saved.wordIds,
           saved.name,
           saved.manualDefinitions,
+          requestLevel,
         ),
       );
     }
@@ -413,7 +431,9 @@ async function handle(request: Request, mutation: boolean) {
       const v = z.object({ lessonId: id }).strict().parse(body),
         pair = requestPair;
       const saved = preparationRequest(db, v.lessonId, pair);
-      return reply(await startLesson(saved.requestId, saved.mode, pair));
+      return reply(
+        await startLesson(saved.requestId, saved.mode, pair, requestLevel),
+      );
     }
     if (path === "lesson-start") {
       const v = z
@@ -421,7 +441,7 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       const pair = requestPair;
-      return reply(await startLesson(v.requestId, v.mode, pair));
+      return reply(await startLesson(v.requestId, v.mode, pair, requestLevel));
     }
     if (path === "lesson-answer") {
       const v = z
@@ -479,6 +499,46 @@ async function handle(request: Request, mutation: boolean) {
         .parse(body);
       return reply(
         submitExpression(db, requestPair, v.id, v.sentence, v.source),
+      );
+    }
+    if (path === "word-example") {
+      const v = z
+        .object({ requestId: id, wordId: id, consent: z.literal(true) })
+        .strict()
+        .parse(body);
+      recoverPaidJobs(db);
+      return reply(
+        await generateExample(
+          db,
+          v.requestId,
+          v.wordId,
+          requestPair,
+          v.consent,
+          requestLevel,
+          undefined,
+          assertAccepted,
+        ),
+      );
+    }
+    if (path === "word-example-apply") {
+      const v = z.object({ previewId: id }).strict().parse(body);
+      return reply(applyExample(db, v.previewId, requestPair));
+    }
+    if (path === "profile-level") {
+      const v = z
+        .object({
+          level: levelSchema.nullable(),
+          expectedRevision: z.number().int().nonnegative(),
+        })
+        .strict()
+        .parse(body);
+      return reply(
+        setProfileLevel(
+          db,
+          requestLevel.profileId,
+          v.level,
+          v.expectedRevision,
+        ),
       );
     }
     if (path === "profile-create") {
@@ -621,7 +681,14 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       return reply(
-        await tutorTurn(v.id, v.text, v.focusWordId, v.setId, requestPair),
+        await tutorTurn(
+          v.id,
+          v.text,
+          v.focusWordId,
+          v.setId,
+          requestPair,
+          requestLevel,
+        ),
       );
     }
     throw new HttpError(404, "Route not found.");

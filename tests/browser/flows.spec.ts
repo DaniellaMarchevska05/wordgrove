@@ -59,7 +59,9 @@ test("real text import → select/save/dedupe → edit → review → quiz → t
   await page.getByRole("button", { name: "Edit nurture", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit word" });
   await expect(edit).toBeVisible();
-  await edit.getByLabel("Example").fill("Nurture your new language habit.");
+  await edit
+    .getByRole("textbox", { name: "Example", exact: true })
+    .fill("Nurture your new language habit.");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).not.toBeVisible();
   await expect(
