@@ -11,6 +11,27 @@ import { useEffect, useRef, useState, useId } from "react";
 import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
 import { type PanelProps, type WordInput, type Preferences } from "./types";
 
+function reviewCause(code: ImportPreviewWord["reviewCode"]) {
+  switch (code) {
+    case "SPELLING_CONFLICT":
+      return "We couldn’t confirm the spelling. The meaning and example are blank.";
+    case "MISSING_MEANING":
+      return "No meaning was found. The meaning and example are blank.";
+    case "MISSING_TARGET":
+    case "MISSING_CONTEXT":
+      return "The example didn’t match this word, so the meaning and example are blank for you to check.";
+    default:
+      return "We couldn’t identify the spelling and meaning confidently. The meaning and example are blank.";
+  }
+}
+function missingFieldAction(word: WordInput) {
+  return !word.term.trim() && !word.translation.trim()
+    ? "Enter the word and meaning, then select it—or leave it out."
+    : !word.term.trim()
+      ? "Enter the word, then select it—or leave it out."
+      : "Add a meaning, then select it—or leave it out.";
+}
+
 const blank: WordInput = {
   term: "",
   translation: "",
@@ -413,10 +434,20 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     <div className="full-width import-row-note">
                       {unresolvedPreview(w) ? (
                         <>
+                          {!w.manuallyEdited &&
+                            w.spelling?.status === "uncertain" && (
+                              <>
+                                <p>
+                                  <strong>Not included</strong>
+                                </p>
+                                <p>{reviewCause(w.reviewCode)}</p>
+                              </>
+                            )}
                           <p>
-                            <strong>Check this word</strong>
+                            {w.manuallyEdited || !w.spelling
+                              ? missingFieldAction(w)
+                              : "Correct the word and meaning, then select it—or leave it out."}
                           </p>
-                          <p>Enter the word and meaning, then select it.</p>
                         </>
                       ) : (
                         <p>
@@ -426,12 +457,15 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                           </strong>
                         </p>
                       )}
-                      {!w.manuallyEdited && w.spelling?.reason && (
-                        <details className="import-disclosure">
-                          <summary>Why?</summary>
-                          <p>{w.spelling.reason}</p>
-                        </details>
-                      )}
+                      {!unresolvedPreview(w) &&
+                        !w.manuallyEdited &&
+                        w.spelling?.status === "corrected" &&
+                        w.spelling.reason && (
+                          <details className="import-disclosure">
+                            <summary>Why?</summary>
+                            <p>{w.spelling.reason}</p>
+                          </details>
+                        )}
                     </div>
                   )}
                   <label>

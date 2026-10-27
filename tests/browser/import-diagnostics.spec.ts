@@ -99,10 +99,15 @@ test("unusable response keeps draft with no automatic retry; explicit import pre
   await expect(
     bad.getByRole("textbox", { name: "Example", exact: true }),
   ).toHaveValue("");
-  await expect(bad.getByText("Check this word", { exact: true })).toBeVisible();
-  await expect(bad.getByText(/proposed example was removed/)).not.toBeVisible();
-  await bad.locator("summary").click();
-  await expect(bad.getByText(/proposed example was removed/)).toBeVisible();
+  await expect(bad.getByText("Not included", { exact: true })).toBeVisible();
+  await expect(
+    bad.getByText(
+      "The example didn’t match this word, so the meaning and example are blank for you to check.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(bad.locator("details")).toHaveCount(0);
+  await expect(bad.getByText(/proposed example was removed/)).toHaveCount(0);
   expect(extracts).toBe(2);
   expect(saves).toHaveLength(0);
   await page
