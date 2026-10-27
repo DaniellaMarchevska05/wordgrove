@@ -34,6 +34,7 @@ export type AssessedWord = z.infer<typeof reviewWordSchema> & {
   reviewCode?: AssessmentCode;
 };
 export type ImportPreviewWord = WordInput & {
+  reviewCode?: AssessmentCode;
   spelling?: z.infer<typeof spellingSchema>;
   manuallyEdited?: boolean;
 };

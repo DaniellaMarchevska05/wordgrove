@@ -89,6 +89,22 @@ test("quiet preview shows fields only for unchanged rows and actionable exceptio
         suggestedTerm: "b".repeat(100),
       },
     },
+    ...(
+      [
+        "SPELLING_CONFLICT",
+        "MISSING_MEANING",
+        "MISSING_CONTEXT",
+        "UNCERTAIN_CONTENT",
+      ] as const
+    ).map((reviewCode) => ({
+      ...czAssessment[4],
+      reviewCode,
+      spelling: {
+        ...czAssessment[4].spelling,
+        reason:
+          "The AI supplied guesses. Internal diagnostic wording must not be displayed.",
+      },
+    })),
   ];
   let extracts = 0;
   const saved: Record<string, unknown>[] = [];
@@ -150,14 +166,42 @@ test("quiet preview shows fields only for unchanged rows and actionable exceptio
     corrected.getByText(words[1].spelling.reason, { exact: true }),
   ).not.toBeVisible();
   await expect(
-    uncertain.getByText("Check this word", { exact: true }),
+    uncertain.getByText("Not included", { exact: true }),
   ).toBeVisible();
   await expect(
-    uncertain.getByText("Enter the word and meaning, then select it.", {
-      exact: true,
-    }),
+    uncertain.getByText(
+      "Correct the word and meaning, then select it—or leave it out.",
+      {
+        exact: true,
+      },
+    ),
   ).toBeVisible();
   await expect(uncertain.getByRole("checkbox")).toBeDisabled();
+  await expect(
+    uncertain.getByText(
+      "We couldn’t identify the spelling and meaning confidently. The meaning and example are blank.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(uncertain.locator("details")).toHaveCount(0);
+  await expect(uncertain.getByRole("checkbox")).not.toBeChecked();
+
+  const causes = [
+    "We couldn’t confirm the spelling. The meaning and example are blank.",
+    "No meaning was found. The meaning and example are blank.",
+    "The example didn’t match this word, so the meaning and example are blank for you to check.",
+    "We couldn’t identify the spelling and meaning confidently. The meaning and example are blank.",
+  ];
+  for (let i = 0; i < causes.length; i++) {
+    const row = rows.nth(4 + i);
+    await expect(row.getByText(causes[i], { exact: true })).toBeVisible();
+    await expect(row.getByRole("checkbox")).toBeDisabled();
+    await expect(row.getByRole("checkbox")).not.toBeChecked();
+    await expect(row.locator("details")).toHaveCount(0);
+    await expect(
+      row.getByText(/AI supplied guesses|diagnostic wording/),
+    ).toHaveCount(0);
+  }
   await corrected
     .getByRole("textbox", { name: "Word", exact: true })
     .fill("čilá");
@@ -176,6 +220,15 @@ test("quiet preview shows fields only for unchanged rows and actionable exceptio
   await uncertain
     .getByRole("textbox", { name: "Word", exact: true })
     .fill("radost");
+  await expect(
+    uncertain.getByText("Add a meaning, then select it—or leave it out.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(uncertain.getByText(/couldn’t identify/)).toHaveCount(0);
+  await expect(
+    uncertain.getByText("Not included", { exact: true }),
+  ).toHaveCount(0);
   await uncertain
     .getByRole("textbox", { name: "Translation", exact: true })
     .fill("joy");

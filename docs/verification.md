@@ -293,3 +293,15 @@ One deterministic fixture was rendered in actual Chrome before and after at 1440
 Production stays at http://127.0.0.1:3300 on the same `test-artifacts/silver-v0` data. Original next-env user edits remain separately unstaged. Optional reasons are unchanged advisory text; spelling/sense/grammar/level quality is not certified, and paid calls still require the existing explicit choice/consent.
 
 The final Library-inclusive production smoke at 390px/1440px also passed with mocked read-only cards: live/manual footers contain only correct review counts, demo retains Sample word, old provenance badges are absent, and no real POSTs/errors/overflow occurred. Actual read-only state remains unchanged. The final build used a new dist directory so the previously active preview assets were not overwritten during build, then a fresh 35-table/env-preserved cutover was performed.
+
+## Plain unresolved-word copy — 2026-10-27
+
+Branch `feat/plain-import-review-copy`, based on merged PR14. One import component now shows **Not included**, a visible plain cause for the blank meaning/example, and “Correct the word and meaning, then select it—or leave it out.” Fixed frontend wording distinguishes uncertain identification, unconfirmed spelling, missing meaning and a mismatched example; example-only failure is not described as unreadable source. Unresolved raw reasons/Why are not rendered. Genuine corrected spelling retains its optional reason. After editing, only the currently missing-field action remains; valid manual resolution returns to a quiet unchecked row.
+
+The only non-UI code change is an erased optional reviewCode type property. No model, API/schema, assessment/acceptance, confidence, selection, Save or payment behavior changed; there is no dictionary exception or new persistence. Existing open previews keep the unchanged Save contract; no reload, re-import or paid verification was requested.
+
+Focused verification: **8/8 existing production browser scenarios passed (7.2s)**, **6/6 relevant unit cases passed**, production build and nonincremental typecheck passed. Existing assertions cover visible mapped causes, no raw diagnostic wording/disclosure, disabled/unchecked rows, optional genuine correction reasons, stale-cause removal, manual selection and four-field Save projection. No new tests/workflow were added; the previous 59-browser/86-unit full runs remain baseline evidence, not new full reruns.
+
+The same-data 3300 cutover preserved all **35 original app tables' columns/rows**, the **empty tutor database**, configured key/env bytes, current profile/level and actual current user data from a fresh baseline. No old snapshot was restored and no production POST/provider call was made. Original next-env edits remain separately unstaged.
+
+Lead final production Chrome smoke at 390px/1440px passed with read-only state and one mocked extraction, zero real POSTs: uncertainty and example-mismatch causes are plain and accurate, raw uncertainty Why is absent, corrected Why remains, manual edits show only the missing-field action and completion stays unchecked. No overflow/page errors; current profile/level/key/data remained unchanged.
