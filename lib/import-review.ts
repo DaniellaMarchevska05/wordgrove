@@ -1,3 +1,8 @@
+import {
+  ImportAssessmentError,
+  ImportFailure,
+  type AssessmentCode,
+} from "./import-errors";
 import { z } from "zod";
 import {
   extractionSchema,
@@ -25,7 +30,9 @@ const reviewWordSchema = z
 export const reviewedExtractionSchema = z
   .object({ words: z.array(reviewWordSchema).min(1).max(20) })
   .strict();
-export type AssessedWord = z.infer<typeof reviewWordSchema>;
+export type AssessedWord = z.infer<typeof reviewWordSchema> & {
+  reviewCode?: AssessmentCode;
+};
 export type ImportPreviewWord = WordInput & {
   spelling?: z.infer<typeof spellingSchema>;
   manuallyEdited?: boolean;
@@ -82,22 +89,75 @@ export function validateReviewedExtraction(value: unknown) {
         w.example !== "" ||
         w.part !== "word"
       )
-        throw new Error(
-          "Uncertain source spelling must remain unresolved without an invented meaning or example.",
-        );
+        throw new ImportAssessmentError("UNCERTAIN_CONTENT");
     } else {
       if (
         suggested !== term ||
         (a.status === "unchanged" ? term !== original : term === original)
       )
-        throw new Error("Contradictory source spelling assessment.");
-      if (!w.translation || !w.example || !hasUsageContext(w.example, w.term))
-        throw new Error(
-          "The example must contain the final assessed surface form and a meaning is required.",
-        );
+        throw new ImportAssessmentError("SPELLING_CONFLICT");
+      if (!w.translation) throw new ImportAssessmentError("MISSING_MEANING");
+      if (!containsSurface(w.example, w.term))
+        throw new ImportAssessmentError("MISSING_TARGET");
+      if (!hasUsageContext(w.example, w.term))
+        throw new ImportAssessmentError("MISSING_CONTEXT");
     }
   }
   return result;
+}
+// Only fully shaped, bounded rows can be prepared. This never reconstructs a
+// missing source/assessment or recovers truncated/refused/malformed output.
+export function prepareReviewedExtraction(value: unknown): {
+  words: AssessedWord[];
+  diagnostics: { row: number; code: AssessmentCode }[];
+} {
+  const shaped = reviewedExtractionSchema.safeParse(value);
+  if (!shaped.success)
+    throw new ImportFailure("IMPORT_RESPONSE_SCHEMA", "response");
+  const diagnostics: { row: number; code: AssessmentCode }[] = [];
+  const words = shaped.data.words.map((input, index): AssessedWord => {
+    let row = input;
+    if (
+      row.spelling.status === "unchanged" &&
+      row.spelling.suggestedTerm === null &&
+      surface(row.term) === surface(row.spelling.originalTerm)
+    ) {
+      row = { ...row, spelling: { ...row.spelling, suggestedTerm: row.term } };
+      diagnostics.push({ row: index + 1, code: "UNCHANGED_SUGGESTION_FILLED" });
+    }
+    try {
+      return validateReviewedExtraction({ words: [row] }).words[0];
+    } catch (error) {
+      if (!(error instanceof ImportAssessmentError)) throw error;
+      diagnostics.push({ row: index + 1, code: error.code });
+      const reason =
+        error.code === "UNCERTAIN_CONTENT"
+          ? "The AI supplied details for an uncertain reading. Those guesses were removed; check the source and meaning manually."
+          : error.code === "SPELLING_CONFLICT"
+            ? "The AI spelling assessment was inconsistent. Check the source spelling and intended meaning manually."
+            : "The AI meaning or example did not reliably match this source form. Check the word and meaning manually; the proposed example was removed.";
+      return {
+        ...validateReviewedExtraction({
+          words: [
+            {
+              term: input.spelling.originalTerm,
+              translation: "",
+              example: "",
+              part: "word",
+              spelling: {
+                originalTerm: input.spelling.originalTerm,
+                suggestedTerm: null,
+                status: "uncertain",
+                reason,
+              },
+            },
+          ],
+        }).words[0],
+        reviewCode: error.code,
+      };
+    }
+  });
+  return { words, diagnostics };
 }
 // Explicit trusted adapter for the free demo/manual path, not a live-AI bypass.
 export function plainImportPreview(words: WordInput[]): ImportPreviewWord[] {

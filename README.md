@@ -31,6 +31,8 @@ Czech uses `cs-CZ` browser speech when supported. A missing matching voice leave
 
 Live import assesses spelling and sense within the same bounded extraction call. Editable preview rows show the **AI-read source** and any **AI spelling suggestion**; confident corrections are prefilled before examples are written. Valid gender/inflection and proper names should be preserved, rather than changed to dictionary lemmas. Suggestions are advisory, not verified OCR, dictionary or grammar checks.
 
+Fully structured rows with conflicting spelling assessments or unusable examples are returned for manual review without discarding valid sibling rows. Malformed, declined or incomplete responses remain rejected, with stage-specific guidance instead of a generic key/billing message. Nothing is retried automatically.
+
 Uncertain source entries have no invented meaning/example and start unselected. Enter a word and meaning you have checked, then select the row manually. Editing a term/meaning removes the old AI assurance and example; final corrected/edited terms drive duplicate detection. Save stores only the usual word, meaning, example and part—assessment metadata stays in preview. Saved vocabulary is never rewritten by import.
 
 ## Examples at your level

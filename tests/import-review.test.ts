@@ -163,7 +163,12 @@ test("actual source-image bytes pass media validation into ONE bounded assessed 
     assert.deepEqual(words, reviewed());
     assert.equal(calls, 1);
     bad = "contradiction";
-    await assert.rejects(extractWords("", p, media.buffer, undefined, ctx));
+    const mixed = await extractWords("", p, media.buffer, undefined, ctx);
+    assert.equal(mixed[0].spelling.status, "uncertain");
+    assert.equal(mixed[0].term, "cílý");
+    assert.equal(mixed[0].translation, "");
+    assert.equal(mixed[0].example, "");
+    assert.deepEqual(mixed.slice(1), reviewed().slice(1));
     assert.equal(calls, 2);
     bad = "truncated";
     await assert.rejects(extractWords("", p, media.buffer, undefined, ctx));
