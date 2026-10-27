@@ -7,7 +7,7 @@ import {
   type ImportPreviewWord,
 } from "@/lib/import-review";
 import { useProfileApi } from "./profile-context";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
 import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
 import { type PanelProps, type WordInput, type Preferences } from "./types";
 
@@ -19,6 +19,7 @@ const blank: WordInput = {
 };
 export default function Importer({ state, refresh, notify, go }: PanelProps) {
   const api = useProfileApi();
+  const exampleHintId = useId();
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false),
     mounted = useRef(true);
@@ -38,6 +39,9 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   const [pair, setPair] = useState<Preferences>(state.preferences);
   const [manual, setManual] = useState<WordInput>(blank);
   const [error, setError] = useState("");
+  const [clearedExamples, setClearedExamples] = useState<Set<number>>(
+    new Set(),
+  );
   const [file, setFile] = useState<File | null>(null);
   const norm = (s: string) =>
     s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
@@ -66,6 +70,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     p: Preferences,
   ) {
     setPreview(input);
+    setClearedExamples(new Set());
     setSource(s);
     setPair(p);
     requestAnimationFrame(() => previewHeading.current?.focus());
@@ -134,6 +139,18 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     }
   }
   function edit(index: number, key: keyof WordInput, value: string) {
+    if (
+      (key === "term" || key === "translation") &&
+      preview[index][key] !== value &&
+      preview[index].example
+    )
+      setClearedExamples((s) => new Set([...s, index]));
+    if (key === "example" && value.trim())
+      setClearedExamples((s) => {
+        const next = new Set(s);
+        next.delete(index);
+        return next;
+      });
     const next = preview.map((w, i) =>
       i === index
         ? {
@@ -163,10 +180,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     <>
       <div className="page-heading">
         <h1>Add words</h1>
-        <p>
-          Add words yourself, or review suggestions from text, an image or audio
-          or a PDF.
-        </p>
+        <p>Add words, or import text, an image, a PDF or a recording.</p>
       </div>
       <section className="card import-card">
         <fieldset disabled={busy} className="import-fields">
@@ -215,7 +229,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     <option value="demo">
                       Free demo · 6 known sample words
                     </option>
-                    <option value="live">Live AI · paid API request</option>
+                    <option value="live">Import text · paid</option>
                   </select>
                 </label>
                 <button
@@ -230,11 +244,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   Use sample text ↗
                 </button>
               </div>
-              <p className="hint">
-                {mode === "demo"
-                  ? "Scripted English → Ukrainian sample only. No model or payment."
-                  : "Text is sent to OpenAI. Model output needs your review. API billing applies."}
-              </p>
+              {mode === "demo" && (
+                <p className="hint">
+                  English → Ukrainian sample. Free and saved locally.
+                </p>
+              )}
             </>
           )}
           {tab === "file" && (
@@ -245,12 +259,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   <Mic />
                 </span>
                 <h3>Choose an image, PDF or recording</h3>
-                <p>
-                  One PNG, JPEG, WebP image, PDF, or WAV, MP3, M4A, WebM audio.
-                  <br />
-                  Up to 5 MB · PDF up to 10 pages / 12,000 text characters ·
-                  static images up to 16 MP · audio up to 2 minutes.
-                </p>
+                <p>One file · up to 5 MB</p>
                 <label className="secondary file-label">
                   Choose image, PDF or audio
                   <input
@@ -261,15 +270,21 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 </label>
                 {file && <span className="pill">{file.name}</span>}
               </div>
-              <p className="hint">
-                Live AI only. Files are validated and sent to OpenAI for
-                extraction/transcription; originals are not saved locally. API
-                billing applies. PDF pages, including scanned images, count
-                toward provider tokens.{" "}
-                {state.liveConfigured
-                  ? "Server key is configured."
-                  : "No server API key is configured."}
-              </p>
+              <details className="import-disclosure">
+                <summary>File limits and privacy</summary>
+                <p>
+                  PNG, JPEG or WebP images; PDF; WAV, MP3, M4A or WebM audio.
+                  Static images up to 16 MP, audio up to 2 minutes.
+                </p>
+                <p>
+                  PDF up to 10 pages and 12,000 text characters. Pages,
+                  including scanned images, count toward provider tokens.
+                </p>
+                <p>
+                  Files are validated before processing. Originals are not saved
+                  locally.
+                </p>
+              </details>
             </>
           )}
           {tab === "manual" && (
@@ -304,10 +319,22 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   }
                 />
               </label>
-              <p className="hint full-width">
-                Free, local, and entirely yours. No AI call.
-              </p>
+              <p className="hint full-width">Free and saved on this device.</p>
             </div>
+          )}
+          {(tab === "file" || (tab === "text" && mode === "live")) && (
+            <>
+              <p className="hint">
+                {tab === "file" ? "Your file" : "Your text"} is sent to OpenAI.
+                API charges apply.
+              </p>
+              {!state.liveConfigured && (
+                <p className="hint">
+                  No server key configured. Add words manually or use the free
+                  sample.
+                </p>
+              )}
+            </>
           )}
           <button
             className="primary"
@@ -346,14 +373,13 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   Review before saving
                 </h2>
                 <p>
-                  {pair.learning} → {pair.native} ·{" "}
-                  <strong>
-                    {source === "live"
-                      ? "AI generated · check carefully"
-                      : source === "demo"
-                        ? "Free demo fixture"
-                        : "Manual entry"}
-                  </strong>
+                  {pair.learning} → {pair.native}
+                  {source === "demo" && (
+                    <>
+                      {" "}
+                      · <strong>Sample words</strong>
+                    </>
+                  )}
                 </p>
               </div>
               <span className="pill">{selected.size} selected</span>
@@ -381,42 +407,30 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   />
                 </label>
                 <div className="form-grid">
-                  {w.spelling && (
-                    <div className="full-width hint">
-                      <p>
-                        AI-read source:{" "}
-                        <strong>{w.spelling.originalTerm}</strong>
-                      </p>
-                      {w.manuallyEdited ? (
-                        <p>
-                          Manually edited · the AI assessment and example no
-                          longer apply. Check your word, meaning and example
-                          before selecting.
-                        </p>
-                      ) : (
+                  {(unresolvedPreview(w) ||
+                    (!w.manuallyEdited &&
+                      w.spelling?.status === "corrected")) && (
+                    <div className="full-width import-row-note">
+                      {unresolvedPreview(w) ? (
                         <>
                           <p>
-                            {w.spelling.status === "corrected" ? (
-                              <>
-                                AI suggestion:{" "}
-                                <strong>
-                                  {w.spelling.originalTerm} → {w.term}
-                                </strong>
-                              </>
-                            ) : w.spelling.status === "uncertain" ? (
-                              "Needs manual review · not selected"
-                            ) : (
-                              "AI suggests keeping this spelling"
-                            )}
+                            <strong>Check this word</strong>
                           </p>
-                          <p>{w.spelling.reason}</p>
+                          <p>Enter the word and meaning, then select it.</p>
                         </>
-                      )}
-                      {unresolvedPreview(w) && (
+                      ) : (
                         <p>
-                          Enter a word and meaning you have checked, then select
-                          this row. An example is optional.
+                          Suggested spelling:{" "}
+                          <strong>
+                            {w.spelling!.originalTerm} → {w.term}
+                          </strong>
                         </p>
+                      )}
+                      {!w.manuallyEdited && w.spelling?.reason && (
+                        <details className="import-disclosure">
+                          <summary>Why?</summary>
+                          <p>{w.spelling.reason}</p>
+                        </details>
                       )}
                     </div>
                   )}
@@ -440,20 +454,27 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     Example
                     <input
                       value={w.example}
+                      aria-describedby={
+                        clearedExamples.has(i) && !w.example
+                          ? `${exampleHintId}-${i}`
+                          : undefined
+                      }
                       maxLength={400}
                       onChange={(e) => edit(i, "example", e.target.value)}
                     />
                   </label>
+                  {clearedExamples.has(i) && !w.example && (
+                    <p className="hint full-width" id={`${exampleHintId}-${i}`}>
+                      Example cleared after editing.
+                    </p>
+                  )}
                   {repeated(w, preview, i) && (
                     <span className="hint full-width">
-                      Repeated final word in this preview · select its first
-                      occurrence.
+                      Already in this import
                     </span>
                   )}
                   {duplicate(w, pair) && (
-                    <span className="hint full-width">
-                      Already saved · saving skips this duplicate.
-                    </span>
+                    <span className="hint full-width">Already saved</span>
                   )}
                 </div>
               </div>

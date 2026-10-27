@@ -1059,3 +1059,35 @@
   min-height: 48px;
   font-size: 14px;
 }
+
+/* Optional import/example explanations stay secondary and keyboard accessible. */
+:is(.import-card, .preview-card, .word-example-preview)
+  .import-disclosure
+  > summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+:is(.import-card, .preview-card, .word-example-preview)
+  .import-disclosure
+  > summary:focus-visible {
+  outline: 3px solid #7a9d62;
+  outline-offset: 4px;
+}
+.silver-existing .import-disclosure p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.silver-existing .import-row-note p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.preview-card .preview-row > .form-grid {
+  min-width: 0;
+}
+.word-example-preview [role="status"] p {
+  overflow-wrap: anywhere;
+}

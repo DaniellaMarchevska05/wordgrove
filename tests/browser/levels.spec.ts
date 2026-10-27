@@ -165,7 +165,7 @@ test("paid example needs a clean saved word, explicit consent, frozen preview an
   const d = modal(page),
     generate = d.getByRole("button", { name: "Generate example", exact: true }),
     consent = d.getByRole("checkbox");
-  await expect(d.getByText(/Current profile level:/)).toBeVisible();
+  await expect(d.getByText(/Current level:/)).toBeVisible();
   await expect(generate).toBeDisabled();
   await d.getByRole("textbox", { name: "Word", exact: true }).fill("stromek");
   await expect(consent).toBeDisabled();
@@ -253,7 +253,7 @@ test("lost Apply recovers current word after remount; stale preview can be expli
     .click();
   await d
     .getByRole("button", {
-      name: "Discard preview and start a new request",
+      name: "Discard preview",
       exact: true,
     })
     .click();
@@ -348,7 +348,7 @@ test("definitive stale Apply unlocks editing/discard and initiated preview feedb
   ).toBeEnabled();
   await d
     .getByRole("button", {
-      name: "Discard preview and start a new request",
+      name: "Discard preview",
       exact: true,
     })
     .click();

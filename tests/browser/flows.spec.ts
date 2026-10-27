@@ -35,9 +35,7 @@ test("real text import → select/save/dedupe → edit → review → quiz → t
   await expect(
     page.getByRole("heading", { name: "Review before saving" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Free demo fixture", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText("Sample words", { exact: true })).toBeVisible();
   await page.getByRole("checkbox").first().uncheck();
   await expect(
     page.getByRole("button", { name: "Save 5 selected words" }),

@@ -166,13 +166,7 @@ export default function Library({
               </p>
               <div className="word-footer">
                 {w.reviews} review{w.reviews === 1 ? "" : "s"}
-                <span>
-                  {w.source === "demo"
-                    ? "Demo fixture"
-                    : w.source === "live"
-                      ? "AI assisted"
-                      : "Your word"}
-                </span>
+                {w.source === "demo" && <span>Sample word</span>}
               </div>
             </article>
           ))}
