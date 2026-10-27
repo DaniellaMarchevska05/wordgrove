@@ -161,6 +161,7 @@ test("paid example needs a clean saved word, explicit consent, frozen preview an
   });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await edit(page).click();
   const d = modal(page),
     generate = d.getByRole("button", { name: "Generate example", exact: true }),
@@ -245,6 +246,7 @@ test("lost Apply recovers current word after remount; stale preview can be expli
   });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await edit(page).click();
   let d = modal(page);
   await d.getByRole("checkbox").check();
@@ -271,6 +273,7 @@ test("lost Apply recovers current word after remount; stale preview can be expli
   ).toBeDisabled();
   await page.reload();
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await edit(page).click();
   await expect(modal(page)).not.toBeVisible();
   await expect(page.getByText(current.example, { exact: true })).toBeVisible();
@@ -320,6 +323,7 @@ test("definitive stale Apply unlocks editing/discard and initiated preview feedb
   });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await edit(page).click();
   const d = modal(page);
   await d.getByRole("checkbox").check();

@@ -280,7 +280,7 @@ if (phase.startsWith("seed")) {
     const { migrateProfiles } = await import("../lib/profiles");
     migrateProfiles(db);
   }
-  if (version === 8) {
+  if (version >= 8) {
     const { migrateLevels, captureLevel, freezeLevel } =
       await import("../lib/level-store");
     const { reservePaidJob, payloadDigest } =
@@ -329,6 +329,41 @@ if (phase.startsWith("seed")) {
       pair,
       [target as import("../lib/lesson-types").LessonTarget],
       123,
+    );
+  }
+  if (version === 9) {
+    const { migrateManualMeanings, reserveManualMeaning, meaningJobDigest } =
+      await import("../lib/manual-meaning-store");
+    const { captureLevel } = await import("../lib/level-store");
+    const { reservePaidJob, dispatchPaidJob, finishPaidJob } =
+      await import("../lib/lesson-store");
+    migrateManualMeanings(db);
+    const context = captureLevel(db, pair),
+      owner = reserveManualMeaning(
+        db,
+        { requestId: randomUUID(), term: "hotel", consent: true },
+        pair,
+        context,
+      );
+    const job = reservePaidJob(
+      db,
+      owner.id,
+      "manual-meaning",
+      "1",
+      meaningJobDigest(owner, context),
+      pair,
+      [],
+    );
+    dispatchPaidJob(db, job.id);
+    finishPaidJob(
+      db,
+      job.id,
+      {
+        suggestions: [{ term: "hotel", meaning: "готель", hint: "" }],
+        note: "",
+      },
+      "seeded-metadata",
+      () => {},
     );
   }
   const data = {
@@ -400,6 +435,37 @@ if (phase.startsWith("seed")) {
     const levels = await import("../lib/level-store"),
       examples = await import("../lib/word-examples");
     levels.setProfileLevel(app.db, other.id, "A1", 0);
+    const collections = await import("../lib/vocabulary-sets");
+    const emptySet = collections.mutateVocabularySet(
+      app.db,
+      {
+        requestId: randomUUID(),
+        operation: "create",
+        title: "Empty saved set",
+      },
+      { learning: "Czech", native: "English" },
+    ).current!;
+    const named = collections.mutateVocabularySet(
+      app.db,
+      {
+        requestId: randomUUID(),
+        operation: "create",
+        title: "Saved Czech set",
+      },
+      { learning: "Czech", native: "English" },
+    ).current!;
+    const collectionRequest = randomUUID();
+    collections.mutateVocabularySet(
+      app.db,
+      {
+        requestId: collectionRequest,
+        operation: "members",
+        setId: named.id,
+        expectedRevision: named.revision,
+        wordIds: [app.words().find((w) => w.term === "strom")!.id],
+      },
+      { learning: "Czech", native: "English" },
+    );
     const previewRequest = randomUUID(),
       previewWord = app.words().find((w) => w.term === "strom")!;
     examples.reserveExample(
@@ -418,6 +484,9 @@ if (phase.startsWith("seed")) {
         newThread: newThread.id,
         previewRequest,
         previewWord: previewWord.id,
+        emptySet: emptySet.id,
+        populatedSet: named.id,
+        collectionRequest,
       }),
     );
     console.log(
@@ -486,12 +555,28 @@ if (phase.startsWith("seed")) {
       state: preview.state,
     };
 
+    const collections = await import("../lib/vocabulary-sets");
+    const namedSets = {
+      empty: collections.readVocabularySet(app.db, ids.emptySet, previewPair)!
+        .words.length,
+      populated: collections.readVocabularySet(
+        app.db,
+        ids.populatedSet,
+        previewPair,
+      )!.words.length,
+      receiptRevision: collections.readVocabularyMutation(
+        app.db,
+        ids.collectionRequest,
+        previewPair,
+      )!.receipt.revision,
+    };
     p.switchProfile(app.db, ids.owner);
     const view = readSet(app.db, seed.runId, pair);
     console.log(
       JSON.stringify({
         active,
         levelRecovery,
+        namedSets,
         ids,
         legacyDenied,
         unownedDenied,

@@ -11,7 +11,8 @@ export default function Library({
   notify,
   go,
   acceptWord,
-}: PanelProps) {
+  editRequested,
+}: PanelProps & { editRequested?: string | null }) {
   const api = useProfileApi();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Word | null>(null);
@@ -27,6 +28,20 @@ export default function Library({
   }, [editing?.id]);
   const dialog = useRef<HTMLDialogElement>(null);
   const deletion = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!editRequested) return;
+    const word = state.words.find(
+      (w) =>
+        w.id === editRequested &&
+        w.learning === state.preferences.learning &&
+        w.native === state.preferences.native,
+    );
+    if (word) {
+      setEditing({ ...word });
+      setError("");
+      dialog.current?.showModal();
+    }
+  }, [editRequested]);
   const current = state.words.filter(
     (w) =>
       w.learning === state.preferences.learning &&

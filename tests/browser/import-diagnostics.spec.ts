@@ -55,6 +55,7 @@ test("unusable response keeps draft with no automatic retry; explicit import pre
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page

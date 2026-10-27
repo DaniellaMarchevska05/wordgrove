@@ -26,6 +26,7 @@ async function prepare(page: Page, request: APIRequestContext) {
 async function upload(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
@@ -246,6 +247,7 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
   });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Edit čilý", exact: true }).click();
   let dialog = page.getByRole("dialog", { name: "Edit word", exact: true });
   await dialog.getByRole("checkbox").check();
@@ -265,6 +267,7 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
   ).toBeFocused();
   await page.reload();
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Edit čilý", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Edit word", exact: true });
   await expect(

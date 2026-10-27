@@ -1,4 +1,12 @@
 import {
+  listVocabularySets,
+  readVocabularySet,
+  readVocabularyMutation,
+  mutateVocabularySet,
+  vocabularyMutation,
+  saveWordsToVocabularySet,
+} from "@/lib/vocabulary-sets";
+import {
   manualMeaningRequest,
   readManualMeaning,
 } from "@/lib/manual-meaning-store";
@@ -113,6 +121,24 @@ async function handle(request: Request, mutation: boolean) {
     assertAccepted();
     const requestLevel = captureLevel(db, requestPair);
     if (!mutation) {
+      if (path === "vocabulary-sets")
+        return reply(listVocabularySets(db, requestPair));
+      if (path === "vocabulary-set")
+        return reply(
+          readVocabularySet(
+            db,
+            id.parse(new URL(request.url).searchParams.get("id")),
+            requestPair,
+          ),
+        );
+      if (path === "vocabulary-mutation")
+        return reply(
+          readVocabularyMutation(
+            db,
+            id.parse(new URL(request.url).searchParams.get("requestId")),
+            requestPair,
+          ),
+        );
       if (path === "manual-meaning")
         return reply(
           readManualMeaning(
@@ -488,6 +514,10 @@ async function handle(request: Request, mutation: boolean) {
         submitExpression(db, requestPair, v.id, v.sentence, v.source),
       );
     }
+    if (path === "vocabulary-set-mutate")
+      return reply(
+        mutateVocabularySet(db, vocabularyMutation.parse(body), requestPair),
+      );
     if (path === "manual-meaning") {
       const v = manualMeaningRequest.parse(body);
       recoverPaidJobs(db);
@@ -573,9 +603,12 @@ async function handle(request: Request, mutation: boolean) {
     if (path === "save") {
       const v = z
         .object({
-          words: z.array(wordSchema).min(1).max(20),
+          words: z.array(wordSchema).min(1).max(100),
           source: z.enum(["manual", "demo", "live"]),
           preferences: preferencesSchema,
+          setId: id.optional(),
+          setRevision: z.number().int().positive().optional(),
+          requestId: id.optional(),
         })
         .strict()
         .parse(body);
@@ -594,6 +627,34 @@ async function handle(request: Request, mutation: boolean) {
           409,
           "Save these words in their original learning profile.",
         );
+      if (v.setId || v.setRevision || v.requestId) {
+        if (!v.setId || !v.setRevision || !v.requestId)
+          throw new HttpError(
+            400,
+            "Set saves need the set, revision and request ID.",
+          );
+        if (
+          v.preferences.learning !== requestPair.learning ||
+          v.preferences.native !== requestPair.native
+        )
+          throw new HttpError(409, "Save into the set's own profile.");
+        return reply(
+          saveWordsToVocabularySet(
+            db,
+            {
+              requestId: v.requestId,
+              setId: v.setId,
+              expectedRevision: v.setRevision,
+              words: v.words,
+              source: v.source,
+            },
+            requestPair,
+            (words) => addWords(words, v.source, requestPair),
+          ),
+        );
+      }
+      if (v.words.length > 20)
+        throw new HttpError(400, "Save up to 20 loose words at once.");
       return reply(addWords(v.words, v.source, v.preferences));
     }
     if (path === "demo") {

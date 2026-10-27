@@ -1,0 +1,174 @@
+"use client";
+import { useEffect, useId, useRef, useState } from "react";
+import { useWordDictation, WordMic, dictationPrivacy } from "./word-dictation";
+import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
+import { meaningLabel, type PanelProps, type WordInput } from "./types";
+export type SetDraftRow = WordInput & { rowId: string };
+export default function SetWordRow({
+  row,
+  index,
+  props,
+  locked,
+  isLocked,
+  onChange,
+  onRemove,
+  register,
+  onActivity,
+}: {
+  row: SetDraftRow;
+  index: number;
+  props: PanelProps;
+  locked: boolean;
+  isLocked: () => boolean;
+  onChange: (row: SetDraftRow) => void;
+  onRemove: () => void;
+  register: (id: string, active: (() => boolean) | null) => void;
+  onActivity: () => void;
+}) {
+  const field = useRef<HTMLInputElement>(null),
+    meaning = useRef<HTMLInputElement>(null),
+    latest = useRef(row),
+    revision = useRef(0),
+    mounted = useRef(true),
+    [rev, setRev] = useState(0),
+    id = useId();
+  latest.current = row;
+  function update(key: keyof WordInput, value: string) {
+    if (isLocked()) return;
+    latest.current = { ...latest.current, [key]: value };
+    revision.current++;
+    setRev(revision.current);
+    onChange(latest.current);
+  }
+  const speech = useWordDictation(
+    props.state.preferences.learning,
+    field,
+    (value) => update("term", value),
+    isLocked,
+  );
+  useEffect(() => {
+    onActivity();
+  }, [speech.listening, speech.finalizing]);
+  const norm = (s: string) =>
+    s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
+  const existing = props.state.words.find(
+    (w) =>
+      w.learning === props.state.preferences.learning &&
+      w.native === props.state.preferences.native &&
+      norm(w.term) === norm(row.term),
+  );
+  const draft = (): MeaningDraft => ({
+    term: latest.current.term,
+    meaning: latest.current.translation,
+    revision: revision.current,
+    view: 0,
+    profileId: props.state.profile.id,
+    blocked: isLocked() || speech.isActive(),
+  });
+  useEffect(() => {
+    mounted.current = true;
+    register(row.rowId, speech.isActive);
+    return () => {
+      mounted.current = false;
+      register(row.rowId, null);
+    };
+  }, [row.rowId]);
+  return (
+    <fieldset
+      className="set-editor-row"
+      data-row-id={row.rowId}
+      disabled={locked}
+      {...speech.guards}
+    >
+      <legend>Word {index + 1}</legend>
+      <div className="word-entry">
+        <label htmlFor={`${id}-word`}>Word</label>
+        <div className="word-input-row">
+          <input
+            id={`${id}-word`}
+            ref={field}
+            maxLength={100}
+            value={row.term}
+            readOnly={speech.listening || speech.finalizing}
+            onChange={(e) => update("term", e.target.value)}
+          />
+          <WordMic speech={speech} disabled={locked} />
+        </div>
+      </div>
+      <label>
+        {meaningLabel(props.state.preferences)}
+        <input
+          ref={meaning}
+          maxLength={200}
+          value={row.translation}
+          onChange={(e) => update("translation", e.target.value)}
+        />
+      </label>
+      {existing && (
+        <p className="hint">
+          Existing word reused: {existing.term} — {existing.translation}. Its
+          saved fields stay unchanged.
+        </p>
+      )}
+      <ManualMeaning
+        sharedDisclosure
+        word={row.term}
+        revision={rev}
+        view={0}
+        profileId={props.state.profile.id}
+        sameLanguage={
+          props.state.preferences.learning === props.state.preferences.native
+        }
+        configured={props.state.liveConfigured}
+        getDraft={draft}
+        apply={(choice, expected) => {
+          const now = draft();
+          if (
+            !mounted.current ||
+            now.blocked ||
+            now.meaning.trim() ||
+            now.term !== expected.term ||
+            now.revision !== expected.revision
+          )
+            return false;
+          latest.current = {
+            ...latest.current,
+            term: choice.term,
+            translation: choice.meaning,
+          };
+          revision.current++;
+          setRev(revision.current);
+          onChange(latest.current);
+          meaning.current?.focus();
+          return true;
+        }}
+      />
+      {(speech.listening || speech.finalizing) && (
+        <p className="hint" role="status">
+          {speech.finalizing ? "Finishing dictation…" : "Listening…"}
+        </p>
+      )}
+      {speech.error && (
+        <p className="hint" role="status">
+          {speech.error}
+        </p>
+      )}
+      {row.term.length > 100 && (
+        <p role="alert">Keep the word to 100 characters or fewer.</p>
+      )}
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => {
+          if (isLocked()) return;
+          speech.cancel();
+          onRemove();
+        }}
+        aria-label={`Remove new word ${index + 1}`}
+      >
+        Remove row
+      </button>
+    </fieldset>
+  );
+}
+export { dictationPrivacy };

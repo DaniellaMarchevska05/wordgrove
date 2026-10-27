@@ -83,6 +83,7 @@ test("import operations freeze inputs, hand focus to preview and never navigate 
   });
   await page.goto("/");
   await main(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
@@ -130,6 +131,7 @@ test("Words search recovery and edit pending guards preserve a failed draft with
   });
   await page.goto("/");
   await main(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByLabel("Search words").fill("not-saved");
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(page.getByLabel("Search words")).toHaveValue("");

@@ -124,6 +124,7 @@ test("real Czech and English-meaning journeys keep words, SRS, outfits, lessons,
   await page.reload();
   await outfit(page, "Linen bonnet");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await expect(page.locator(".word-card")).toHaveCount(2);
   await expect(page.locator(".word-grid")).not.toContainText("strom");
   await nav(page, "Tutor").click();

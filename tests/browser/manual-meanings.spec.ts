@@ -60,6 +60,7 @@ async function open(page: Page, quick = false) {
     return page.getByRole("dialog", { name: "Add a word", exact: true });
   }
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   return page.locator(".import-card");
 }
@@ -106,9 +107,7 @@ test("manual suggestion is one explicit paid request, shows full spelling/meanin
   await form
     .getByRole("button", { name: "Suggest translation", exact: true })
     .click();
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(2);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ term: "cily", consent: true });
   await expect(word).toHaveValue("cily");
@@ -121,10 +120,10 @@ test("manual suggestion is one explicit paid request, shows full spelling/meanin
     form.getByRole("group", { name: "Meaning suggestions", exact: true }),
   ).toBeVisible();
   await expect(
-    form.getByRole("button", { name: "Use", exact: true }).first(),
+    form.getByRole("button", { name: /^Use / }).first(),
   ).toHaveAccessibleDescription(/čilý.*lively.*full of energy/);
 
-  await form.getByRole("button", { name: "Use", exact: true }).first().click();
+  await form.getByRole("button", { name: /^Use / }).first().click();
   await expect(word).toHaveValue("čilý");
   await expect(meaning).toHaveValue("lively");
   await expect(form.locator(".manual-meaning")).toHaveCount(0);
@@ -184,12 +183,10 @@ test("typing a meaning while request is pending wins immediately with no per-key
   expect(gets).toBe(0);
   expect(posts).toBe(1);
   await meaning.fill("");
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(2);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   expect(gets).toBe(1);
   expect(posts).toBe(1);
-  await form.getByRole("button", { name: "Use", exact: true }).first().click();
+  await form.getByRole("button", { name: /^Use / }).first().click();
   await expect(word).toHaveValue("čilý");
   await expect(meaning).toHaveValue("lively");
   await page.keyboard.press("Escape");
@@ -227,22 +224,16 @@ test("Word away/back and dialog epochs reject old adoption; remount reads origin
   await word.fill("cily");
   await expect(form.getByRole("status")).toContainText("unconfirmed");
   release();
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Add a word", exact: true }).click();
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(2);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   expect(posts).toBe(1);
   expect(gets).toBeGreaterThanOrEqual(2);
   await form
     .getByRole("button", { name: "Clear suggestions", exact: true })
     .click();
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
   expect(posts).toBe(1);
   await page.keyboard.press("Escape");
 });
@@ -295,7 +286,7 @@ test("held Enter and coordinate doubleclick cannot auto-Use or Save; current cho
   });
   await expect(suggest).toBeFocused();
   await page.keyboard.down("Enter");
-  const use = form.getByRole("button", { name: "Use", exact: true }).first();
+  const use = form.getByRole("button", { name: /^Use / }).first();
   await expect(use).toBeFocused();
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
@@ -363,12 +354,11 @@ test("same-language offers meaning, empty/unknown results remain terminal withou
     .getByRole("button", { name: "Suggest meaning", exact: true })
     .click();
   await expect(form.getByRole("status")).toContainText("No suggestions");
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
   expect(posts).toBe(1);
   await page.reload();
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await word.fill("bank");
   await expect(form.getByRole("status")).toContainText("No suggestions");
@@ -399,6 +389,7 @@ test("same-language offers meaning, empty/unknown results remain terminal withou
   await setup(page, request, false);
   await page.reload();
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await word.fill("free typing");
   await expect(
@@ -465,9 +456,7 @@ test("starting dictation or changing profile invalidates an in-flight suggestion
     .click();
   await form.getByRole("button", { name: "Dictate word", exact: true }).click();
   releases[0]();
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
   await page.evaluate(() => {
     const r = (window as any).pendingMeaningSpeech;
     r.onresult({
@@ -488,9 +477,7 @@ test("starting dictation or changing profile invalidates an in-flight suggestion
   await expect(
     form.getByRole("textbox", { name: "Word", exact: true }),
   ).toHaveValue("");
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(0);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
   expect(posts).toBe(2);
 });
 
@@ -514,9 +501,7 @@ test("Use and an immediate same-turn manual Save read the selected Word and mean
   await form
     .getByRole("button", { name: "Suggest translation", exact: true })
     .click();
-  await expect(
-    form.getByRole("button", { name: "Use", exact: true }),
-  ).toHaveCount(2);
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   const native = await form.evaluate((el) => {
     const node = el.querySelector<HTMLFormElement>("form")!;
     const invalid: string[] = [];
@@ -529,7 +514,7 @@ test("Use and an immediate same-turn manual Save read the selected Word and mean
         ),
       true,
     );
-    el.querySelector<HTMLButtonElement>(".meaning-choice button")!.click();
+    el.querySelector<HTMLButtonElement>("button.meaning-choice")!.click();
     const valid = node.checkValidity();
     node.requestSubmit();
     // Exercise the synchronous submit handler before React commits field DOM values;

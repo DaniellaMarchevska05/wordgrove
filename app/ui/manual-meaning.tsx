@@ -18,6 +18,7 @@ type Props = {
   profileId: string;
   sameLanguage: boolean;
   configured: boolean;
+  sharedDisclosure?: boolean;
   getDraft: () => MeaningDraft;
   apply: (choice: Choice, expected: MeaningDraft) => boolean;
 };
@@ -274,10 +275,12 @@ export default function ManualMeaning(props: Props) {
                 ? "Suggest meaning"
                 : "Suggest translation"}
           </button>
-          <p className="hint">
-            This optional request sends the word to OpenAI. API charges apply.
-          </p>
-          {!props.configured && (
+          {!props.sharedDisclosure && (
+            <p className="hint">
+              This optional request sends the word to OpenAI. API charges apply.
+            </p>
+          )}
+          {!props.configured && !props.sharedDisclosure && (
             <p className="hint">
               No server key configured. Enter the meaning yourself.
             </p>
@@ -296,23 +299,28 @@ export default function ManualMeaning(props: Props) {
           aria-label="Meaning suggestions"
         >
           {saved.result.suggestions.map((choice, i) => (
-            <div className="meaning-choice" key={i}>
-              <div id={`${choiceId}-${i}`}>
-                <strong>{choice.term}</strong>
-                <span> → {choice.meaning}</span>
+            <button
+              className="secondary meaning-choice"
+              type="button"
+              key={i}
+              ref={i === 0 ? firstUse : undefined}
+              aria-label={`Use ${choice.term}: ${choice.meaning}`}
+              aria-describedby={`${choiceId}-${i}`}
+              disabled={busy || locked}
+              onClick={() => use(choice)}
+            >
+              <span id={`${choiceId}-${i}`}>
+                {canonical(choice.term) !== canonical(draft.term) ? (
+                  <>
+                    <strong>{choice.term}</strong>
+                    <span> → {choice.meaning}</span>
+                  </>
+                ) : (
+                  <strong>{choice.meaning}</strong>
+                )}
                 {choice.hint && <small>{choice.hint}</small>}
-              </div>
-              <button
-                ref={i === 0 ? firstUse : undefined}
-                type="button"
-                className="secondary"
-                aria-describedby={`${choiceId}-${i}`}
-                disabled={busy || locked}
-                onClick={() => use(choice)}
-              >
-                Use
-              </button>
-            </div>
+              </span>
+            </button>
           ))}
           {!saved.result.suggestions.length && (
             <p role="status">

@@ -37,6 +37,7 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     page.getByRole("heading", { name: "Practice", exact: true }),
   ).toBeVisible();
   await go(page, "Words");
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
@@ -55,8 +56,10 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
   ).toBeEnabled();
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Save 6 selected words" }).click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await expect(page.locator(".word-card")).toHaveCount(6);
   await go(page, "Words");
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
@@ -70,6 +73,7 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     page.getByRole("button", { name: "Save 0 selected words" }),
   ).toBeDisabled();
   await go(page, "Words");
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Edit nurture", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit word" });
   await expect(edit).toBeVisible();
@@ -131,6 +135,7 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     "I love peaceful gardens.",
   );
   await go(page, "Words");
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await expect(page.locator(".word-card")).toHaveCount(6);
   await page
     .getByRole("button", { name: "Delete glimpse", exact: true })
@@ -246,11 +251,13 @@ test("mobile navigation, manual entry, keyboard dialogs and speech typed fallbac
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await go(page, "Words");
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page.getByRole("button", { name: "Add manually" }).click();
   await page.getByLabel("Word", { exact: true }).fill("art");
   await page.getByLabel("Translation", { exact: true }).fill("мистецтво");
   await page.getByRole("button", { name: "Save word", exact: true }).click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "art", exact: true }),
   ).toBeVisible();

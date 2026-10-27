@@ -76,6 +76,7 @@ async function session(page: Page, code: string) {
 async function importer(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   return page.locator(".import-card");
 }
@@ -290,6 +291,7 @@ test("manual microphone rejects held Enter/Space and real doubleclick clusters; 
   });
   await page.reload(); // unmount cancellation; retained callback remains test-addressable only before reload, so repeat via switch below.
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await page
     .locator(".import-card")
