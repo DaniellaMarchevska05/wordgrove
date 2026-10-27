@@ -949,3 +949,338 @@ test("two tabs reuse one deterministic request and observed in-flight owner; GET
     await other.close();
   }
 });
+
+const verboseLegacyMeaning = "hello (informal greeting used among friends)";
+async function seedLegacyPointer(
+  page: Page,
+  profile: string,
+  term: string,
+  requestId: string,
+  cachedV2?: string,
+) {
+  await page.addInitScript(
+    ({ profile, term, requestId, cachedV2, verbose }) => {
+      localStorage.setItem(
+        `wordgrove-manual-meaning:profile:${profile}:term:${encodeURIComponent(term)}`,
+        JSON.stringify({ profileId: profile, term, requestId }),
+      );
+      if (cachedV2)
+        localStorage.setItem(
+          `wordgrove-manual-meaning:v2:profile:${profile}:term:${encodeURIComponent(term)}`,
+          JSON.stringify({
+            profileId: profile,
+            term,
+            requestId: cachedV2,
+            attempted: true,
+            blocked: true,
+            readOnly: true,
+          }),
+        );
+      (window as any).legacyTextSeen = [];
+      const observe = () =>
+        new MutationObserver(() => {
+          if (document.body?.textContent?.includes(verbose))
+            (window as any).legacyTextSeen.push(true);
+        }).observe(document.documentElement, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
+      if (document.readyState === "loading")
+        document.addEventListener("DOMContentLoaded", observe);
+      else observe();
+    },
+    { profile, term, requestId, cachedV2, verbose: verboseLegacyMeaning },
+  );
+}
+function legacyValue(
+  s: any,
+  requestId: string,
+  term: string,
+  state = "succeeded",
+) {
+  return {
+    ...view(
+      s,
+      { requestId, term },
+      {
+        suggestions: [
+          { term, meaning: verboseLegacyMeaning, hint: "old explanation" },
+        ],
+        note: "old paragraph",
+      },
+    ),
+    contract: "manual-meaning-v1",
+    state,
+    ...(state !== "succeeded" ? { result: null } : {}),
+  };
+}
+const shortV2 = {
+  suggestions: [
+    { term: "ahoj", meaning: "hello", hint: "" },
+    { term: "ahoj", meaning: "hi", hint: "" },
+    { term: "ahoj", meaning: "bye", hint: "" },
+  ],
+  note: "",
+};
+test("legacy successful pointer remains historical while Word pause reads the short v2 cache, with no verbose flash during a held read", async ({
+  page,
+  request,
+}) => {
+  const s = await setup(page, request),
+    oldId = crypto.randomUUID(),
+    v2 = await automaticMeaningId(s.profile.id, "ahoy");
+  await seedLegacyPointer(page, s.profile.id, "ahoy", oldId, v2);
+  const reads: string[] = [];
+  let posts = 0,
+    release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route("**/api/manual-meaning", async (r) => {
+    posts++;
+    await r.abort();
+  });
+  await page.route("**/api/manual-meaning?*", async (r) => {
+    const id = new URL(r.request().url()).searchParams.get("requestId")!;
+    reads.push(id);
+    if (id === oldId) await r.fulfill({ json: legacyValue(s, oldId, "ahoy") });
+    else {
+      expect(id).toBe(v2);
+      await gate;
+      await r.fulfill({
+        json: view(s, { requestId: v2, term: "ahoy" }, shortV2),
+      });
+    }
+  });
+  const form = await open(page),
+    word = form.getByRole("textbox", { name: "Word", exact: true });
+  try {
+    await word.fill("ahoy");
+    await expect.poll(() => reads).toEqual([oldId, v2]);
+    await expect(form.locator(".meaning-choice")).toHaveCount(0);
+    await expect(
+      form.getByText(verboseLegacyMeaning, { exact: true }),
+    ).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).legacyTextSeen)).toEqual(
+      [],
+    );
+    expect(posts).toBe(0);
+    const old = await page.evaluate(
+      ({ profile, term }) =>
+        JSON.parse(
+          localStorage.getItem(
+            `wordgrove-manual-meaning:profile:${profile}:term:${term}`,
+          )!,
+        ),
+      { profile: s.profile.id, term: "ahoy" },
+    );
+    expect(old).toMatchObject({
+      requestId: oldId,
+      attempted: true,
+      blocked: true,
+      readOnly: true,
+    });
+    release();
+    await expect(form.locator(".meaning-choice")).toHaveText([
+      "hello",
+      "hi",
+      "bye",
+    ]);
+    await expect(word).toBeFocused();
+    await expect(
+      form.getByRole("textbox", { name: "Translation", exact: true }),
+    ).toHaveValue("");
+    expect(await page.evaluate(() => (window as any).legacyTextSeen)).toEqual(
+      [],
+    );
+    expect(posts).toBe(0);
+  } finally {
+    release();
+  }
+});
+test("legacy success with no v2 cache stays quiet on Word pause; only fresh Meaning intent can create its one new v2 request", async ({
+  page,
+  request,
+}) => {
+  const s = await setup(page, request),
+    oldId = crypto.randomUUID(),
+    v2 = await automaticMeaningId(s.profile.id, "ahoy");
+  await seedLegacyPointer(page, s.profile.id, "ahoy", oldId);
+  const reads: string[] = [],
+    posts: any[] = [];
+  await page.route("**/api/manual-meaning?*", (r) => {
+    const id = new URL(r.request().url()).searchParams.get("requestId")!;
+    reads.push(id);
+    return r.fulfill({
+      json: id === oldId ? legacyValue(s, oldId, "ahoy") : null,
+    });
+  });
+  await page.route("**/api/manual-meaning", (r) => {
+    const b = r.request().postDataJSON();
+    posts.push(b);
+    return r.fulfill({ json: view(s, b, shortV2) });
+  });
+  const form = await open(page, true);
+  await form
+    .getByRole("textbox", { name: "Word in Czech", exact: true })
+    .fill("ahoy");
+  await expect.poll(() => reads).toEqual([oldId, v2]);
+  await expect(form.getByText("Looking up…", { exact: true })).toHaveCount(0);
+  await expect(form.locator(".meaning-choice")).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+  await expect(
+    form.getByText("No saved suggestions. Enter the meaning yourself.", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).legacyTextSeen)).toEqual([]);
+  await intent(form, true);
+  await expect(form.locator(".meaning-choice")).toHaveText([
+    "hello",
+    "hi",
+    "bye",
+  ]);
+  expect(posts).toEqual([{ requestId: v2, term: "ahoy", consent: true }]);
+  await expect(
+    form.getByRole("textbox", { name: "Translation in English", exact: true }),
+  ).toHaveValue("");
+});
+test("explicit Read of resolved legacy uncertainty chains only the free v2 cache; unresolved/null/reserved/failed/error legacy reads still block", async ({
+  page,
+  request,
+}) => {
+  const s = await setup(page, request),
+    oldId = crypto.randomUUID(),
+    v2 = await automaticMeaningId(s.profile.id, "ahoy");
+  await seedLegacyPointer(page, s.profile.id, "ahoy", oldId, v2);
+  let state = "unknown",
+    posts = 0,
+    release!: () => void;
+  const reads: string[] = [],
+    blocked = new Map<string, any>();
+  const missingTerm = "legacy-no-cache",
+    missingOldId = crypto.randomUUID(),
+    missingV2 = await automaticMeaningId(s.profile.id, missingTerm);
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route("**/api/manual-meaning", async (r) => {
+    posts++;
+    await r.abort();
+  });
+  await page.route("**/api/manual-meaning?*", async (r) => {
+    const id = new URL(r.request().url()).searchParams.get("requestId")!;
+    reads.push(id);
+    if (id === missingV2) {
+      await r.fulfill({ json: null });
+      return;
+    }
+    if (id === oldId)
+      await r.fulfill({ json: legacyValue(s, oldId, "ahoy", state) });
+    else if (blocked.has(id)) {
+      const value = blocked.get(id);
+      if (value === "error")
+        await r.fulfill({ status: 503, json: { error: "unavailable" } });
+      else await r.fulfill({ json: value });
+    } else {
+      expect(id).toBe(v2);
+      await gate;
+      await r.fulfill({
+        json: view(s, { requestId: v2, term: "ahoy" }, shortV2),
+      });
+    }
+  });
+  const form = await open(page, true),
+    word = form.getByRole("textbox", { name: "Word in Czech", exact: true });
+  try {
+    await word.fill("ahoy");
+    const read = form.getByRole("button", {
+      name: "Read saved suggestions",
+      exact: true,
+    });
+    await expect(read).toBeEnabled();
+    expect(reads).toEqual([oldId]);
+    expect(posts).toBe(0);
+    state = "succeeded";
+    await read.click();
+    await expect.poll(() => reads).toEqual([oldId, oldId, v2]);
+    await expect(form.locator(".meaning-choice")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).legacyTextSeen)).toEqual(
+      [],
+    );
+    release();
+    await expect(form.locator(".meaning-choice")).toHaveText([
+      "hello",
+      "hi",
+      "bye",
+    ]);
+    expect(posts).toBe(0);
+    expect(await page.evaluate(() => (window as any).legacyTextSeen)).toEqual(
+      [],
+    );
+    for (const kind of ["null", "reserved", "unknown", "failed", "error"]) {
+      const term = `blocked-${kind}`,
+        id = crypto.randomUUID();
+      blocked.set(
+        id,
+        kind === "error"
+          ? "error"
+          : kind === "null"
+            ? null
+            : legacyValue(s, id, term, kind),
+      );
+      await page.evaluate(
+        ({ profile, term, id }) =>
+          localStorage.setItem(
+            `wordgrove-manual-meaning:profile:${profile}:term:${term}`,
+            JSON.stringify({ requestId: id, term, profileId: profile }),
+          ),
+        { profile: s.profile.id, term, id },
+      );
+      const before = reads.length;
+      await word.fill(term);
+      await intent(form, true);
+      await expect.poll(() => reads.slice(before)).toEqual([id]);
+      await expect(read).toBeEnabled();
+      expect(reads.slice(before)).toEqual([id]);
+      expect(posts).toBe(0);
+      await expect(form.locator(".meaning-choice")).toHaveCount(0);
+    }
+    blocked.set(
+      missingOldId,
+      legacyValue(s, missingOldId, missingTerm, "unknown"),
+    );
+    await page.evaluate(
+      ({ profile, term, id }) =>
+        localStorage.setItem(
+          `wordgrove-manual-meaning:profile:${profile}:term:${term}`,
+          JSON.stringify({ requestId: id, term, profileId: profile }),
+        ),
+      { profile: s.profile.id, term: missingTerm, id: missingOldId },
+    );
+    await word.fill(missingTerm);
+    await expect.poll(() => reads.includes(missingOldId)).toBe(true);
+    await expect(read).toBeEnabled();
+    blocked.set(missingOldId, legacyValue(s, missingOldId, missingTerm));
+    await read.click();
+    const status = form.getByText(
+      "No saved suggestions. Enter the meaning yourself.",
+      { exact: true },
+    );
+    await expect(status).toBeFocused();
+    await expect(
+      form.getByRole("textbox", {
+        name: "Translation in English",
+        exact: true,
+      }),
+    ).toHaveValue("");
+    await page.waitForTimeout(1100); // Status focus must not arm the empty Meaning field's 900ms lookup.
+    expect(posts).toBe(0);
+    expect(await page.evaluate(() => (window as any).legacyTextSeen)).toEqual(
+      [],
+    );
+  } finally {
+    release();
+  }
+});

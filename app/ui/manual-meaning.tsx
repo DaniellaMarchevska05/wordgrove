@@ -54,6 +54,7 @@ export default function ManualMeaning(props: Props) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [recovery, setRecovery] = useState(false);
+  const [explicitCacheMiss, setExplicitCacheMiss] = useState(false);
   const [focusIntent, setFocusIntent] = useState<{
     op: number;
     draft: MeaningDraft;
@@ -142,6 +143,17 @@ export default function ManualMeaning(props: Props) {
       p = keep(d, p); // Persist observed ownership BEFORE display, including cached/legacy states.
     }
     pointer.current = p;
+    if (
+      (p.legacy || v?.contract === "manual-meaning-v1") &&
+      v?.state === "succeeded"
+    ) {
+      // Historical v1 text may be verbose; bookkeeping is durable, choices stay v2-only.
+      shownFor.current = null;
+      setSaved(null);
+      setRecovery(false);
+      setError("");
+      return;
+    }
     shownFor.current = d;
     setSaved(v);
     setRecovery(
@@ -179,25 +191,28 @@ export default function ManualMeaning(props: Props) {
       consent: true,
     });
     adopt(value, d, op, p);
+    return value;
   }
   async function lookup(
     d: MeaningDraft,
     op: number,
     intent: ReturnType<typeof useMeaningIntent>["intent"],
+    skipLegacy = false,
   ) {
     if (!valid(d, op)) return;
     pending.current = true;
     setBusy(true);
     setError("");
+    setExplicitCacheMiss(false);
     let p: Pointer | null = null;
     try {
-      const old = stored(d, true);
+      const old = skipLegacy ? null : stored(d, true);
       if (old) {
         p = old;
         const prior = await readOwner(d, op, old);
         if (!valid(d, op)) return;
         // Never upgrade or spend over an attempted/unknown legacy request.
-        if (!prior || prior.state !== "succeeded" || intent === null) return;
+        if (!prior || prior.state !== "succeeded") return;
       }
       const id = await automaticMeaningId(d.profileId, d.term);
       if (!valid(d, op)) return;
@@ -212,7 +227,8 @@ export default function ManualMeaning(props: Props) {
         throw new Error("Saved lookup ID does not match this word.");
       keep(d, p);
       const value = await readOwner(d, op, p);
-      if (!valid(d, op) || value !== null) return;
+      if (!valid(d, op)) return;
+      if (value !== null) return value;
       // Re-read shared storage after GET: another row/tab may already have attempted it.
       p = stored(d) ?? p;
       pointer.current = p;
@@ -231,8 +247,8 @@ export default function ManualMeaning(props: Props) {
         intent.profileId !== d.profileId ||
         !current.current.props.configured
       )
-        return;
-      await post(d, op, p, true);
+        return null;
+      return await post(d, op, p, true);
     } catch {
       if (valid(d, op)) {
         if (p) {
@@ -281,6 +297,7 @@ export default function ManualMeaning(props: Props) {
       setSaved(null);
       setError("");
       setRecovery(false);
+      setExplicitCacheMiss(false);
       pointer.current = null;
       shownFor.current = null;
     }
@@ -330,10 +347,15 @@ export default function ManualMeaning(props: Props) {
     setBusy(true);
     setError("");
     try {
-      if (retry) await post(d, op, p);
-      else
-        missing =
-          (await readOwner(d, op, p)) === null && !pointer.current?.readOnly;
+      const value = retry ? await post(d, op, p) : await readOwner(d, op, p);
+      if (
+        valid(d, op) &&
+        (p.legacy || value?.contract === "manual-meaning-v1") &&
+        value?.state === "succeeded"
+      ) {
+        const cached = await lookup(d, op, null, true); // Read-only v2 cache; never arm paid lookup.
+        if (valid(d, op) && cached === null) setExplicitCacheMiss(true);
+      } else missing = value === null && !pointer.current?.readOnly;
     } catch {
       if (valid(d, op))
         setError(
@@ -363,7 +385,7 @@ export default function ManualMeaning(props: Props) {
         : focusIntent.retry
           ? (retryButton.current ?? readButton.current)
           : readButton.current;
-    target?.focus();
+    (target ?? emptyResult.current)?.focus();
   }, [busy, focusIntent, saved]);
   function use(choice: Choice) {
     const d = shownFor.current,
@@ -400,6 +422,11 @@ export default function ManualMeaning(props: Props) {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+      {explicitCacheMiss && !saved && (
+        <span className="hint" role="status" ref={emptyResult} tabIndex={-1}>
+          No saved suggestions. Enter the meaning yourself.
+        </span>
       )}
       {saved?.state === "succeeded" && (
         <div
