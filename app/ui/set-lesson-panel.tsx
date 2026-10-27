@@ -27,11 +27,54 @@ export default function SetLessonPanel(props: PanelProps) {
   const words = state.words.filter(
     (w) => w.learning === pair.learning && w.native === pair.native,
   );
-  const [selected, setSelected] = useState<string[]>(() =>
-      words.length <= 20 ? words.map((w) => w.id) : [],
+  const [handoff] = useState<{ wordIds: string[]; name: string } | null>(() => {
+    try {
+      const value = JSON.parse(
+        sessionStorage.getItem(
+          `wordgrove-lesson-selection:${state.profile.id}`,
+        ) || "null",
+      );
+      if (
+        value?.profileId === state.profile.id &&
+        Array.isArray(value.wordIds) &&
+        value.wordIds.length >= 1 &&
+        value.wordIds.length <= 20 &&
+        new Set(value.wordIds).size === value.wordIds.length &&
+        value.wordIds.every(
+          (id: unknown) =>
+            typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id),
+        ) &&
+        typeof value.name === "string" &&
+        value.name.length <= 80
+      )
+        return { wordIds: value.wordIds, name: value.name };
+    } catch {}
+    return null;
+  });
+  useEffect(() => {
+    sessionStorage.removeItem(`wordgrove-lesson-selection:${state.profile.id}`);
+  }, []);
+  const [selected, setSelected] = useState<string[]>(
+      () => handoff?.wordIds ?? words.slice(0, 10).map((w) => w.id),
     ),
-    [name, setName] = useState(""),
+    [name, setName] = useState(handoff?.name ?? ""),
     [mode, setMode] = useState<"free" | "live">("free");
+  // A named-set handoff is an explicit frozen option bank, not a library filter.
+  // Keep its original options even when the learner deselects an item.
+  const handoffMissing = !!handoff?.wordIds.some(
+    (id) => !words.some((word) => word.id === id),
+  );
+  const selectionWords = handoff
+    ? handoff.wordIds.map(
+        (id) =>
+          words.find((word) => word.id === id) ?? {
+            id,
+            term: "Word no longer available",
+            translation: "",
+            unavailable: true,
+          },
+      )
+    : words;
   const [definitionPreview, setDefinitionPreview] = useState<
       FrozenDefinition[]
     >([]),
@@ -601,36 +644,48 @@ export default function SetLessonPanel(props: PanelProps) {
             {selected.length}/20 selected. Selection order is saved with this
             lesson.
           </p>
-          {words.length > 20 && (
+          {handoffMissing && (
+            <p role="alert">
+              A selected word is no longer available. Your selection has not
+              been reduced; return to the set and review it.
+            </p>
+          )}
+          {selectionWords.length > 20 && (
             <p>
               Choose up to twenty words. No smaller subset will be picked for
               you.
             </p>
           )}
-          <div className="set-select-list">
-            {words.map((w) => (
-              <label key={w.id}>
-                <input
-                  type="checkbox"
-                  checked={selected.includes(w.id)}
-                  disabled={
-                    busy || (!selected.includes(w.id) && selected.length === 20)
-                  }
-                  onChange={(e) =>
-                    setSelected((ids) =>
-                      e.target.checked
-                        ? [...ids, w.id]
-                        : ids.filter((id) => id !== w.id),
-                    )
-                  }
-                />
-                <span>
-                  <b>{w.term}</b>
-                  <span>{w.translation}</span>
-                </span>
-              </label>
-            ))}
-          </div>
+          <details className="lesson-word-options" open={!handoff}>
+            <summary>Selected words ({selected.length})</summary>
+            <div className="set-select-list">
+              {selectionWords.map((w) => (
+                <label key={w.id}>
+                  <input
+                    type="checkbox"
+                    value={w.id}
+                    checked={selected.includes(w.id)}
+                    disabled={
+                      busy ||
+                      ("unavailable" in w && w.unavailable) ||
+                      (!selected.includes(w.id) && selected.length === 20)
+                    }
+                    onChange={(e) =>
+                      setSelected((ids) =>
+                        e.target.checked
+                          ? [...ids, w.id]
+                          : ids.filter((id) => id !== w.id),
+                      )
+                    }
+                  />
+                  <span>
+                    <b>{w.term}</b>
+                    <span>{w.translation}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </details>
           {!words.length && (
             <button className="silver-primary" onClick={() => go("Library")}>
               Add words
@@ -670,7 +725,9 @@ export default function SetLessonPanel(props: PanelProps) {
               </div>
             )}
             {definitionPreview
-              .filter((d) => !d.definition)
+              .filter(
+                (d) => !d.definition && (mode === "free" || !!manual[d.wordId]),
+              )
               .map((d) => (
                 <label key={d.wordId}>
                   {words.find((w) => w.id === d.wordId)?.term} · {pair.learning}{" "}
@@ -686,18 +743,20 @@ export default function SetLessonPanel(props: PanelProps) {
                   />
                 </label>
               ))}
-            {definitionPreview.some((d) => !d.definition) && (
-              <p>
-                Supply a short definition without the answer word, or explicitly
-                choose Live AI. Manual and model definitions are not
-                dictionary-verified.
-              </p>
-            )}
+            {mode === "free" &&
+              definitionPreview.some((d) => !d.definition) && (
+                <p>
+                  Supply a short definition without the answer word, or
+                  explicitly choose Live AI. Manual and model definitions are
+                  not dictionary-verified.
+                </p>
+              )}
           </div>
           <button
             className="silver-primary"
             disabled={
               busy ||
+              handoffMissing ||
               !selected.length ||
               definitionsLoading ||
               !!definitionsError ||

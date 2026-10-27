@@ -27,7 +27,7 @@ test("three process restart preserves owner-only/reserved A1 work and never rese
         .at(-1)!,
     );
   assert.deepEqual(run("seed"), {
-    version: 9,
+    version: 10,
     states: ["reserved", "reserved", "unknown", "succeeded"],
   });
   assert.deepEqual(run("resume"), {

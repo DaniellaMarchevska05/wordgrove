@@ -1,3 +1,4 @@
+import { migrateVocabularySets } from "./vocabulary-sets";
 import { migrateManualMeanings } from "./manual-meaning-store";
 import { migrateLevels } from "./level-store";
 import { migrateProfiles, registerProfile } from "./profiles";
@@ -64,6 +65,7 @@ migrateSets(db);
 migrateProfiles(db);
 migrateLevels(db);
 migrateManualMeanings(db);
+migrateVocabularySets(db);
 export type Word = WordInput & {
   id: string;
   learning: string;
@@ -153,8 +155,13 @@ export function updateWord(id: string, w: WordInput) {
     .immediate();
 }
 export function deleteWord(id: string) {
-  if (!db.prepare("DELETE FROM words WHERE id=?").run(id).changes)
-    throw new HttpError(400, "Word not found.");
+  db.transaction(() => {
+    db.prepare(
+      "UPDATE vocabulary_sets SET revision=revision+1,updated=? WHERE id IN (SELECT set_id FROM vocabulary_set_members WHERE word_id=?)",
+    ).run(Date.now(), id);
+    if (!db.prepare("DELETE FROM words WHERE id=?").run(id).changes)
+      throw new HttpError(400, "Word not found.");
+  }).immediate();
 }
 export function progress(now = Date.now(), p = preferences()) {
   const list = words().filter(

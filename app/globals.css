@@ -1727,3 +1727,116 @@ th {
   flex: 0 0 auto;
   min-height: 48px;
 }
+
+/* Reusable vocabulary sets extend the existing Words surface. */
+.set-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+}
+.set-detail {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.set-detail .page-heading {
+  margin-bottom: 0;
+}
+.set-detail h1,
+.set-card-grid h2 {
+  overflow-wrap: anywhere;
+}
+.set-member-list {
+  padding-left: 24px;
+  margin: 0;
+}
+.set-member-list > li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.set-member-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.set-member-list details {
+  font-size: 14px;
+}
+.set-editor-row {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 16px 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+}
+.set-editor-row legend {
+  font-size: 14px;
+  font-weight: 600;
+}
+.set-editor-row label {
+  min-width: 0;
+}
+.set-options,
+.set-selection-details {
+  padding: 8px 0;
+}
+.set-options summary,
+.set-selection-details summary,
+.set-add > summary,
+.set-existing > summary {
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+.meaning-choices > button.meaning-choice {
+  display: block;
+  text-align: left;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.meaning-choice > span {
+  display: block;
+  min-width: 0;
+}
+.meaning-choice small {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+.vocabulary-sets > .segmented {
+  margin-bottom: 20px;
+}
+
+@media (min-width: 768px) {
+  .set-editor-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: start;
+  }
+  .set-editor-row > .word-entry {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .set-editor-row > label {
+    grid-column: 2;
+    grid-row: 1;
+    margin-bottom: 0;
+  }
+  .set-editor-row > .word-entry > label {
+    margin-bottom: 7px;
+  }
+  .set-editor-row > .manual-meaning {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .set-editor-row > p,
+  .set-editor-row > button {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,5 +1,7 @@
 "use client";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
+import { useSetMutation, SetChangeStatus } from "./use-set-mutation";
+import type { VocabularySetView, VocabularySet } from "@/lib/vocabulary-sets";
 import { meaningLabel } from "./types";
 import {
   savedWordFields,
@@ -64,6 +66,115 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     new Set(),
   );
   const [file, setFile] = useState<File | null>(null);
+  const [destinations, setDestinations] = useState<
+      (VocabularySet & { wordCount: number })[]
+    >([]),
+    [destinationId, setDestinationId] = useState(() => {
+      try {
+        return (
+          JSON.parse(
+            sessionStorage.getItem(
+              `wordgrove-import-set:${state.profile.id}`,
+            ) || "null",
+          )?.id || ""
+        );
+      } catch {
+        return "";
+      }
+    }),
+    [destination, setDestination] = useState<VocabularySetView | null>(null),
+    [destinationLoading, setDestinationLoading] = useState(false),
+    [destinationError, setDestinationError] = useState("");
+  const destGeneration = useRef(0);
+  async function loadDestinations() {
+    try {
+      const values =
+        await api<(VocabularySet & { wordCount: number })[]>("vocabulary-sets");
+      if (mounted.current) setDestinations(values);
+    } catch (e) {
+      if (mounted.current) setDestinationError((e as Error).message);
+    }
+  }
+  async function loadDestination(id: string) {
+    const op = ++destGeneration.current;
+    setDestination(null);
+    setDestinationError("");
+    if (!id) {
+      setDestinationLoading(false);
+      return;
+    }
+    setDestinationLoading(true);
+    try {
+      const value = await api<VocabularySetView | null>(
+        `vocabulary-set?id=${id}`,
+      );
+      if (mounted.current && op === destGeneration.current) {
+        setDestination(value);
+        if (!value)
+          setDestinationError(
+            "This destination set was removed. Choose another set or All words.",
+          );
+      }
+    } catch (e) {
+      if (mounted.current && op === destGeneration.current)
+        setDestinationError((e as Error).message);
+    } finally {
+      if (mounted.current && op === destGeneration.current)
+        setDestinationLoading(false);
+    }
+  }
+  useEffect(() => {
+    void loadDestinations();
+    sessionStorage.removeItem(`wordgrove-import-set:${state.profile.id}`);
+  }, []);
+  useEffect(() => {
+    void loadDestination(destinationId);
+    return () => {
+      destGeneration.current++;
+    };
+  }, [destinationId]);
+  const change = useSetMutation(
+    state.profile.id,
+    (result, payload) => {
+      notify("Saved set change confirmed.");
+      void refresh().catch(() =>
+        notify("Change saved. Reload to refresh All words."),
+      );
+      if (payload.scope !== "import") return;
+      if (result.current)
+        sessionStorage.setItem(
+          `wordgrove-open-set:${state.profile.id}`,
+          result.current.id,
+        );
+      if (mounted.current) go("Library");
+    },
+    () => {
+      void loadDestination(destinationId);
+    },
+    "import",
+  );
+  function saveIntoSet(
+    words: WordInput[],
+    source: "manual" | "demo" | "live",
+    preferences: Preferences,
+  ) {
+    if (!destination || destinationLoading || change.isLocked()) return;
+    if (
+      preferences.learning !== state.preferences.learning ||
+      preferences.native !== state.preferences.native
+    ) {
+      setError("Choose a destination in the original profile.");
+      return;
+    }
+    change.start("save", {
+      words,
+      source,
+      preferences,
+      setId: destination.id,
+      setRevision: destination.revision,
+    });
+  }
+
   const wordField = useRef<HTMLInputElement>(null);
   const meaningField = useRef<HTMLInputElement>(null),
     revisionRef = useRef(0),
@@ -77,7 +188,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     (term) => {
       changeManual("term", term);
     },
-    () => inFlight.current,
+    () => inFlight.current || change.isLocked(),
   );
   const dictating = speech.listening || speech.finalizing;
   function changeManual(key: keyof WordInput, value: string) {
@@ -95,21 +206,26 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       revision: revisionRef.current,
       view: viewRef.current,
       profileId: state.profile.id,
-      blocked: inFlight.current || speech.isActive(),
+      blocked: inFlight.current || change.isLocked() || speech.isActive(),
     };
   }
 
   function changeMethod(next: typeof tab) {
-    if (inFlight.current) return;
+    if (inFlight.current || change.isLocked()) return;
     viewRef.current++;
     speech.cancel();
     setTab(next);
   }
   async function saveManual() {
-    if (inFlight.current || speech.isActive()) return;
+    if (inFlight.current || change.isLocked() || speech.isActive()) return;
     const word = { ...manualDraft.current };
     if (!word.term.trim() || word.term.length > 100 || !word.translation.trim())
       return;
+    if (destinationId) {
+      if (!destination || destinationLoading) return;
+      saveIntoSet([word], "manual", state.preferences);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -134,13 +250,33 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
 
   const norm = (s: string) =>
     s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
-  const duplicate = (w: WordInput, p: Preferences) =>
-    state.words.some(
+  const savedWord = (w: WordInput, p: Preferences) =>
+    [...state.words, ...(destination?.words ?? [])].find(
       (v) =>
         v.learning === p.learning &&
         v.native === p.native &&
         norm(v.term) === norm(w.term),
     );
+  const duplicate = (w: WordInput, p: Preferences) => {
+    const saved = savedWord(w, p);
+    return Boolean(
+      saved &&
+      (!destinationId || destination?.words.some((v) => v.id === saved.id)),
+    );
+  };
+  useEffect(() => {
+    setSelected(
+      (ids) =>
+        new Set(
+          [...ids].filter(
+            (i) =>
+              preview[i] &&
+              !duplicate(preview[i], pair) &&
+              !unresolvedPreview(preview[i]),
+          ),
+        ),
+    );
+  }, [destinationId, destination, state.words]);
   function repeated(
     w: ImportPreviewWord,
     input: ImportPreviewWord[],
@@ -176,7 +312,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     );
   }
   async function extract() {
-    if (inFlight.current || speech.isActive()) return;
+    if (inFlight.current || change.isLocked() || speech.isActive()) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -199,7 +335,21 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     }
   }
   async function save() {
-    if (inFlight.current || speech.isActive() || !selected.size) return;
+    if (
+      inFlight.current ||
+      change.isLocked() ||
+      speech.isActive() ||
+      !selected.size
+    )
+      return;
+    if (destinationId) {
+      if (!destination || destinationLoading) return;
+      const words = preview
+        .filter((_, i) => selected.has(i))
+        .map((w) => savedWordFields(savedWord(w, pair) ?? w));
+      saveIntoSet(words, source, pair);
+      return;
+    }
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -268,7 +418,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         <p>Type or dictate a word, or import an image or PDF.</p>
       </div>
       <section className="card import-card" {...speech.guards}>
-        <fieldset disabled={busy} className="import-fields">
+        <fieldset disabled={busy || change.locked} className="import-fields">
           <div className="segmented" aria-label="Import method">
             <button
               aria-pressed={tab === "manual"}
@@ -283,6 +433,38 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               <Upload size={17} /> Image or PDF
             </button>
           </div>
+          <label>
+            Destination set
+            <select
+              value={destinationId}
+              disabled={busy || change.locked}
+              onChange={(e) => setDestinationId(e.target.value)}
+            >
+              <option value="">All words · no set</option>
+              {destinations.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          {destinationLoading && <p role="status">Reading destination set…</p>}
+          {destinationError && (
+            <div>
+              <p className="error" role="alert">
+                {destinationError}
+              </p>
+              <button
+                className="text-link"
+                onClick={() => {
+                  void loadDestinations();
+                  void loadDestination(destinationId);
+                }}
+              >
+                Retry destination
+              </button>
+            </div>
+          )}
           <div className="pair-note">
             Learning <strong>{state.preferences.learning}</strong> ·
             translations in <strong>{state.preferences.native}</strong>
@@ -421,6 +603,9 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             className="primary"
             disabled={
               busy ||
+              change.locked ||
+              (Boolean(destinationId) &&
+                (!destination || destinationLoading)) ||
               dictating ||
               (tab === "file"
                 ? !file
@@ -442,6 +627,9 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
           </button>
         </fieldset>
       </section>
+      <div {...speech.guards}>
+        <SetChangeStatus change={change} />
+      </div>
       {error && (
         <div className="error" role="alert">
           {error}
@@ -449,7 +637,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       )}
       {preview.length > 0 && (
         <section className="card preview-card">
-          <fieldset disabled={busy} className="import-fields">
+          <fieldset disabled={busy || change.locked} className="import-fields">
             <div className="section-heading">
               <div>
                 <h2 ref={previewHeading} tabIndex={-1}>
@@ -541,7 +729,12 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   <label>
                     {meaningLabel(state.preferences)}
                     <input
-                      value={w.translation}
+                      value={
+                        destinationId && savedWord(w, pair)
+                          ? savedWord(w, pair)!.translation
+                          : w.translation
+                      }
+                      readOnly={Boolean(destinationId && savedWord(w, pair))}
                       maxLength={200}
                       onChange={(e) => edit(i, "translation", e.target.value)}
                     />
@@ -564,20 +757,37 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                       Example cleared after editing.
                     </p>
                   )}
+                  {destinationId &&
+                    savedWord(w, pair) &&
+                    !duplicate(w, pair) && (
+                      <p className="hint full-width">
+                        Existing word reused: {savedWord(w, pair)!.term} —{" "}
+                        {savedWord(w, pair)!.translation}. Its saved meaning and
+                        example stay unchanged.
+                      </p>
+                    )}
                   {repeated(w, preview, i) && (
                     <span className="hint full-width">
                       Already in this import
                     </span>
                   )}
                   {duplicate(w, pair) && (
-                    <span className="hint full-width">Already saved</span>
+                    <span className="hint full-width">
+                      {destinationId ? "Already in this set" : "Already saved"}
+                    </span>
                   )}
                 </div>
               </div>
             ))}
             <button
               className="primary"
-              disabled={busy || !selected.size}
+              disabled={
+                busy ||
+                change.locked ||
+                (Boolean(destinationId) &&
+                  (!destination || destinationLoading)) ||
+                !selected.size
+              }
               onClick={save}
             >
               {busy

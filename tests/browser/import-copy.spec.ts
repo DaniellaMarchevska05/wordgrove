@@ -48,6 +48,7 @@ async function fixture(page: Page, request: APIRequestContext, live = true) {
 async function add(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
 }
 test.afterEach(async ({ request }) => {
@@ -327,6 +328,7 @@ test("saved example has one explicit paid consent and compact frozen/current lev
   });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Edit cílý", exact: true }).click();
   const d = page.getByRole("dialog", { name: "Edit word", exact: true });
   await expect(d.getByText("Current level: C1", { exact: true })).toBeVisible();
@@ -404,6 +406,7 @@ test("saved cards omit live/manual source badges and label only sample words wit
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await nav(page, "Words").click();
+  await page.getByRole("button", { name: "All words", exact: true }).click();
   const cards = page.locator(".word-card");
   await expect(cards).toHaveCount(3);
   await expect(cards.nth(0).locator(".word-footer")).toHaveText(

@@ -4,7 +4,7 @@ import type { LearningLevel } from "@/lib/learning-level";
 import { useEffect, useRef, useState } from "react";
 import { Settings2, X } from "lucide-react";
 import Importer from "./importer";
-import Library from "./library";
+import Library from "./vocabulary-sets";
 import Practice from "./practice";
 import LessonPanel from "./set-lesson-panel";
 import TutorPanel from "./tutor-panel";
