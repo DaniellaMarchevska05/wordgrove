@@ -2,12 +2,14 @@
 import { meaningLabel } from "./types";
 import { useProfileApi } from "./profile-context";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useId } from "react";
+import { WordMic, useWordDictation, dictationPrivacy } from "./word-dictation";
 import { Plus, X } from "lucide-react";
 import { type PanelProps } from "./types";
 
 export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
   const api = useProfileApi();
+  const wordId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const wordField = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
@@ -17,8 +19,34 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function save() {
+  const draft = useRef({ term, translation, example });
+  draft.current = { term, translation, example };
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const speech = useWordDictation(
+    state.preferences.learning,
+    wordField,
+    (value) => {
+      draft.current.term = value;
+      setTerm(value);
+    },
+    () => pending.current,
+  );
+  const dictating = speech.listening || speech.finalizing;
+  function close() {
     if (pending.current) return;
+    speech.cancel();
+    dialog.current?.close();
+  }
+  async function save() {
+    if (pending.current || speech.isActive()) return;
+    const { term, translation, example } = draft.current;
+    if (!term.trim() || term.length > 100 || !translation.trim()) return;
     pending.current = true;
     setBusy(true);
     setError("");
@@ -28,6 +56,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
         source: "manual",
         preferences: state.preferences,
       });
+      if (!mounted.current) return;
       dialog.current?.close();
       setTerm("");
       setTranslation("");
@@ -37,10 +66,10 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
         notify("Word saved. Reload to update your word count."),
       );
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
       pending.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
 
@@ -49,6 +78,8 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
       <button
         className="silver-primary"
         onClick={() => {
+          if (pending.current) return;
+          speech.cancel();
           setError("");
           dialog.current?.showModal();
           wordField.current?.focus();
@@ -60,13 +91,20 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
         className="silver-dialog"
         ref={dialog}
         aria-labelledby="add-word-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          close();
+        }}
+        onClose={() => {
+          if (!dialog.current?.open) speech.cancel();
+        }}
       >
         <div className="silver-dialog-heading">
           <h2 id="add-word-title">Add a word</h2>
           <button
             className="silver-close"
             aria-label="Close add word"
-            onClick={() => dialog.current?.close()}
+            onClick={close}
             disabled={busy}
           >
             <X size={20} />
@@ -76,23 +114,41 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
           {state.preferences.learning} → {state.preferences.native}
         </p>
         <form
+          {...speech.guards}
           onSubmit={(e) => {
             e.preventDefault();
             void save();
           }}
         >
-          <label>
-            Word in {state.preferences.learning}
-            <input
-              ref={wordField}
-              autoFocus
-              required
-              maxLength={100}
-              value={term}
-              onChange={(e) => setTerm(e.target.value)}
-              disabled={busy}
-            />
-          </label>
+          <div className="word-entry">
+            <label htmlFor={wordId}>Word in {state.preferences.learning}</label>
+            <div className="word-input-row">
+              <input
+                id={wordId}
+                ref={wordField}
+                autoFocus
+                required
+                maxLength={100}
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                readOnly={busy || dictating}
+              />
+              <WordMic speech={speech} disabled={busy} />
+            </div>
+          </div>
+          {dictating && (
+            <p role="status" className="hint">
+              {speech.finalizing ? "Finishing dictation…" : "Listening…"}
+            </p>
+          )}
+          <p className="hint">{dictationPrivacy}</p>
+          {speech.error && <p role="status">{speech.error}</p>}
+          {term.length > 100 && (
+            <p className="silver-error" role="alert">
+              Keep the word to 100 characters or fewer. Edit the text to save
+              it.
+            </p>
+          )}
           <label>
             {meaningLabel(state.preferences)} in {state.preferences.native}
             <input
@@ -119,7 +175,13 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
           )}
           <button
             className="silver-primary"
-            disabled={busy || !term.trim() || !translation.trim()}
+            disabled={
+              busy ||
+              dictating ||
+              term.length > 100 ||
+              !term.trim() ||
+              !translation.trim()
+            }
           >
             {busy ? "Saving…" : "Save word"}
           </button>
@@ -128,11 +190,12 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
           className="silver-link"
           disabled={busy}
           onClick={() => {
-            dialog.current?.close();
+            if (pending.current) return;
+            close();
             go("Import");
           }}
         >
-          Import from text, image, PDF or audio
+          Import an image or PDF
         </button>
       </dialog>
     </>

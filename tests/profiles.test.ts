@@ -151,6 +151,7 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
         },
       ],
       ["new-conversation", { mode: "live" }],
+      ["extract", null],
       ["tutor", { id: conversation.id, text: "Hello" }],
       [
         "set-start",
@@ -161,7 +162,6 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
           manualDefinitions: [],
         },
       ],
-      ["extract", { text: "nurture", mode: "live" }],
     ] as const) {
       store.switchProfile(app.db, a.id);
       let controller!: ReadableStreamDefaultController<Uint8Array>,
@@ -179,14 +179,30 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
       const response = route.POST(
         new Request(`http://127.0.0.1:3900/api/${path}`, {
           method: "POST",
-          headers: headers(a.id),
+          headers: {
+            ...headers(a.id),
+            ...(path === "extract"
+              ? { "Content-Type": "multipart/form-data; boundary=profile-test" }
+              : {}),
+          },
           body: stream,
           duplex: "half",
         } as RequestInit & { duplex: "half" }),
       );
       await pulled;
       store.switchProfile(app.db, b.id);
-      controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
+      if (path === "extract") {
+        const { readFileSync } = await import("node:fs");
+        controller.enqueue(
+          new TextEncoder().encode(
+            '--profile-test\r\nContent-Disposition: form-data; name="file"; filename="words.jpg"\r\nContent-Type: image/jpeg\r\n\r\n',
+          ),
+        );
+        controller.enqueue(readFileSync("tests/fixtures/cz-source-words.jpg"));
+        controller.enqueue(
+          new TextEncoder().encode("\r\n--profile-test--\r\n"),
+        );
+      } else controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));
       controller.close();
       assert.equal((await response).status, 409, path);
       assert.equal(learningSnapshot(), before, path);

@@ -1,3 +1,4 @@
+import { demoWords } from "../../lib/demo";
 import { test, expect, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3101";
 let pageErrors: string[] = [];
@@ -19,23 +20,35 @@ async function go(page: Page, name: string) {
     })
     .click();
 }
-test("real text import → select/save/dedupe → edit → review → quiz → tutor → persistence", async ({
+test("image preview (stubbed extraction) → select/save/dedupe → edit → review → quiz → tutor → persistence", async ({
   page,
 }) => {
+  await page.route("**/api/extract", (r) =>
+    r.fulfill({
+      json: {
+        words: demoWords,
+        source: "live",
+        preferences: { learning: "English", native: "Ukrainian" },
+      },
+    }),
+  );
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Practice", exact: true }),
   ).toBeVisible();
   await go(page, "Words");
   await page.getByRole("button", { name: "Add words", exact: true }).click();
-  await page.getByRole("button", { name: "Use sample text" }).click();
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
+  await page
+    .locator("input[type=file]")
+    .setInputFiles("tests/fixtures/cz-source-words.jpg");
   await page
     .getByRole("button", { name: "Preview words", exact: true })
     .click();
   await expect(
     page.getByRole("heading", { name: "Review before saving" }),
   ).toBeVisible();
-  await expect(page.getByText("Sample words", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sample words", { exact: true })).toHaveCount(0);
   await page.getByRole("checkbox").first().uncheck();
   await expect(
     page.getByRole("button", { name: "Save 5 selected words" }),
@@ -45,7 +58,10 @@ test("real text import → select/save/dedupe → edit → review → quiz → t
   await expect(page.locator(".word-card")).toHaveCount(6);
   await go(page, "Words");
   await page.getByRole("button", { name: "Add words", exact: true }).click();
-  await page.getByRole("button", { name: "Use sample text" }).click();
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
+  await page
+    .locator("input[type=file]")
+    .setInputFiles("tests/fixtures/cz-source-words.jpg");
   await page
     .getByRole("button", { name: "Preview words", exact: true })
     .click();
@@ -191,8 +207,20 @@ test("API guards, forged correctness, concurrent duplicates/conflicts, no-key li
     ).status(),
   ).toBe(400);
   const live = await post("extract", { mode: "live", text: "A new garden" });
-  expect(live.status()).toBe(400);
-  expect((await live.json()).error).toContain("OPENAI_API_KEY");
+  expect(live.status()).toBe(415);
+  const { readFileSync } = await import("node:fs");
+  const supported = await request.post("/api/extract", {
+    headers: { Origin: origin },
+    multipart: {
+      file: {
+        name: "words.jpg",
+        mimeType: "image/jpeg",
+        buffer: readFileSync("tests/fixtures/cz-source-words.jpg"),
+      },
+    },
+  });
+  expect(supported.status()).toBe(400);
+  expect((await supported.json()).error).toContain("OPENAI_API_KEY");
   expect((await post("new-conversation", { mode: "live" })).status()).toBe(400);
   await post("preferences", { learning: "Spanish", native: "French" });
   const state = await (await request.get("/api/state")).json();
@@ -200,7 +228,7 @@ test("API guards, forged correctness, concurrent duplicates/conflicts, no-key li
   expect(state.progress.reviews).toBe(0);
   expect(
     (await post("extract", { mode: "demo", text: "nurture" })).status(),
-  ).toBe(400);
+  ).toBe(415);
   await post("preferences", { learning: "English", native: "Ukrainian" });
 });
 test("mobile navigation, manual entry, keyboard dialogs and speech typed fallback", async ({
@@ -222,12 +250,7 @@ test("mobile navigation, manual entry, keyboard dialogs and speech typed fallbac
   await page.getByRole("button", { name: "Add manually" }).click();
   await page.getByLabel("Word", { exact: true }).fill("art");
   await page.getByLabel("Translation", { exact: true }).fill("мистецтво");
-  await page
-    .getByRole("button", { name: "Preview words", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Save 1 selected word", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Save word", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "art", exact: true }),
   ).toBeVisible();

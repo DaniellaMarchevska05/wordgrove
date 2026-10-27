@@ -84,13 +84,14 @@ test("import operations freeze inputs, hand focus to preview and never navigate 
   await page.goto("/");
   await main(page, "Words").click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
-  await page.getByLabel("Text to extract words from").fill("An orchard.");
-  await page.getByLabel("Extraction mode").selectOption("live");
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
+  await page
+    .locator("input[type=file]")
+    .setInputFiles("tests/fixtures/cz-source-words.jpg");
   const preview = page.locator(".import-card .primary");
   await preview.click();
   await expect(preview).toBeDisabled();
-  await expect(page.getByLabel("Text to extract words from")).toBeDisabled();
-  await expect(page.getByLabel("Extraction mode")).toBeDisabled();
+  await expect(page.locator("input[type=file]")).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Add manually", exact: true }),
   ).toBeDisabled();
