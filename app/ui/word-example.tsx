@@ -256,19 +256,10 @@ export default function WordExample({
       }}
     >
       <h3>Example for your level</h3>
-      <p className="hint">
-        One live AI request uses your saved meaning and self-assessed level.
-        Review the result before applying it.
-      </p>
-      <p className="hint">
-        Current profile level: {currentLevel ?? "Not set"}. Existing previews
-        keep the level used when requested.
-      </p>
-      {dirty && (
-        <p className="hint">
-          Save your changes before generating or applying an example.
-        </p>
+      {!preview && (
+        <p className="hint">Current level: {currentLevel ?? "Not set"}</p>
       )}
+      {dirty && <p className="hint">Save edits first.</p>}
       {!preview?.result && (!preview || preview.state === "reserved") && (
         <>
           <label className="row">
@@ -278,12 +269,11 @@ export default function WordExample({
               disabled={busy || disabled || dirty || !liveConfigured}
               onChange={(e) => setConsent(e.target.checked)}
             />
-            I agree to send this saved word to OpenAI for one paid example.
+            I agree to send this word to OpenAI for one paid example.
           </label>
           {!liveConfigured && (
             <p className="hint">
-              A server API key is needed. You can still write your own example
-              above.
+              Server key missing. You can write your own example above.
             </p>
           )}
           <button
@@ -316,29 +306,34 @@ export default function WordExample({
           <p className="hint">
             {preview.levelContext.level
               ? `Aimed at ${preview.levelContext.level}`
-              : "No level was set for this preview"}{" "}
-            · AI-generated; check the meaning and grammar.
+              : "Requested level: Not set"}
+            {currentLevel !== preview.levelContext.level && (
+              <> · current {currentLevel ?? "Not set"}</>
+            )}
           </p>
           {preview.result?.status === "needs_review" ? (
             <div>
-              <p>
-                <strong>
-                  Review this saved word before generating an example.
-                </strong>
-              </p>
-              <p>{preview.result.reason}</p>
+              {!preview.result.suggestedTerm && (
+                <p>
+                  <strong>Check the saved word and meaning.</strong>
+                </p>
+              )}
               {preview.result.suggestedTerm && (
                 <p>
-                  AI spelling suggestion: {preview.target.term} →{" "}
+                  Suggested spelling: {preview.target.term} →{" "}
                   {preview.result.suggestedTerm}
                 </p>
               )}
               <p className="hint">
-                No example was generated or applied. Edit and save the word
-                above if needed, then discard this advisory to start a new,
-                separately consented request. Suggestions are not
-                dictionary-verified.
+                Edit and save it, then discard this preview before a new
+                request.
               </p>
+              {preview.result.reason && (
+                <details className="import-disclosure">
+                  <summary>Why?</summary>
+                  <p>{preview.result.reason}</p>
+                </details>
+              )}
             </div>
           ) : preview.result?.example ? (
             <>
@@ -357,7 +352,7 @@ export default function WordExample({
             preview.state !== "reserved" && (
               <p className="hint">
                 {preview.state === "unknown" || preview.state === "dispatched"
-                  ? "The outcome is not confirmed. This request will not be sent again. Read saved status instead."
+                  ? "Outcome unconfirmed. Read saved status; this request will not be sent again."
                   : "No usable example was saved."}
               </p>
             )
@@ -389,21 +384,21 @@ export default function WordExample({
             setError("");
           }}
         >
-          Discard preview and start a new request
+          Discard preview
         </button>
       )}
       {requestId &&
         preview &&
         (preview.state === "unknown" || preview.state === "dispatched") && (
           <p className="hint">
-            Discarding does not cancel an already sent request or refund it. A
-            new request is a separate paid send.
+            Discarding does not cancel or refund a sent request. A new request
+            is paid.
           </p>
         )}
       {applyUncertain && (
         <p className="hint">
-          Apply is not yet confirmed. Read saved preview or retry Apply before
-          editing this word.
+          Apply is not confirmed. Read saved preview or retry Apply before
+          editing.
         </p>
       )}
       {error && (

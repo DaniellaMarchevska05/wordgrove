@@ -160,7 +160,9 @@ test("final edited term recomputes stored/preview duplicates, removes stale assu
   await expect(
     rows.nth(1).getByRole("textbox", { name: "Example", exact: true }),
   ).toHaveValue("");
-  await expect(rows.nth(1).getByText(/Manually edited/)).toBeVisible();
+  await expect(
+    rows.nth(1).getByText("Example cleared after editing.", { exact: true }),
+  ).toBeVisible();
   await rows
     .nth(0)
     .getByRole("textbox", { name: "Word", exact: true })
@@ -253,7 +255,7 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
     .getByRole("button", { name: "Generate example", exact: true })
     .click();
   await expect(
-    dialog.getByText("Review this saved word before generating an example.", {
+    dialog.getByText("Suggested spelling: cílý → čilý", {
       exact: true,
     }),
   ).toBeVisible();
@@ -268,7 +270,7 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
   await page.getByRole("button", { name: "Edit čilý", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Edit word", exact: true });
   await expect(
-    dialog.getByText("Review this saved word before generating an example.", {
+    dialog.getByText("Suggested spelling: cílý → čilý", {
       exact: true,
     }),
   ).toBeVisible();
@@ -285,7 +287,7 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
   expect(applies).toBe(0);
   await dialog
     .getByRole("button", {
-      name: "Discard preview and start a new request",
+      name: "Discard preview",
       exact: true,
     })
     .click();
