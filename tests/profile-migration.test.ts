@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-for (const version of [5, 6, 7])
+for (const version of [5, 6, 7, 8])
   test(`populated v${version} preserves original rows/checkpoints through profile upgrade and restart without reassigning legacy ownership`, () => {
     const dir = mkdtempSync(join(tmpdir(), `profiles-v${version}-`));
     const run = (phase: string) =>
@@ -31,12 +31,17 @@ for (const version of [5, 6, 7])
       up = run("upgrade"),
       restart = run("restart");
     assert.equal(seed.version, version);
-    assert.equal(up.version, 8);
+    if (version === 8) {
+      // 35 app tables plus the two preserved inert v2 tables in this historical fixture.
+      assert.equal(Object.keys(seed.snapshot).length, 37);
+      assert.equal(seed.snapshot.manual_meaning_requests, undefined);
+    }
+    assert.equal(up.version, 9);
     assert.deepEqual(up.original, seed.snapshot);
     assert.deepEqual(up.unchangedCheckpoints, seed.checkpoints);
     assert.equal(up.denied, true);
     assert.match(up.reply, /blue notebook/);
-    assert.equal(restart.version, 8);
+    assert.equal(restart.version, 9);
     assert.deepEqual(restart.levelRecovery, {
       before: "reserved",
       frozen: "A1",

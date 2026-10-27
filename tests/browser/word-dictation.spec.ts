@@ -263,6 +263,10 @@ test("manual microphone rejects held Enter/Space and real doubleclick clusters; 
     await page.evaluate(() => (window as any).wordSpeech.sessions.length),
   ).toBe(1);
   expect(saves).toBe(0);
+  // Mock onend precedes React's ready render; a fresh activation starts only
+  // once the focused microphone has actually left finalization.
+  await expect(mic).toHaveAttribute("aria-disabled", "false");
+  await expect(mic).toBeFocused();
   await page.keyboard.down(" ");
   await page.keyboard.up(" ");
   await form
