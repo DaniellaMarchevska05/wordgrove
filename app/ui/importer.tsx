@@ -1,14 +1,14 @@
 "use client";
 import { meaningLabel } from "./types";
 import {
-  plainImportPreview,
   savedWordFields,
   unresolvedPreview,
   type ImportPreviewWord,
 } from "@/lib/import-review";
 import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState, useId } from "react";
-import { FileText, ImagePlus, Mic, Plus, Upload } from "lucide-react";
+import { WordMic, useWordDictation, dictationPrivacy } from "./word-dictation";
+import { ImagePlus, Plus, Upload } from "lucide-react";
 import { type PanelProps, type WordInput, type Preferences } from "./types";
 
 function reviewCause(code: ImportPreviewWord["reviewCode"]) {
@@ -41,6 +41,7 @@ const blank: WordInput = {
 export default function Importer({ state, refresh, notify, go }: PanelProps) {
   const api = useProfileApi();
   const exampleHintId = useId();
+  const wordId = useId();
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const inFlight = useRef(false),
     mounted = useRef(true);
@@ -50,9 +51,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       mounted.current = false;
     };
   }, []);
-  const [tab, setTab] = useState<"text" | "file" | "manual">("text");
-  const [text, setText] = useState("");
-  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [tab, setTab] = useState<"file" | "manual">("manual");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewWord[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -64,6 +63,51 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     new Set(),
   );
   const [file, setFile] = useState<File | null>(null);
+  const wordField = useRef<HTMLInputElement>(null);
+  const manualDraft = useRef(manual);
+  manualDraft.current = manual;
+  const speech = useWordDictation(
+    state.preferences.learning,
+    wordField,
+    (term) => {
+      manualDraft.current = { ...manualDraft.current, term };
+      setManual(manualDraft.current);
+    },
+    () => inFlight.current,
+  );
+  const dictating = speech.listening || speech.finalizing;
+  function changeMethod(next: typeof tab) {
+    if (inFlight.current) return;
+    speech.cancel();
+    setTab(next);
+  }
+  async function saveManual() {
+    if (inFlight.current || speech.isActive()) return;
+    const word = { ...manualDraft.current };
+    if (!word.term.trim() || word.term.length > 100 || !word.translation.trim())
+      return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<{ added: number }>("save", {
+        words: [word],
+        source: "manual",
+        preferences: state.preferences,
+      });
+      notify(result.added ? "Word saved." : "This word is already saved.");
+      void refresh().catch(() =>
+        notify("Word saved. Reload to refresh your collection."),
+      );
+      if (mounted.current) go("Library");
+    } catch (e) {
+      if (mounted.current) setError((e as Error).message);
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   const norm = (s: string) =>
     s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
   const duplicate = (w: WordInput, p: Preferences) =>
@@ -108,18 +152,14 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     );
   }
   async function extract() {
-    if (inFlight.current) return;
+    if (inFlight.current || speech.isActive()) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
     try {
-      let body: unknown = { text, mode };
-      if (tab === "file") {
-        if (!file) throw new Error("Choose a file first.");
-        const form = new FormData();
-        form.append("file", file);
-        body = form;
-      }
+      if (!file) throw new Error("Choose a file first.");
+      const body = new FormData();
+      body.append("file", file);
       const result = await api<{
         words: ImportPreviewWord[];
         source: "demo" | "live";
@@ -128,14 +168,14 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       if (mounted.current)
         showPreview(result.words, result.source, result.preferences);
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   async function save() {
-    if (inFlight.current || !selected.size) return;
+    if (inFlight.current || speech.isActive() || !selected.size) return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -153,10 +193,10 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       );
       if (mounted.current) go("Library");
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   function edit(index: number, key: keyof WordInput, value: string) {
@@ -201,91 +241,41 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     <>
       <div className="page-heading">
         <h1>Add words</h1>
-        <p>Add words, or import text, an image, a PDF or a recording.</p>
+        <p>Type or dictate a word, or import an image or PDF.</p>
       </div>
-      <section className="card import-card">
+      <section className="card import-card" {...speech.guards}>
         <fieldset disabled={busy} className="import-fields">
           <div className="segmented" aria-label="Import method">
             <button
-              aria-pressed={tab === "text"}
-              onClick={() => setTab("text")}
+              aria-pressed={tab === "manual"}
+              onClick={() => changeMethod("manual")}
             >
-              <FileText size={17} /> Paste text
+              <Plus size={17} /> Add manually
             </button>
             <button
               aria-pressed={tab === "file"}
-              onClick={() => setTab("file")}
+              onClick={() => changeMethod("file")}
             >
-              <Upload size={17} /> Image, PDF or audio
-            </button>
-            <button
-              aria-pressed={tab === "manual"}
-              onClick={() => setTab("manual")}
-            >
-              <Plus size={17} /> Add manually
+              <Upload size={17} /> Image or PDF
             </button>
           </div>
           <div className="pair-note">
             Learning <strong>{state.preferences.learning}</strong> ·
             translations in <strong>{state.preferences.native}</strong>
           </div>
-          {tab === "text" && (
-            <>
-              <label htmlFor="source-text">Text to extract words from</label>
-              <textarea
-                id="source-text"
-                rows={6}
-                maxLength={12000}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Paste a paragraph, a few sentences, or words you’d love to remember…"
-              />
-              <div className="row wrap spread">
-                <label className="mode-select">
-                  Extraction mode
-                  <select
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value as typeof mode)}
-                  >
-                    <option value="demo">
-                      Free demo · 6 known sample words
-                    </option>
-                    <option value="live">Import text · paid</option>
-                  </select>
-                </label>
-                <button
-                  className="text-link"
-                  onClick={() => {
-                    setText(
-                      "Nurture a resilient spirit. Wander, catch a glimpse of serendipity, and flourish.",
-                    );
-                    setMode("demo");
-                  }}
-                >
-                  Use sample text ↗
-                </button>
-              </div>
-              {mode === "demo" && (
-                <p className="hint">
-                  English → Ukrainian sample. Free and saved locally.
-                </p>
-              )}
-            </>
-          )}
           {tab === "file" && (
             <>
               <div className="upload-zone">
                 <span className="upload-icons">
                   <ImagePlus />
-                  <Mic />
                 </span>
-                <h3>Choose an image, PDF or recording</h3>
+                <h3>Choose an image or PDF</h3>
                 <p>One file · up to 5 MB</p>
                 <label className="secondary file-label">
-                  Choose image, PDF or audio
+                  Choose image or PDF
                   <input
                     type="file"
-                    accept="application/pdf,image/png,image/jpeg,image/webp,audio/wav,audio/mpeg,audio/mp4,audio/webm"
+                    accept="application/pdf,image/png,image/jpeg,image/webp"
                     onChange={(e) => setFile(e.target.files?.[0] || null)}
                   />
                 </label>
@@ -293,10 +283,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               </div>
               <details className="import-disclosure">
                 <summary>File limits and privacy</summary>
-                <p>
-                  PNG, JPEG or WebP images; PDF; WAV, MP3, M4A or WebM audio.
-                  Static images up to 16 MP, audio up to 2 minutes.
-                </p>
+                <p>PNG, JPEG or WebP images; PDF. Static images up to 16 MP.</p>
                 <p>
                   PDF up to 10 pages and 12,000 text characters. Pages,
                   including scanned images, count toward provider tokens.
@@ -310,16 +297,22 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
           )}
           {tab === "manual" && (
             <div className="form-grid">
-              <label>
-                Word
-                <input
-                  maxLength={100}
-                  value={manual.term}
-                  onChange={(e) =>
-                    setManual({ ...manual, term: e.target.value })
-                  }
-                />
-              </label>
+              <div className="word-entry">
+                <label htmlFor={wordId}>Word</label>
+                <div className="word-input-row">
+                  <input
+                    id={wordId}
+                    ref={wordField}
+                    readOnly={dictating}
+                    maxLength={100}
+                    value={manual.term}
+                    onChange={(e) =>
+                      setManual({ ...manual, term: e.target.value })
+                    }
+                  />
+                  <WordMic speech={speech} disabled={busy} />
+                </div>
+              </div>
               <label>
                 {meaningLabel(state.preferences)}
                 <input
@@ -340,19 +333,34 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   }
                 />
               </label>
+              {dictating && (
+                <p role="status" className="hint full-width">
+                  {speech.finalizing ? "Finishing dictation…" : "Listening…"}
+                </p>
+              )}
+              <p className="hint full-width">{dictationPrivacy}</p>
+              {speech.error && (
+                <p className="hint full-width" role="status">
+                  {speech.error}
+                </p>
+              )}
+              {manual.term.length > 100 && (
+                <p className="error full-width" role="alert">
+                  Keep the word to 100 characters or fewer. Edit the text to
+                  save it.
+                </p>
+              )}
               <p className="hint full-width">Free and saved on this device.</p>
             </div>
           )}
-          {(tab === "file" || (tab === "text" && mode === "live")) && (
+          {tab === "file" && (
             <>
               <p className="hint">
-                {tab === "file" ? "Your file" : "Your text"} is sent to OpenAI.
-                API charges apply.
+                Your file is sent to OpenAI. API charges apply.
               </p>
               {!state.liveConfigured && (
                 <p className="hint">
-                  No server key configured. Add words manually or use the free
-                  sample.
+                  No server key configured. Add words manually instead.
                 </p>
               )}
             </>
@@ -361,22 +369,24 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             className="primary"
             disabled={
               busy ||
-              (tab === "text" && !text.trim()) ||
-              (tab === "file" && !file) ||
-              (tab === "manual" &&
-                (!manual.term.trim() || !manual.translation.trim()))
+              dictating ||
+              (tab === "file"
+                ? !file
+                : !manual.term.trim() ||
+                  manual.term.length > 100 ||
+                  !manual.translation.trim())
             }
             onClick={() =>
-              tab === "manual"
-                ? showPreview(
-                    plainImportPreview([manual]),
-                    "manual",
-                    state.preferences,
-                  )
-                : void extract()
+              tab === "manual" ? void saveManual() : void extract()
             }
           >
-            {busy ? "Extracting…" : "Preview words"}
+            {busy
+              ? tab === "manual"
+                ? "Saving…"
+                : "Extracting…"
+              : tab === "manual"
+                ? "Save word"
+                : "Preview words"}
           </button>
         </fieldset>
       </section>

@@ -27,9 +27,7 @@ async function upload(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Image, PDF or audio", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
     .setInputFiles("tests/fixtures/cz-source-words.jpg");

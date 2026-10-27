@@ -8,6 +8,7 @@ export async function validateMedia(
     maxBytes?: number;
     maxDuration?: number;
     wavMp3Only?: boolean;
+    imageOnly?: boolean;
   } = {},
 ) {
   if (!file.size || file.size > (limits.maxBytes || 5 * 1024 * 1024))
@@ -54,6 +55,11 @@ export async function validateMedia(
       );
     return { kind: "image" as const, buffer: clean, mime: "image/png" };
   }
+  if (limits.imageOnly)
+    throw new HttpError(
+      400,
+      "Choose a PNG, JPEG or WebP image, or a PDF, with matching file contents.",
+    );
   const wav =
     buffer.toString("ascii", 0, 4) === "RIFF" &&
     buffer.toString("ascii", 8, 12) === "WAVE";

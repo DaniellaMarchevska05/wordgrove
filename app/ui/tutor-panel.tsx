@@ -124,7 +124,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     };
   }, []);
   function newChat() {
-    if (loading.current || dictating) return;
+    if (loading.current || dictation.isActive()) return;
     setId("");
     setAnnouncement("");
     setMessages([]);
@@ -133,7 +133,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     composer.current?.focus();
   }
   function usePrompt(value: string) {
-    if (changingBlocked) return;
+    if (changingBlocked || dictation.isActive()) return;
     setText(value);
     setTranscriptSource(false);
     composer.current?.focus();
@@ -203,7 +203,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       sessionStorage.removeItem("wordgrove-set-focus");
   }
   async function load(value: string) {
-    if (loading.current || dictating) return;
+    if (loading.current || dictation.isActive()) return;
     const current = ++operation.current;
     loading.current = true;
     setBusy(true);
@@ -232,7 +232,13 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     }
   }
   async function send() {
-    if (!text.trim() || loading.current || dictating || contextBlocked) return;
+    if (
+      !text.trim() ||
+      loading.current ||
+      dictation.isActive() ||
+      contextBlocked
+    )
+      return;
     const current = ++operation.current;
     loading.current = true;
     setBusy(true);

@@ -1,5 +1,4 @@
 import { ImportFailure } from "@/lib/import-errors";
-import { plainImportPreview } from "@/lib/import-review";
 import {
   generateExample,
   readExample,
@@ -69,8 +68,8 @@ import {
   submitExpression,
 } from "@/lib/companion";
 import { preferencesSchema, ratingSchema, wordSchema } from "@/lib/validation";
-import { demoExtract, demoWords } from "@/lib/demo";
-import { extractWords, transcribe } from "@/lib/ai";
+import { demoWords } from "@/lib/demo";
+import { extractWords } from "@/lib/ai";
 import { validateMedia } from "@/lib/media";
 import {
   conversationHistory,
@@ -195,69 +194,47 @@ async function handle(request: Request, mutation: boolean) {
       extractionBusy = true;
       const p = requestPair;
       try {
-        let text = "",
-          mode: "demo" | "live" = "live",
-          image: Buffer | undefined,
-          pdf: Buffer | undefined;
-        let dispatched = false;
         if (
-          request.headers.get("content-type")?.startsWith("multipart/form-data")
-        ) {
-          const bytes = await boundedBody(request, 5 * 1024 * 1024 + 16 * 1024);
-          const parsed = await new Request("http://127.0.0.1", {
-            method: "POST",
-            headers: { "content-type": request.headers.get("content-type")! },
-            body: bytes,
-          }).formData();
-          const entries = [...parsed.entries()];
-          if (
-            entries.length !== 1 ||
-            entries[0][0] !== "file" ||
-            !(entries[0][1] instanceof File)
-          )
-            throw new HttpError(400, "Upload exactly one file.");
-          if (entries[0][1].type === "application/pdf") {
-            const validated = await validatePdf(entries[0][1]);
-            pdf = validated.buffer;
-            text = validated.info.text;
-          } else {
-            const media = await validateMedia(entries[0][1]);
-            if (media.kind === "image") image = media.buffer;
-            else {
-              assertAccepted();
-              dispatched = true;
-              text = await transcribe(media.buffer, media.mime);
-            }
-          }
-        } else {
-          const body = z
-            .object({
-              text: z.string().trim().min(1).max(12000),
-              mode: z.enum(["demo", "live"]),
-            })
-            .strict()
-            .parse(await jsonBody(request));
-          text = body.text;
-          mode = body.mode;
-        }
-        if (
-          mode === "demo" &&
-          (p.learning !== "English" || p.native !== "Ukrainian")
+          !request.headers
+            .get("content-type")
+            ?.startsWith("multipart/form-data")
         )
           throw new HttpError(
-            400,
-            "The free sample is English → Ukrainian. Switch preferences to this pair or use manual entry/live AI.",
+            415,
+            "Upload one image or PDF. Type or dictate individual words in the manual form.",
           );
-        if (!dispatched) assertAccepted();
-        const result =
-          mode === "demo"
-            ? plainImportPreview(demoExtract(text))
-            : await extractWords(text, p, image, pdf, requestLevel);
+        const bytes = await boundedBody(request, 5 * 1024 * 1024 + 16 * 1024);
+        const parsed = await new Request("http://127.0.0.1", {
+          method: "POST",
+          headers: { "content-type": request.headers.get("content-type")! },
+          body: bytes,
+        }).formData();
+        const entries = [...parsed.entries()];
+        if (
+          entries.length !== 1 ||
+          entries[0][0] !== "file" ||
+          !(entries[0][1] instanceof File)
+        )
+          throw new HttpError(400, "Upload exactly one image or PDF.");
+        let text = "",
+          image: Buffer | undefined,
+          pdf: Buffer | undefined;
+        const file = entries[0][1];
+        if (file.type === "application/pdf") {
+          const validated = await validatePdf(file);
+          pdf = validated.buffer;
+          text = validated.info.text;
+        } else {
+          const media = await validateMedia(file, { imageOnly: true });
+          image = media.buffer;
+        }
+        assertAccepted();
+        const result = await extractWords(text, p, image, pdf, requestLevel);
         return reply({
           words: result,
-          mode,
+          mode: "live",
           preferences: p,
-          source: mode === "demo" ? "demo" : "live",
+          source: "live",
         });
       } finally {
         extractionBusy = false;

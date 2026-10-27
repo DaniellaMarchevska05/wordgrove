@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { czAssessment } from "./fixtures/cz-assessment";
@@ -142,17 +142,26 @@ test("actual SDK and route separate native shape/null parse, provider and respon
   const headers = {
     Host: "127.0.0.1:4200",
     Origin: "http://127.0.0.1:4200",
-    "Content-Type": "application/json",
     "X-Wordgrove-Profile": profile.id,
   };
-  const send = () =>
-    route.POST(
+  const send = () => {
+    const body = new FormData();
+    body.append(
+      "file",
+      new File(
+        [readFileSync("tests/fixtures/cz-source-words.jpg")],
+        "words.jpg",
+        { type: "image/jpeg" },
+      ),
+    );
+    return route.POST(
       new Request("http://127.0.0.1:4200/api/extract", {
         method: "POST",
         headers,
-        body: JSON.stringify({ text: "PRIVATE-INPUT", mode: "live" }),
+        body,
       }),
     );
+  };
   try {
     process.env.OPENAI_API_KEY = "stub-key";
     globalThis.fetch = async (_url, init) => {
@@ -287,7 +296,7 @@ test("actual SDK and route separate native shape/null parse, provider and respon
       new Request("http://127.0.0.1:4200/api/extract", {
         method: "POST",
         headers,
-        body: JSON.stringify({ mode: "live" }),
+        body: new FormData(),
       }),
     );
     assert.equal(badInput.status, 400);

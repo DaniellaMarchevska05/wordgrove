@@ -56,21 +56,19 @@ test("unusable response keeps draft with no automatic retry; explicit import pre
   await page.goto("/");
   await nav(page, "Words").click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
-  const text = page.getByRole("textbox", {
-    name: "Text to extract words from",
-    exact: true,
-  });
-  await text.fill("laskavá, cílý");
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
-    .getByRole("combobox", { name: "Extraction mode", exact: true })
-    .selectOption("live");
+    .locator("input[type=file]")
+    .setInputFiles("tests/fixtures/cz-source-words.jpg");
   await page
     .getByRole("button", { name: "Preview words", exact: true })
     .click();
   await expect(page.locator('.error[role="alert"]')).toContainText(
     "no usable spelling-review result",
   );
-  await expect(text).toHaveValue("laskavá, cílý");
+  await expect(
+    page.getByText("cz-source-words.jpg", { exact: true }),
+  ).toBeVisible();
   await expect(page.locator(".preview-card")).toHaveCount(0);
   expect(extracts).toBe(1);
   expect(saves).toHaveLength(0);

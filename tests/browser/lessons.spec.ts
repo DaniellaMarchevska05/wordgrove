@@ -508,10 +508,9 @@ test("tutor browser dictation is editable, permission fallback is honest, and no
     .getByRole("button", { name: "Dictate message", exact: true })
     .click();
   await expect(
-    page.getByText(
-      "Microphone permission was denied. Type your message instead.",
-      { exact: true },
-    ),
+    page.getByText("Microphone permission was denied. Type instead.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Dictate message", exact: true })

@@ -33,9 +33,13 @@ export function useDictation(
     [error, setError] = useState("");
   const ref = useRef<Recognition | null>(null),
     callback = useRef(onTranscript),
+    active = useRef(false),
+    finishing = useRef(false),
+    currentLanguage = useRef(language),
     generation = useRef(0),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   callback.current = onTranscript;
+  currentLanguage.current = language;
   function detach() {
     const r = ref.current;
     if (r) {
@@ -48,6 +52,15 @@ export function useDictation(
       ref.current = null;
     }
     if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    active.current = false;
+    finishing.current = false;
+  }
+  function cancel() {
+    generation.current++;
+    detach();
+    setListening(false);
+    setFinalizing(false);
   }
   useEffect(() => {
     const w = window as unknown as {
@@ -63,27 +76,42 @@ export function useDictation(
     };
   }, [language]);
   function start() {
+    if (active.current) return;
     const w = window as unknown as {
         SpeechRecognition?: new () => Recognition;
         webkitSpeechRecognition?: new () => Recognition;
       },
       Constructor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Constructor) {
-      setError(
-        "Microphone transcription is unavailable. Type your message instead.",
-      );
+      setError("Microphone transcription is unavailable. Type instead.");
       return;
     }
     detach();
-    const current = ++generation.current,
+    const current = ++generation.current;
+    let r: Recognition;
+    try {
       r = new Constructor();
-    ref.current = r;
-    r.lang = speechLanguage[language];
+      ref.current = r;
+      r.lang = speechLanguage[language];
+    } catch {
+      generation.current++;
+      detach();
+      setListening(false);
+      setFinalizing(false);
+      setError("Microphone could not start. Type instead.");
+      return;
+    }
+    active.current = true;
+    finishing.current = false;
+    const valid = () =>
+      current === generation.current &&
+      ref.current === r &&
+      currentLanguage.current === language;
     setError("");
     setFinalizing(false);
     const delivered = new Set<number>();
     r.onresult = (e) => {
-      if (current !== generation.current) return;
+      if (!valid()) return;
       const start = e.resultIndex ?? 0;
       Array.from(e.results)
         .slice(start)
@@ -96,10 +124,10 @@ export function useDictation(
         });
     };
     r.onerror = (e) => {
-      if (current === generation.current) {
+      if (valid()) {
         setError(
           e.error === "not-allowed"
-            ? "Microphone permission was denied. Type your message instead."
+            ? "Microphone permission was denied. Type instead."
             : "Transcription stopped. Your draft is safe; type or try the microphone again.",
         );
         generation.current++;
@@ -109,7 +137,10 @@ export function useDictation(
       }
     };
     r.onend = () => {
-      if (current !== generation.current) return;
+      if (!valid()) return;
+      generation.current++;
+      active.current = false;
+      finishing.current = false;
       setListening(false);
       setFinalizing(false);
       r.onresult = r.onerror = r.onend = null;
@@ -119,18 +150,22 @@ export function useDictation(
     try {
       setListening(true);
       r.start();
-      timer.current = setTimeout(stop, 30000);
+      if (valid())
+        timer.current = setTimeout(() => {
+          if (valid()) stop();
+        }, 30000);
     } catch {
       generation.current++;
       detach();
       setListening(false);
       setFinalizing(false);
-      setError("Microphone could not start. Type your message instead.");
+      setError("Microphone could not start. Type instead.");
     }
   }
   function stop() {
     const r = ref.current;
-    if (!r || finalizing) return;
+    if (!r || finishing.current) return;
+    finishing.current = true;
     if (timer.current) clearTimeout(timer.current);
     setFinalizing(true);
     try {
@@ -153,7 +188,16 @@ export function useDictation(
         );
       }, 2000);
   }
-  return { supported, listening, finalizing, error, start, stop };
+  return {
+    supported,
+    listening,
+    finalizing,
+    error,
+    start,
+    stop,
+    cancel,
+    isActive: () => active.current,
+  };
 }
 export function useBrowserVoice(language: string) {
   const [available, setAvailable] = useState(false),

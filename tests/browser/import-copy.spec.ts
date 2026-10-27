@@ -119,10 +119,10 @@ test("quiet preview shows fields only for unchanged rows and actionable exceptio
     await r.fulfill({ json: { added: 1, duplicates: 0 } });
   });
   await add(page);
-  await page.getByLabel("Text to extract words from").fill("laskavá, cílý");
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
-    .getByRole("combobox", { name: "Extraction mode", exact: true })
-    .selectOption("live");
+    .locator("input[type=file]")
+    .setInputFiles("tests/fixtures/cz-source-words.jpg");
   await expect(page.locator(".import-card").getByText(/OpenAI/)).toHaveCount(1);
   await expect(page.getByText(/key.*configured/i)).toHaveCount(0);
   await page
@@ -258,9 +258,7 @@ test("file limits/privacy stay in native details; provider cost is visible once 
     await r.fulfill({ status: 400, json: { error: "No key" } });
   });
   await add(page);
-  await page
-    .getByRole("button", { name: "Image, PDF or audio", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   const details = page.locator(".import-card details");
   await expect(details).not.toHaveAttribute("open");
   await expect(
