@@ -276,9 +276,60 @@ if (phase.startsWith("seed")) {
       12,
     );
   }
-  if (version === 7) {
+  if (version >= 7) {
     const { migrateProfiles } = await import("../lib/profiles");
     migrateProfiles(db);
+  }
+  if (version === 8) {
+    const { migrateLevels, captureLevel, freezeLevel } =
+      await import("../lib/level-store");
+    const { reservePaidJob, payloadDigest } =
+      await import("../lib/lesson-store");
+    migrateLevels(db);
+    const context = captureLevel(db, pair),
+      target = db
+        .prepare(
+          "SELECT w.*,m.generation,m.revision FROM words w JOIN word_meanings m ON m.word_id=w.id WHERE w.id=?",
+        )
+        .get(ids[0]);
+    const ownerId = randomUUID();
+    db.prepare(
+      "INSERT INTO word_example_previews(id,request_id,learning,native,word_id,target,request_fingerprint,created) VALUES(?,?,?,?,?,?,?,?)",
+    ).run(
+      ownerId,
+      randomUUID(),
+      pair.learning,
+      pair.native,
+      ids[0],
+      JSON.stringify(target),
+      payloadDigest(
+        JSON.stringify({
+          contract: "saved-example-v1",
+          pair,
+          wordId: ids[0],
+          consent: true,
+        }),
+      ),
+      123,
+    );
+    freezeLevel(db, ownerId, pair, context);
+    reservePaidJob(
+      db,
+      ownerId,
+      "word-example",
+      "1",
+      payloadDigest(
+        JSON.stringify({
+          contract: "saved-example-v1",
+          target,
+          context,
+          maxTokens: 350,
+        }),
+      ),
+      pair,
+      [target as import("../lib/lesson-types").LessonTarget],
+      123,
+    );
   }
   const data = {
     version: db.pragma("user_version", { simple: true }),

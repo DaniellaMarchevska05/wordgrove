@@ -1,3 +1,4 @@
+import { migrateManualMeanings } from "./manual-meaning-store";
 import { migrateLevels } from "./level-store";
 import { migrateProfiles, registerProfile } from "./profiles";
 import { migrateSets } from "./set-store";
@@ -62,6 +63,7 @@ migrateLessons(db);
 migrateSets(db);
 migrateProfiles(db);
 migrateLevels(db);
+migrateManualMeanings(db);
 export type Word = WordInput & {
   id: string;
   learning: string;

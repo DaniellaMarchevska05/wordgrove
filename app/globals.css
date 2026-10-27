@@ -1701,3 +1701,29 @@ th {
 .word-mic[aria-pressed="true"] {
   border-color: var(--sage, #72836c);
 }
+
+.manual-meaning {
+  min-width: 0;
+}
+.meaning-choices {
+  display: grid;
+  gap: 8px;
+}
+.meaning-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.meaning-choice > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meaning-choice small {
+  display: block;
+  color: var(--muted);
+}
+.meaning-choice > button {
+  flex: 0 0 auto;
+  min-height: 48px;
+}

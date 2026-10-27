@@ -1,4 +1,5 @@
 "use client";
+import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
 import { meaningLabel } from "./types";
 import {
   savedWordFields,
@@ -64,20 +65,43 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   );
   const [file, setFile] = useState<File | null>(null);
   const wordField = useRef<HTMLInputElement>(null);
+  const meaningField = useRef<HTMLInputElement>(null),
+    revisionRef = useRef(0),
+    viewRef = useRef(0);
+  const [revision, setRevision] = useState(0);
   const manualDraft = useRef(manual);
   manualDraft.current = manual;
   const speech = useWordDictation(
     state.preferences.learning,
     wordField,
     (term) => {
-      manualDraft.current = { ...manualDraft.current, term };
-      setManual(manualDraft.current);
+      changeManual("term", term);
     },
     () => inFlight.current,
   );
   const dictating = speech.listening || speech.finalizing;
+  function changeManual(key: keyof WordInput, value: string) {
+    manualDraft.current = { ...manualDraft.current, [key]: value };
+    if (key === "term" || key === "translation") {
+      revisionRef.current++;
+      setRevision(revisionRef.current);
+    }
+    setManual(manualDraft.current);
+  }
+  function meaningDraft(): MeaningDraft {
+    return {
+      term: manualDraft.current.term,
+      meaning: manualDraft.current.translation,
+      revision: revisionRef.current,
+      view: viewRef.current,
+      profileId: state.profile.id,
+      blocked: inFlight.current || speech.isActive(),
+    };
+  }
+
   function changeMethod(next: typeof tab) {
     if (inFlight.current) return;
+    viewRef.current++;
     speech.cancel();
     setTab(next);
   }
@@ -306,9 +330,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     readOnly={dictating}
                     maxLength={100}
                     value={manual.term}
-                    onChange={(e) =>
-                      setManual({ ...manual, term: e.target.value })
-                    }
+                    onChange={(e) => changeManual("term", e.target.value)}
                   />
                   <WordMic speech={speech} disabled={busy} />
                 </div>
@@ -317,20 +339,50 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 {meaningLabel(state.preferences)}
                 <input
                   maxLength={200}
+                  ref={meaningField}
                   value={manual.translation}
-                  onChange={(e) =>
-                    setManual({ ...manual, translation: e.target.value })
-                  }
+                  onChange={(e) => changeManual("translation", e.target.value)}
                 />
               </label>
+              <ManualMeaning
+                word={manual.term}
+                revision={revision}
+                view={viewRef.current}
+                profileId={state.profile.id}
+                sameLanguage={
+                  state.preferences.learning === state.preferences.native
+                }
+                configured={state.liveConfigured}
+                getDraft={meaningDraft}
+                apply={(choice, expected) => {
+                  const now = meaningDraft();
+                  if (
+                    now.blocked ||
+                    now.meaning.trim() ||
+                    now.term !== expected.term ||
+                    now.revision !== expected.revision ||
+                    now.view !== expected.view ||
+                    now.profileId !== expected.profileId
+                  )
+                    return false;
+                  manualDraft.current = {
+                    ...manualDraft.current,
+                    term: choice.term,
+                    translation: choice.meaning,
+                  };
+                  revisionRef.current++;
+                  setRevision(revisionRef.current);
+                  setManual(manualDraft.current);
+                  meaningField.current?.focus();
+                  return true;
+                }}
+              />
               <label className="full-width">
                 Example sentence
                 <input
                   maxLength={400}
                   value={manual.example}
-                  onChange={(e) =>
-                    setManual({ ...manual, example: e.target.value })
-                  }
+                  onChange={(e) => changeManual("example", e.target.value)}
                 />
               </label>
               {dictating && (

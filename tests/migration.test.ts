@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 for (const version of [1, 2, 3, 4])
-  test(`populated v${version} and actual tutor checkpoints survive additive v8 migration and process restart`, () => {
+  test(`populated v${version} and actual tutor checkpoints survive additive v9 migration and process restart`, () => {
     const dir = mkdtempSync(join(tmpdir(), `pippa-v${version}-upgrade-`));
     const run = (phase: string) =>
       JSON.parse(
@@ -32,8 +32,8 @@ for (const version of [1, 2, 3, 4])
       upgraded = run("upgrade"),
       restarted = run("restart");
     assert.equal(legacy.version, version);
-    assert.equal(upgraded.version, 8);
-    assert.equal(restarted.version, 8);
+    assert.equal(upgraded.version, 9);
+    assert.equal(restarted.version, 9);
     assert.deepEqual(
       upgraded.snapshot,
       legacy.snapshot,
@@ -75,6 +75,6 @@ for (const version of [1, 2, 3, 4])
       version === 4 ? "legacy-recall" : null,
     );
     console.log(
-      `v${version} -> v8: three separate Node processes, all legacy rows/checkpoints preserved, checkpoint-only phrase recalled, outfit/rewards survive deletion/restart; no bonus XP.`,
+      `v${version} -> v9: three separate Node processes, all legacy rows/checkpoints preserved, checkpoint-only phrase recalled, outfit/rewards survive deletion/restart; no bonus XP.`,
     );
   });

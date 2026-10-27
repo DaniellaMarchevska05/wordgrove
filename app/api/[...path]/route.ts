@@ -1,3 +1,8 @@
+import {
+  manualMeaningRequest,
+  readManualMeaning,
+} from "@/lib/manual-meaning-store";
+import { suggestManualMeaning } from "@/lib/manual-meanings";
 import { ImportFailure } from "@/lib/import-errors";
 import {
   generateExample,
@@ -108,6 +113,14 @@ async function handle(request: Request, mutation: boolean) {
     assertAccepted();
     const requestLevel = captureLevel(db, requestPair);
     if (!mutation) {
+      if (path === "manual-meaning")
+        return reply(
+          readManualMeaning(
+            db,
+            id.parse(new URL(request.url).searchParams.get("requestId")),
+            requestPair,
+          ),
+        );
       if (path === "word-example")
         return reply(
           readExample(
@@ -473,6 +486,22 @@ async function handle(request: Request, mutation: boolean) {
         .parse(body);
       return reply(
         submitExpression(db, requestPair, v.id, v.sentence, v.source),
+      );
+    }
+    if (path === "manual-meaning") {
+      const v = manualMeaningRequest.parse(body);
+      recoverPaidJobs(db);
+      return reply(
+        await suggestManualMeaning(
+          db,
+          v.requestId,
+          v.term,
+          requestPair,
+          v.consent,
+          requestLevel,
+          undefined,
+          assertAccepted,
+        ),
       );
     }
     if (path === "word-example") {

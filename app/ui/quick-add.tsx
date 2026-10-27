@@ -1,4 +1,5 @@
 "use client";
+import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
 import { meaningLabel } from "./types";
 import { useProfileApi } from "./profile-context";
 
@@ -13,6 +14,11 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const wordField = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
+  const meaningField = useRef<HTMLInputElement>(null),
+    revisionRef = useRef(0),
+    viewRef = useRef(0);
+  const [revision, setRevision] = useState(0),
+    [open, setOpen] = useState(false);
   const [term, setTerm] = useState("");
   const [translation, setTranslation] = useState("");
   const [example, setExample] = useState("");
@@ -32,14 +38,32 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
     state.preferences.learning,
     wordField,
     (value) => {
-      draft.current.term = value;
-      setTerm(value);
+      changeTerm(value);
     },
     () => pending.current,
   );
   const dictating = speech.listening || speech.finalizing;
+  function changeTerm(value: string) {
+    draft.current.term = value;
+    revisionRef.current++;
+    setRevision(revisionRef.current);
+    setTerm(value);
+  }
+  function meaningDraft(): MeaningDraft {
+    return {
+      term: draft.current.term,
+      meaning: draft.current.translation,
+      revision: revisionRef.current,
+      view: viewRef.current,
+      profileId: state.profile.id,
+      blocked: pending.current || speech.isActive(),
+    };
+  }
+
   function close() {
     if (pending.current) return;
+    viewRef.current++;
+    setOpen(false);
     speech.cancel();
     dialog.current?.close();
   }
@@ -57,7 +81,10 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
         preferences: state.preferences,
       });
       if (!mounted.current) return;
+      viewRef.current++;
+      setOpen(false);
       dialog.current?.close();
+      draft.current = { term: "", translation: "", example: "" };
       setTerm("");
       setTranslation("");
       setExample("");
@@ -80,6 +107,8 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
         onClick={() => {
           if (pending.current) return;
           speech.cancel();
+          viewRef.current++;
+          setOpen(true);
           setError("");
           dialog.current?.showModal();
           wordField.current?.focus();
@@ -96,7 +125,11 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
           close();
         }}
         onClose={() => {
-          if (!dialog.current?.open) speech.cancel();
+          if (!dialog.current?.open) {
+            viewRef.current++;
+            setOpen(false);
+            speech.cancel();
+          }
         }}
       >
         <div className="silver-dialog-heading">
@@ -130,7 +163,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
                 required
                 maxLength={100}
                 value={term}
-                onChange={(e) => setTerm(e.target.value)}
+                onChange={(e) => changeTerm(e.target.value)}
                 readOnly={busy || dictating}
               />
               <WordMic speech={speech} disabled={busy} />
@@ -154,17 +187,62 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
             <input
               required
               maxLength={200}
+              ref={meaningField}
               value={translation}
-              onChange={(e) => setTranslation(e.target.value)}
+              onChange={(e) => {
+                draft.current.translation = e.target.value;
+                revisionRef.current++;
+                setRevision(revisionRef.current);
+                setTranslation(e.target.value);
+              }}
               disabled={busy}
             />
           </label>
+          {open && (
+            <ManualMeaning
+              word={term}
+              revision={revision}
+              view={viewRef.current}
+              profileId={state.profile.id}
+              sameLanguage={
+                state.preferences.learning === state.preferences.native
+              }
+              configured={state.liveConfigured}
+              getDraft={meaningDraft}
+              apply={(choice, expected) => {
+                const now = meaningDraft();
+                if (
+                  now.blocked ||
+                  now.meaning.trim() ||
+                  now.term !== expected.term ||
+                  now.revision !== expected.revision ||
+                  now.view !== expected.view ||
+                  now.profileId !== expected.profileId
+                )
+                  return false;
+                draft.current = {
+                  ...draft.current,
+                  term: choice.term,
+                  translation: choice.meaning,
+                };
+                revisionRef.current++;
+                setRevision(revisionRef.current);
+                setTerm(choice.term);
+                setTranslation(choice.meaning);
+                meaningField.current?.focus();
+                return true;
+              }}
+            />
+          )}
           <label>
             Example sentence <span className="silver-optional">Optional</span>
             <input
               maxLength={400}
               value={example}
-              onChange={(e) => setExample(e.target.value)}
+              onChange={(e) => {
+                draft.current.example = e.target.value;
+                setExample(e.target.value);
+              }}
               disabled={busy}
             />
           </label>
