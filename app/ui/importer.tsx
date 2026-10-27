@@ -1,5 +1,6 @@
 "use client";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
+import { useMeaningIntent } from "./meaning-preferences";
 import { useSetMutation, SetChangeStatus } from "./use-set-mutation";
 import type { VocabularySetView, VocabularySet } from "@/lib/vocabulary-sets";
 import { meaningLabel } from "./types";
@@ -10,7 +11,7 @@ import {
 } from "@/lib/import-review";
 import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState, useId } from "react";
-import { WordMic, useWordDictation, dictationPrivacy } from "./word-dictation";
+import { WordMic, useWordDictation } from "./word-dictation";
 import { ImagePlus, Plus, Upload } from "lucide-react";
 import { type PanelProps, type WordInput, type Preferences } from "./types";
 
@@ -176,6 +177,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   }
 
   const wordField = useRef<HTMLInputElement>(null);
+  const suggestions = useMeaningIntent();
   const meaningField = useRef<HTMLInputElement>(null),
     revisionRef = useRef(0),
     viewRef = useRef(0);
@@ -186,11 +188,15 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     state.preferences.learning,
     wordField,
     (term) => {
+      suggestions.invalidate();
       changeManual("term", term);
     },
     () => inFlight.current || change.isLocked(),
   );
   const dictating = speech.listening || speech.finalizing;
+  useEffect(() => {
+    if (dictating) suggestions.invalidate();
+  }, [dictating]);
   function changeManual(key: keyof WordInput, value: string) {
     manualDraft.current = { ...manualDraft.current, [key]: value };
     if (key === "term" || key === "translation") {
@@ -207,11 +213,15 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       view: viewRef.current,
       profileId: state.profile.id,
       blocked: inFlight.current || change.isLocked() || speech.isActive(),
+      meaningFocused:
+        typeof document !== "undefined" &&
+        document.activeElement === meaningField.current,
     };
   }
 
   function changeMethod(next: typeof tab) {
     if (inFlight.current || change.isLocked()) return;
+    suggestions.invalidate();
     viewRef.current++;
     speech.cancel();
     setTab(next);
@@ -221,6 +231,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     const word = { ...manualDraft.current };
     if (!word.term.trim() || word.term.length > 100 || !word.translation.trim())
       return;
+    suggestions.invalidate();
     if (destinationId) {
       if (!destination || destinationLoading) return;
       saveIntoSet([word], "manual", state.preferences);
@@ -512,7 +523,14 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     readOnly={dictating}
                     maxLength={100}
                     value={manual.term}
-                    onChange={(e) => changeManual("term", e.target.value)}
+                    onChange={(e) => {
+                      suggestions.editWord(e.target.value);
+                      changeManual("term", e.target.value);
+                    }}
+                    onFocus={suggestions.focusWord}
+                    onBlur={suggestions.blurWord}
+                    onCompositionStart={suggestions.compositionStart}
+                    onCompositionEnd={suggestions.compositionEnd}
                   />
                   <WordMic speech={speech} disabled={busy} />
                 </div>
@@ -523,10 +541,18 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   maxLength={200}
                   ref={meaningField}
                   value={manual.translation}
-                  onChange={(e) => changeManual("translation", e.target.value)}
+                  onChange={(e) => {
+                    suggestions.editMeaning();
+                    changeManual("translation", e.target.value);
+                  }}
+                  onFocus={() => suggestions.focusMeaning(meaningDraft())}
+                  onBlur={suggestions.blurMeaning}
+                  onCompositionStart={suggestions.compositionStart}
+                  onCompositionEnd={suggestions.compositionEnd}
                 />
               </label>
               <ManualMeaning
+                intent={suggestions}
                 word={manual.term}
                 revision={revision}
                 view={viewRef.current}
@@ -552,6 +578,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     term: choice.term,
                     translation: choice.meaning,
                   };
+                  suggestions.invalidate();
                   revisionRef.current++;
                   setRevision(revisionRef.current);
                   setManual(manualDraft.current);
@@ -572,7 +599,6 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   {speech.finalizing ? "Finishing dictation…" : "Listening…"}
                 </p>
               )}
-              <p className="hint full-width">{dictationPrivacy}</p>
               {speech.error && (
                 <p className="hint full-width" role="status">
                   {speech.error}

@@ -4,6 +4,8 @@ import { Check, LockKeyhole } from "lucide-react";
 import { cefrLevels, type LearningLevel } from "@/lib/learning-level";
 import { languages } from "@/lib/validation";
 import { type PanelProps } from "./types";
+import { MeaningSuggestionsSetting } from "./meaning-preferences";
+import { dictationPrivacy } from "./word-dictation";
 export default function Settings({
   state,
   changePreferences,
@@ -48,6 +50,7 @@ export default function Settings({
         <h1>Settings</h1>
         <p>Languages, privacy and local AI usage.</p>
       </div>
+      <MeaningSuggestionsSetting />
       <section className="card">
         <h2>Your languages</h2>
         <div className="form-grid">
@@ -147,8 +150,9 @@ export default function Settings({
           </strong>{" "}
           · Manual entry, review, quizzes and labeled demos are free and local.
           Live extraction, uploaded media and live tutor messages go to OpenAI
-          and incur API charges. Browser speech may use your browser’s provider.
+          and incur API charges.
         </p>
+        <p className="hint">{dictationPrivacy}</p>
         <p className="hint">
           Set OPENAI_API_KEY in .env.local on the server to enable live AI. The
           key is never sent to the browser. Optional Langfuse exports

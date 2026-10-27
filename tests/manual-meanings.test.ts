@@ -24,8 +24,8 @@ const provider: import("../lib/manual-meanings").MeaningProvider =
   async () => ({
     result: {
       suggestions: [
-        { term: "čilý", meaning: "lively", hint: "full of energy" },
-        { term: "čilý", meaning: "alert", hint: "awake and attentive" },
+        { term: "čilý", meaning: "lively", hint: "" },
+        { term: "čilý", meaning: "alert", hint: "" },
       ],
       note: "",
     },
@@ -63,7 +63,7 @@ const learning = () =>
 test("immutable draft owner + frozen level precede job; concurrent exact request one call, conflicts/foreign owners reject, choices never change learning records", async () => {
   const p = setup();
   levels.setProfileLevel(app.db, p.id, "A1", p.level_revision);
-  const id = randomUUID(),
+  const id = store.automaticMeaningRequestId(p.id, "cily"),
     before = learning();
   let calls = 0,
     release!: () => void;
@@ -127,7 +127,7 @@ test("immutable draft owner + frozen level precede job; concurrent exact request
     store.manualMeaningJob(app.db, owner.id)!.payload_digest,
     digest,
   );
-  for (const term of ["Cily", "čilý", "cily "])
+  for (const term of ["Cily", "čilý"])
     await assert.rejects(
       service.suggestManualMeaning(
         app.db,
@@ -151,9 +151,9 @@ test("immutable draft owner + frozen level precede job; concurrent exact request
   assert.equal(learning(), before);
 });
 test("terminal empty suggestions, malformed/unknown and missing key never trigger automatic retry; strict payload and case/accent boundaries", async () => {
-  setup();
+  const p = setup();
   const before = learning(),
-    id = randomUUID();
+    id = store.automaticMeaningRequestId(p.id, "nejasné");
   let calls = 0;
   const empty = await service.suggestManualMeaning(
     app.db,
@@ -167,7 +167,7 @@ test("terminal empty suggestions, malformed/unknown and missing key never trigge
       return {
         result: {
           suggestions: [],
-          note: "Add context or enter the meaning yourself.",
+          note: "",
         },
         requestId: null,
         input: 0,
@@ -189,7 +189,7 @@ test("terminal empty suggestions, malformed/unknown and missing key never trigge
     },
   );
   assert.equal(calls, 1);
-  const bad = randomUUID();
+  const bad = store.automaticMeaningRequestId(p.id, "word");
   await assert.rejects(
     service.suggestManualMeaning(
       app.db,
@@ -227,9 +227,9 @@ test("terminal empty suggestions, malformed/unknown and missing key never trigge
     },
   );
   assert.equal(calls, 2);
-  const missing = randomUUID();
+  const missing = store.automaticMeaningRequestId(p.id, "keyless-strom");
   await assert.rejects(
-    service.suggestManualMeaning(app.db, missing, "strom", pair, true),
+    service.suggestManualMeaning(app.db, missing, "keyless-strom", pair, true),
     /OPENAI_API_KEY/,
   );
   assert.equal(
@@ -258,7 +258,7 @@ test("real route freezes level before body await and rejects switched ownership 
     route = await import("../app/api/[...path]/route");
   const current = levels.captureLevel(app.db, pair);
   levels.setProfileLevel(app.db, p.id, "A1", current.levelRevision);
-  const id = randomUUID();
+  const id = store.automaticMeaningRequestId(p.id, "strom");
   let ready!: () => void, release!: () => void;
   const gate = new Promise<void>((r) => (release = r)),
     seen = new Promise<void>((r) => (ready = r));
@@ -276,7 +276,10 @@ test("real route freezes level before body await and rejects switched ownership 
     globalThis.fetch = async (_url, init) => {
       calls++;
       const b = JSON.parse(String(init!.body));
-      assert.match(JSON.stringify(b.messages), /A1/);
+      assert.match(
+        JSON.stringify(b.messages),
+        /Return up to THREE concise common meanings/,
+      );
       return Response.json({
         id: "stub",
         object: "chat.completion",
@@ -323,6 +326,11 @@ test("real route freezes level before body await and rejects switched ownership 
     release();
     assert.equal((await pending).status, 200);
     assert.equal(calls, 1);
+    assert.equal(
+      store.readManualMeaning(app.db, id, pair)!.levelContext.level,
+      "A1",
+    );
+    assert.equal(levels.captureLevel(app.db, pair).level, "B2");
     process.env.OPENAI_API_KEY = "";
     const before = app.db.prepare("SELECT * FROM paid_jobs").all();
     assert.equal(
@@ -401,7 +409,7 @@ test("same-language definitions reject bare terms, cross-language cognates remai
     ).suggestions.length,
     1,
   );
-  const id = randomUUID();
+  const id = store.automaticMeaningRequestId(p.id, "hotel");
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   const pending = service.suggestManualMeaning(
@@ -449,7 +457,11 @@ test("candidate controls/separators fail closed without sanitizing or repeat spe
   );
   for (const ch of ["\n", "\r", "\u0000", "\u2028", "\u2029"])
     for (const field of ["term", "meaning"]) {
-      const id = randomUUID();
+      const term = `cat-${field}-${ch.codePointAt(0)}`;
+      const id = store.automaticMeaningRequestId(
+        profiles.currentProfile(app.db).id,
+        term,
+      );
       let calls = 0;
       const result = {
         suggestions: [
@@ -461,7 +473,7 @@ test("candidate controls/separators fail closed without sanitizing or repeat spe
         service.suggestManualMeaning(
           app.db,
           id,
-          "cat",
+          term,
           pair,
           true,
           undefined,
@@ -476,7 +488,7 @@ test("candidate controls/separators fail closed without sanitizing or repeat spe
       await service.suggestManualMeaning(
         app.db,
         id,
-        "cat",
+        term,
         pair,
         true,
         undefined,
@@ -561,7 +573,8 @@ test("paused request body switched to another journey rejects before owner/job/s
     );
     profiles.switchProfile(app.db, p.id);
     for (const kind of ["malformed", "refused", "truncated"]) {
-      const id = randomUUID();
+      const term = `bank-${kind}`;
+      const id = store.automaticMeaningRequestId(p.id, term);
       const before: number = calls;
       globalThis.fetch = async (_url, init) => {
         calls++;
@@ -592,14 +605,14 @@ test("paused request body switched to another journey rejects before owner/job/s
         new Request(`${origin}/api/manual-meaning`, {
           method: "POST",
           headers,
-          body: JSON.stringify({ requestId: id, term: "bank", consent: true }),
+          body: JSON.stringify({ requestId: id, term, consent: true }),
         }),
       );
       assert.equal(result.status, 502);
       assert.doesNotMatch(await result.text(), /PRIVATE|suggestions.*:/);
       assert.equal(store.readManualMeaning(app.db, id, pair)!.state, "unknown");
       assert.equal(store.readManualMeaning(app.db, id, pair)!.result, null);
-      await service.suggestManualMeaning(app.db, id, "bank", pair, true);
+      await service.suggestManualMeaning(app.db, id, term, pair, true);
       assert.equal(calls, before + 1);
     }
   } finally {

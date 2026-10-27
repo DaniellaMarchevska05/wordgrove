@@ -1,5 +1,11 @@
 import type Database from "better-sqlite3";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  automaticMeaningContract,
+  automaticMeaningSeed,
+  meaningTerm,
+  meaningUuid,
+} from "./manual-meaning-key";
 import { z } from "zod";
 import { payloadDigest, type PaidJob } from "./lesson-store";
 import { captureLevel, freezeLevel, savedLevel } from "./level-store";
@@ -9,6 +15,10 @@ import type { Preferences } from "./validation";
 import { HttpError } from "./security";
 type Db = Database.Database;
 export const meaningContract = "manual-meaning-v1";
+export const automaticMeaningRequestId = (profileId: string, term: string) =>
+  meaningUuid(
+    createHash("sha256").update(automaticMeaningSeed(profileId, term)).digest(),
+  );
 export const manualMeaningRequest = z
   .object({
     requestId: z.string().uuid(),
@@ -58,11 +68,22 @@ export const meaningResultSchema = z
   })
   .strict();
 export type MeaningResult = z.infer<typeof meaningResultSchema>;
+export const conciseMeaningResultSchema = meaningResultSchema.extend({
+  suggestions: meaningResultSchema.shape.suggestions.element
+    .extend({ hint: z.literal("") })
+    .array()
+    .max(3),
+  note: z.literal(""),
+});
 export function validateMeaningResult(
   value: unknown,
-  owner: { learning: string; native: string },
+  owner: { learning: string; native: string; contract?: string },
 ) {
-  const result = meaningResultSchema.parse(value),
+  const result = (
+      owner.contract === automaticMeaningContract
+        ? conciseMeaningResultSchema
+        : meaningResultSchema
+    ).parse(value),
     seen = new Set<string>();
   const suggestions = result.suggestions.filter((choice) => {
     const term = answerKey(choice.term),
@@ -77,10 +98,12 @@ export function validateMeaningResult(
     ...result,
     suggestions,
     note:
-      result.note ||
-      (result.suggestions.length && !suggestions.length
-        ? "No usable meaning was returned. Enter the meaning yourself."
-        : ""),
+      owner.contract === automaticMeaningContract
+        ? ""
+        : result.note ||
+          (result.suggestions.length && !suggestions.length
+            ? "No usable meaning was returned. Enter the meaning yourself."
+            : ""),
   };
 }
 
@@ -139,16 +162,19 @@ export function reserveManualMeaning(
   const v = manualMeaningRequest.parse(input);
   return db
     .transaction(() => {
+      const prior = owner(db, v.requestId, p);
+      const contract = prior?.contract ?? automaticMeaningContract;
+      const term =
+        prior?.contract === meaningContract ? v.term : meaningTerm(v.term);
       const fingerprint = payloadDigest(
         JSON.stringify({
-          contract: meaningContract,
+          contract,
           profileId: context.profileId,
           pair: p,
-          term: v.term,
+          term,
           consent: v.consent,
         }),
       );
-      const prior = owner(db, v.requestId, p);
       if (prior) {
         if (prior.request_fingerprint !== fingerprint)
           throw new HttpError(
@@ -157,6 +183,12 @@ export function reserveManualMeaning(
           );
         return prior;
       }
+      if (v.requestId !== automaticMeaningRequestId(context.profileId, term))
+        throw new HttpError(
+          409,
+          "This suggestion request does not match the word and profile.",
+        );
+      assertNoLegacyMeaningSpend(db, context.profileId, term);
       const id = randomUUID();
       db.prepare(
         "INSERT INTO manual_meaning_requests VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -166,9 +198,9 @@ export function reserveManualMeaning(
         context.profileId,
         p.learning,
         p.native,
-        v.term,
+        term,
         fingerprint,
-        meaningContract,
+        contract,
         450,
         Date.now(),
       );
@@ -176,6 +208,35 @@ export function reserveManualMeaning(
       return owner(db, v.requestId, p)!;
     })
     .immediate();
+}
+export function assertNoLegacyMeaningSpend(
+  db: Db,
+  profileId: string,
+  term: string,
+) {
+  const rows = db
+    .prepare(
+      `SELECT r.term FROM manual_meaning_requests r
+    JOIN paid_jobs j ON j.owner_id=r.id AND j.operation='manual-meaning'
+    WHERE r.profile_id=? AND r.contract=? AND j.state IN ('dispatched','unknown')`,
+    )
+    .all(profileId, meaningContract) as { term: string }[];
+  if (rows.some((row) => meaningTerm(row.term) === meaningTerm(term)))
+    throw new HttpError(
+      409,
+      "An earlier lookup for this word is unconfirmed. Read its saved status; no new lookup was sent.",
+    );
+}
+export function assertManualMeaningDispatch(
+  db: Db,
+  row: MeaningOwner,
+  p: Preferences,
+) {
+  const current = owner(db, row.request_id, p);
+  if (!current || current.id !== row.id)
+    throw new HttpError(409, "Suggestion owner is unavailable.");
+  if (current.contract === automaticMeaningContract)
+    assertNoLegacyMeaningSpend(db, current.profile_id, current.term);
 }
 export function manualMeaningJob(db: Db, ownerId: string) {
   return db
@@ -192,6 +253,7 @@ export function readManualMeaning(db: Db, requestId: string, p: Preferences) {
     requestId: row.request_id,
     term: row.term,
     profileId: row.profile_id,
+    contract: row.contract,
     levelContext: savedLevel(db, row.id)!,
     state: job?.state ?? "reserved",
     result: job?.result

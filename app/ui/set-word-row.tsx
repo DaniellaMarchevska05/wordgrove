@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
-import { useWordDictation, WordMic, dictationPrivacy } from "./word-dictation";
+import { useWordDictation, WordMic } from "./word-dictation";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
+import { useMeaningIntent } from "./meaning-preferences";
 import { meaningLabel, type PanelProps, type WordInput } from "./types";
 export type SetDraftRow = WordInput & { rowId: string };
 export default function SetWordRow({
@@ -25,6 +26,7 @@ export default function SetWordRow({
   register: (id: string, active: (() => boolean) | null) => void;
   onActivity: () => void;
 }) {
+  const suggestions = useMeaningIntent();
   const field = useRef<HTMLInputElement>(null),
     meaning = useRef<HTMLInputElement>(null),
     latest = useRef(row),
@@ -43,11 +45,15 @@ export default function SetWordRow({
   const speech = useWordDictation(
     props.state.preferences.learning,
     field,
-    (value) => update("term", value),
+    (value) => {
+      suggestions.invalidate();
+      update("term", value);
+    },
     isLocked,
   );
   useEffect(() => {
     onActivity();
+    if (speech.listening || speech.finalizing) suggestions.invalidate();
   }, [speech.listening, speech.finalizing]);
   const norm = (s: string) =>
     s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
@@ -64,6 +70,9 @@ export default function SetWordRow({
     view: 0,
     profileId: props.state.profile.id,
     blocked: isLocked() || speech.isActive(),
+    meaningFocused:
+      typeof document !== "undefined" &&
+      document.activeElement === meaning.current,
   });
   useEffect(() => {
     mounted.current = true;
@@ -90,7 +99,14 @@ export default function SetWordRow({
             maxLength={100}
             value={row.term}
             readOnly={speech.listening || speech.finalizing}
-            onChange={(e) => update("term", e.target.value)}
+            onChange={(e) => {
+              suggestions.editWord(e.target.value);
+              update("term", e.target.value);
+            }}
+            onFocus={suggestions.focusWord}
+            onBlur={suggestions.blurWord}
+            onCompositionStart={suggestions.compositionStart}
+            onCompositionEnd={suggestions.compositionEnd}
           />
           <WordMic speech={speech} disabled={locked} />
         </div>
@@ -101,7 +117,14 @@ export default function SetWordRow({
           ref={meaning}
           maxLength={200}
           value={row.translation}
-          onChange={(e) => update("translation", e.target.value)}
+          onChange={(e) => {
+            suggestions.editMeaning();
+            update("translation", e.target.value);
+          }}
+          onFocus={() => suggestions.focusMeaning(draft())}
+          onBlur={suggestions.blurMeaning}
+          onCompositionStart={suggestions.compositionStart}
+          onCompositionEnd={suggestions.compositionEnd}
         />
       </label>
       {existing && (
@@ -111,7 +134,7 @@ export default function SetWordRow({
         </p>
       )}
       <ManualMeaning
-        sharedDisclosure
+        intent={suggestions}
         word={row.term}
         revision={rev}
         view={0}
@@ -136,6 +159,7 @@ export default function SetWordRow({
             term: choice.term,
             translation: choice.meaning,
           };
+          suggestions.invalidate();
           revision.current++;
           setRev(revision.current);
           onChange(latest.current);
@@ -171,4 +195,3 @@ export default function SetWordRow({
     </fieldset>
   );
 }
-export { dictationPrivacy };

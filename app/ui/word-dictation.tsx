@@ -1,6 +1,7 @@
 "use client";
 import {
   useEffect,
+  useId,
   useRef,
   type RefObject,
   type KeyboardEvent,
@@ -109,24 +110,31 @@ export function WordMic({
   speech: ReturnType<typeof useWordDictation>;
   disabled: boolean;
 }) {
+  const privacyId = useId();
   return (
-    <button
-      type="button"
-      className="secondary word-mic"
-      disabled={disabled || !speech.supported}
-      aria-disabled={speech.finalizing}
-      aria-label={
-        speech.finalizing
-          ? "Finishing dictation"
-          : speech.listening
-            ? "Stop listening"
-            : "Dictate word"
-      }
-      aria-pressed={speech.listening}
-      onClick={speech.toggle}
-    >
-      {speech.listening ? <Square size={18} /> : <Mic size={18} />}
-    </button>
+    <>
+      <span className="sr-only" id={privacyId}>
+        {dictationPrivacy}
+      </span>
+      <button
+        type="button"
+        className="secondary word-mic"
+        disabled={disabled || !speech.supported}
+        aria-disabled={speech.finalizing}
+        aria-label={
+          speech.finalizing
+            ? "Finishing dictation"
+            : speech.listening
+              ? "Stop listening"
+              : "Dictate word"
+        }
+        aria-pressed={speech.listening}
+        aria-describedby={privacyId}
+        onClick={speech.toggle}
+      >
+        {speech.listening ? <Square size={18} /> : <Mic size={18} />}
+      </button>
+    </>
   );
 }
 export const dictationPrivacy =

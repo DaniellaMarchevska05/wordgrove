@@ -1,6 +1,12 @@
 "use client";
-import { useEffect, useRef, useState, useId } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useId } from "react";
 import { useProfileApi } from "./profile-context";
+import { automaticMeaningId, meaningTerm } from "@/lib/manual-meaning-key";
+import {
+  useMeaningSuggestions,
+  meaningSuggestionsEnabled,
+  type useMeaningIntent,
+} from "./meaning-preferences";
 import type { ManualMeaningView } from "@/lib/manual-meaning-store";
 export type MeaningDraft = {
   term: string;
@@ -9,6 +15,7 @@ export type MeaningDraft = {
   view: number;
   profileId: string;
   blocked: boolean;
+  meaningFocused?: boolean;
 };
 type Choice = NonNullable<ManualMeaningView["result"]>["suggestions"][number];
 type Props = {
@@ -18,208 +25,349 @@ type Props = {
   profileId: string;
   sameLanguage: boolean;
   configured: boolean;
-  sharedDisclosure?: boolean;
+  intent: ReturnType<typeof useMeaningIntent>;
   getDraft: () => MeaningDraft;
   apply: (choice: Choice, expected: MeaningDraft) => boolean;
 };
+type Pointer = {
+  requestId: string;
+  term: string;
+  profileId: string;
+  attempted: boolean;
+  blocked: boolean;
+  legacy?: boolean;
+  readOnly?: boolean;
+};
 const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const canonical = (s: string) => s.normalize("NFC");
+const legacyKey = (d: MeaningDraft) =>
+  `wordgrove-manual-meaning:profile:${d.profileId}:term:${encodeURIComponent(d.term.normalize("NFC"))}`;
+const key = (d: MeaningDraft) =>
+  `wordgrove-manual-meaning:v2:profile:${d.profileId}:term:${encodeURIComponent(meaningTerm(d.term))}`;
 export default function ManualMeaning(props: Props) {
-  const choiceId = useId();
-  const api = useProfileApi(),
-    current = useRef(props);
-  current.current = props;
-  const [saved, setSaved] = useState<ManualMeaningView | null | undefined>(
-      undefined,
-    ),
-    [requestId, setRequestId] = useState<string | null>(null),
-    [busy, setBusy] = useState(false),
+  const choiceId = useId(),
+    api = useProfileApi(),
+    enabled = useMeaningSuggestions();
+  const current = useRef({ props, enabled });
+  current.current = { props, enabled };
+  const [saved, setSaved] = useState<ManualMeaningView | null>(null);
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [recovery, setRecovery] = useState(false);
+  const [focusIntent, setFocusIntent] = useState<{
+    op: number;
+    draft: MeaningDraft;
+    initiator: Element | null;
+    retry: boolean;
+  } | null>(null);
+  const readButton = useRef<HTMLButtonElement>(null),
+    retryButton = useRef<HTMLButtonElement>(null),
+    firstChoice = useRef<HTMLButtonElement>(null),
+    emptyResult = useRef<HTMLSpanElement>(null);
+  const explicit = useRef(false);
   const epoch = useRef(0),
-    pending = useRef(false),
     mounted = useRef(true),
-    shownFor = useRef<MeaningDraft | null>(null),
-    firstUse = useRef<HTMLButtonElement>(null),
-    trigger = useRef<HTMLButtonElement>(null);
-  const key = (d: MeaningDraft) =>
-    `wordgrove-manual-meaning:profile:${d.profileId}:term:${encodeURIComponent(canonical(d.term))}`;
+    pending = useRef(false);
+  const pointer = useRef<Pointer | null>(null),
+    shownFor = useRef<MeaningDraft | null>(null);
+  const displayed = useRef("");
   const valid = (d: MeaningDraft, op: number) => {
-    const now = current.current.getDraft();
+    const now = current.current.props.getDraft();
     return (
       mounted.current &&
       epoch.current === op &&
+      current.current.enabled &&
+      meaningSuggestionsEnabled() &&
       now.profileId === d.profileId &&
       now.revision === d.revision &&
       now.view === d.view &&
-      canonical(now.term) === canonical(d.term)
+      now.term.normalize("NFC") === d.term.normalize("NFC") &&
+      !now.meaning.trim() &&
+      !now.blocked &&
+      !current.current.props.intent.getCurrent().composing
     );
   };
+  function stored(d: MeaningDraft, legacy = false): Pointer | null {
+    const raw = localStorage.getItem(legacy ? legacyKey(d) : key(d));
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    if (
+      !uuid.test(v.requestId) ||
+      v.profileId !== d.profileId ||
+      meaningTerm(v.term) !== meaningTerm(d.term)
+    )
+      throw new Error("Saved lookup does not match this word.");
+    return {
+      ...v,
+      legacy,
+      attempted: legacy || v.attempted === true,
+      blocked: v.blocked === true,
+    };
+  }
+  function keep(d: MeaningDraft, p: Pointer) {
+    const prior = stored(d, Boolean(p.legacy));
+    if (prior && prior.requestId !== p.requestId)
+      throw new Error("Saved lookup identity changed.");
+    p = {
+      ...p,
+      attempted: p.attempted || Boolean(prior?.attempted),
+      blocked: p.blocked || Boolean(prior?.blocked),
+      readOnly: p.readOnly || Boolean(prior?.readOnly),
+    };
+    localStorage.setItem(p.legacy ? legacyKey(d) : key(d), JSON.stringify(p));
+    pointer.current = p;
+    return p;
+  }
   function adopt(
-    value: ManualMeaningView | null,
+    v: ManualMeaningView | null,
     d: MeaningDraft,
     op: number,
-    focus = false,
+    p: Pointer,
   ) {
-    if (!valid(d, op) || current.current.getDraft().blocked) return;
+    if (!valid(d, op)) return;
     if (
-      value &&
-      (value.requestId !== requestIdRef.current ||
-        value.profileId !== d.profileId ||
-        canonical(value.term) !== canonical(d.term))
+      v &&
+      (v.requestId !== p.requestId ||
+        v.profileId !== d.profileId ||
+        meaningTerm(v.term) !== meaningTerm(d.term))
     )
-      throw new Error("Saved suggestions do not match this word/profile.");
+      throw new Error("Saved lookup does not match this word.");
+    if (v) {
+      p = {
+        ...p,
+        attempted: true,
+        blocked: true,
+        readOnly: v.state !== "reserved",
+      };
+      p = keep(d, p); // Persist observed ownership BEFORE display, including cached/legacy states.
+    }
+    pointer.current = p;
     shownFor.current = d;
-    setSaved(value);
-    if (focus)
-      requestAnimationFrame(() => {
-        if (
-          valid(d, op) &&
-          (document.activeElement === document.body ||
-            document.activeElement === trigger.current)
-        )
-          firstUse.current?.focus();
-      });
+    setSaved(v);
+    setRecovery(
+      Boolean(v ? v.state !== "succeeded" : p.attempted || p.blocked),
+    );
+    if (v?.state === "succeeded") setError("");
   }
-  const requestIdRef = useRef<string | null>(null);
+  async function readOwner(d: MeaningDraft, op: number, p: Pointer) {
+    const v = await api<ManualMeaningView | null>(
+      `manual-meaning?requestId=${p.requestId}`,
+    );
+    if (!valid(d, op)) return undefined;
+    adopt(v, d, op, p);
+    return v;
+  }
+  async function post(
+    d: MeaningDraft,
+    op: number,
+    p: Pointer,
+    automatic = false,
+  ) {
+    if (!valid(d, op) || !current.current.props.configured) return;
+    const prior = stored(d, Boolean(p.legacy));
+    if (
+      p.readOnly ||
+      prior?.readOnly ||
+      (automatic && (prior?.attempted || prior?.blocked))
+    )
+      return;
+    p = { ...p, attempted: true };
+    p = keep(d, p); // Durable attempt BEFORE POST; cancellation/lost response never grants a new attempt.
+    const value = await api<ManualMeaningView>("manual-meaning", {
+      requestId: p.requestId,
+      term: p.term,
+      consent: true,
+    });
+    adopt(value, d, op, p);
+  }
+  async function lookup(
+    d: MeaningDraft,
+    op: number,
+    intent: ReturnType<typeof useMeaningIntent>["intent"],
+  ) {
+    if (!valid(d, op)) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    let p: Pointer | null = null;
+    try {
+      const old = stored(d, true);
+      if (old) {
+        p = old;
+        const prior = await readOwner(d, op, old);
+        if (!valid(d, op)) return;
+        // Never upgrade or spend over an attempted/unknown legacy request.
+        if (!prior || prior.state !== "succeeded" || intent === null) return;
+      }
+      const id = await automaticMeaningId(d.profileId, d.term);
+      if (!valid(d, op)) return;
+      p = stored(d) ?? {
+        requestId: id,
+        term: meaningTerm(d.term),
+        profileId: d.profileId,
+        attempted: false,
+        blocked: false,
+      };
+      if (p.requestId !== id)
+        throw new Error("Saved lookup ID does not match this word.");
+      keep(d, p);
+      const value = await readOwner(d, op, p);
+      if (!valid(d, op) || value !== null) return;
+      // Re-read shared storage after GET: another row/tab may already have attempted it.
+      p = stored(d) ?? p;
+      pointer.current = p;
+      setRecovery(p.attempted || p.blocked);
+      if (
+        p.attempted ||
+        p.blocked ||
+        intent === null ||
+        !current.current.props.intent.getCurrent().active ||
+        current.current.props.intent.getCurrent().intent !== intent ||
+        !meaningSuggestionsEnabled() ||
+        !current.current.props.getDraft().meaningFocused ||
+        intent.revision !== d.revision ||
+        intent.view !== d.view ||
+        intent.term !== d.term ||
+        intent.profileId !== d.profileId ||
+        !current.current.props.configured
+      )
+        return;
+      await post(d, op, p, true);
+    } catch {
+      if (valid(d, op)) {
+        if (p) {
+          try {
+            keep(d, { ...p, blocked: true });
+          } catch {
+            /* No durable pointer means no paid POST. */
+          }
+        }
+        setRecovery(true);
+        setError(
+          "Suggestions couldn’t be confirmed. You can enter the meaning yourself.",
+        );
+      }
+    } finally {
+      if (mounted.current && epoch.current === op) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  }
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       epoch.current++;
+      pending.current = false;
     };
   }, []);
   useEffect(() => {
-    const op = ++epoch.current,
-      d = current.current.getDraft();
-    pending.current = false;
-    setBusy(false);
-    setSaved(undefined);
-    setError("");
-    shownFor.current = null;
-    requestIdRef.current = null;
-    setRequestId(null);
-    if (!d.term.trim() || d.term.length > 100 || d.meaning.trim()) return;
-    try {
-      const raw = localStorage.getItem(key(d));
-      if (!raw) return;
-      const stored = JSON.parse(raw);
-      if (
-        !uuid.test(stored.requestId) ||
-        stored.term !== canonical(d.term) ||
-        stored.profileId !== d.profileId
-      )
-        return;
-      requestIdRef.current = stored.requestId;
-      setRequestId(stored.requestId);
-      pending.current = true;
-      setBusy(true);
-      void api<ManualMeaningView | null>(
-        `manual-meaning?requestId=${stored.requestId}`,
-      )
-        .then((v) => adopt(v, d, op))
-        .catch((e) => {
-          if (valid(d, op)) setError((e as Error).message);
-        })
-        .finally(() => {
-          if (valid(d, op)) {
-            pending.current = false;
-            setBusy(false);
-          }
-        });
-    } catch {
-      setError(
-        "Saved status is unavailable. You can enter the meaning yourself.",
-      );
-    }
-    return () => {
-      epoch.current++;
-    };
-  }, [props.word, props.revision, props.view, props.profileId, api]);
-  async function read() {
-    const d = current.current.getDraft(),
-      id = requestIdRef.current;
-    if (pending.current || d.blocked || !id) return;
-    const op = ++epoch.current;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      adopt(
-        await api<ManualMeaningView | null>(`manual-meaning?requestId=${id}`),
-        d,
-        op,
-        true,
-      );
-    } catch (e) {
-      if (valid(d, op)) setError((e as Error).message);
-    } finally {
-      if (valid(d, op)) {
-        pending.current = false;
-        setBusy(false);
-      }
-    }
-  }
-  async function suggest() {
-    const d = current.current.getDraft();
+    const d = current.current.props.getDraft();
+    const identity = JSON.stringify([d.profileId, d.view, d.revision, d.term]);
     if (
-      pending.current ||
-      d.blocked ||
-      d.meaning.trim() ||
-      !d.term.trim() ||
-      d.term.length > 100
+      explicit.current &&
+      displayed.current === identity &&
+      enabled &&
+      !props.intent.composing
     )
       return;
-    if (saved && saved.state !== "reserved") return;
+    explicit.current = false;
     const op = ++epoch.current;
+    pending.current = false;
+    setBusy(false);
+    if (displayed.current !== identity || !enabled) {
+      displayed.current = identity;
+      setSaved(null);
+      setError("");
+      setRecovery(false);
+      pointer.current = null;
+      shownFor.current = null;
+    }
+    if (
+      !enabled ||
+      !props.intent.activity ||
+      props.intent.composing ||
+      !(props.intent.active || props.intent.wordActive) ||
+      d.blocked ||
+      d.meaning.trim() ||
+      !meaningTerm(d.term) ||
+      meaningTerm(d.term).length > 100
+    )
+      return;
+    const timer = setTimeout(
+      () =>
+        void lookup(d, op, props.intent.active ? props.intent.intent : null),
+      900,
+    );
+    return () => {
+      clearTimeout(timer);
+      if (epoch.current === op) epoch.current++;
+    };
+  }, [
+    props.word,
+    props.revision,
+    props.view,
+    props.profileId,
+    props.intent.activity,
+    props.intent.active,
+    props.intent.wordActive,
+    props.intent.intent,
+    props.intent.composing,
+    enabled,
+    api,
+  ]);
+  async function recover(retry = false) {
+    const d = current.current.props.getDraft(),
+      p = pointer.current;
+    if (!p || pending.current || d.blocked || d.meaning.trim()) return;
+    if (retry && (p.readOnly || (saved && saved.state !== "reserved"))) return;
+    const op = ++epoch.current;
+    explicit.current = true;
+    const initiator = document.activeElement;
+    let missing = false;
     pending.current = true;
     setBusy(true);
     setError("");
     try {
-      const id = requestIdRef.current ?? crypto.randomUUID();
-      localStorage.setItem(
-        key(d),
-        JSON.stringify({
-          requestId: id,
-          term: canonical(d.term),
-          profileId: d.profileId,
-        }),
-      );
-      requestIdRef.current = id;
-      setRequestId(id);
-      const value = await api<ManualMeaningView>("manual-meaning", {
-        requestId: id,
-        term: canonical(d.term),
-        consent: true,
-      });
-      adopt(value, d, op, true);
-    } catch (e) {
-      if (valid(d, op)) {
-        setError((e as Error).message);
-        const id = requestIdRef.current;
-        if (id)
-          try {
-            adopt(
-              await api<ManualMeaningView | null>(
-                `manual-meaning?requestId=${id}`,
-              ),
-              d,
-              op,
-            );
-          } catch {
-            /* Keep the durable ID for readback/exact retry. */
-          }
-      }
+      if (retry) await post(d, op, p);
+      else
+        missing =
+          (await readOwner(d, op, p)) === null && !pointer.current?.readOnly;
+    } catch {
+      if (valid(d, op))
+        setError(
+          "Suggestions couldn’t be confirmed. You can enter the meaning yourself.",
+        );
     } finally {
-      if (valid(d, op)) {
+      if (mounted.current && epoch.current === op) {
+        explicit.current = false;
         pending.current = false;
         setBusy(false);
+        setFocusIntent({ op, draft: d, initiator, retry: missing });
       }
     }
   }
+  useLayoutEffect(() => {
+    if (!focusIntent || busy) return;
+    setFocusIntent(null);
+    if (!valid(focusIntent.draft, focusIntent.op)) return;
+    if (
+      document.activeElement !== document.body &&
+      document.activeElement !== focusIntent.initiator
+    )
+      return;
+    const target =
+      saved?.state === "succeeded"
+        ? (firstChoice.current ?? emptyResult.current)
+        : focusIntent.retry
+          ? (retryButton.current ?? readButton.current)
+          : readButton.current;
+    target?.focus();
+  }, [busy, focusIntent, saved]);
   function use(choice: Choice) {
     const d = shownFor.current,
-      now = current.current.getDraft();
+      now = current.current.props.getDraft();
     if (
       !d ||
       pending.current ||
@@ -228,132 +376,100 @@ export default function ManualMeaning(props: Props) {
       now.revision !== d.revision ||
       now.view !== d.view ||
       now.profileId !== d.profileId ||
-      canonical(now.term) !== canonical(d.term)
+      now.term.normalize("NFC") !== d.term.normalize("NFC")
     )
       return;
-    current.current.apply(choice, d);
-  }
-  function clear() {
-    const d = current.current.getDraft();
-    if (pending.current || d.blocked) return;
-    epoch.current++;
-    try {
-      localStorage.removeItem(key(d));
-    } catch {}
-    requestIdRef.current = null;
-    setRequestId(null);
-    setSaved(undefined);
-    shownFor.current = null;
-    setError("");
+    current.current.props.apply(choice, d);
   }
   const draft = props.getDraft(),
-    locked = draft.blocked || Boolean(draft.meaning.trim()),
-    terminal =
-      (saved && saved.state !== "reserved") ||
-      (requestId && saved === undefined);
-  if (!props.word.trim() || draft.meaning.trim()) return null;
+    choices =
+      saved?.state === "succeeded" ? (saved.result?.suggestions ?? []) : [];
+  if (!enabled || !props.word.trim() || draft.meaning.trim()) return null;
+  const sameCandidate =
+    choices.length > 0 && choices.every((c) => c.term === choices[0].term);
+  const corrected =
+    sameCandidate && meaningTerm(choices[0].term) !== meaningTerm(draft.term);
   return (
     <div className="manual-meaning full-width">
-      {!terminal && (
-        <>
-          <button
-            ref={trigger}
-            type="button"
-            className="text-link"
-            disabled={
-              busy ||
-              locked ||
-              !props.configured ||
-              !props.word.trim() ||
-              props.word.length > 100
-            }
-            onClick={suggest}
-          >
-            {busy
-              ? "Getting suggestions…"
-              : props.sameLanguage
-                ? "Suggest meaning"
-                : "Suggest translation"}
-          </button>
-          {!props.sharedDisclosure && (
-            <p className="hint">
-              This optional request sends the word to OpenAI. API charges apply.
-            </p>
-          )}
-          {!props.configured && !props.sharedDisclosure && (
-            <p className="hint">
-              No server key configured. Enter the meaning yourself.
-            </p>
-          )}
-        </>
+      {busy && (
+        <span role="status" className="hint">
+          Looking up…
+        </span>
       )}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {saved?.state === "succeeded" && saved.result && (
+      {saved?.state === "succeeded" && (
         <div
           className="meaning-choices"
           role="group"
           aria-label="Meaning suggestions"
         >
-          {saved.result.suggestions.map((choice, i) => (
+          {corrected && (
+            <p className="hint">
+              Spelling: {draft.term} → {choices[0].term}
+            </p>
+          )}
+          {choices.map((choice, i) => (
             <button
               className="secondary meaning-choice"
               type="button"
               key={i}
-              ref={i === 0 ? firstUse : undefined}
+              ref={i === 0 ? firstChoice : undefined}
               aria-label={`Use ${choice.term}: ${choice.meaning}`}
               aria-describedby={`${choiceId}-${i}`}
-              disabled={busy || locked}
-              onClick={() => use(choice)}
+              disabled={busy || draft.blocked}
+              onClick={(e) => {
+                if (e.detail <= 1) use(choice);
+              }}
             >
               <span id={`${choiceId}-${i}`}>
-                {canonical(choice.term) !== canonical(draft.term) ? (
-                  <>
-                    <strong>{choice.term}</strong>
-                    <span> → {choice.meaning}</span>
-                  </>
-                ) : (
-                  <strong>{choice.meaning}</strong>
-                )}
-                {choice.hint && <small>{choice.hint}</small>}
+                {!sameCandidate &&
+                meaningTerm(choice.term) !== meaningTerm(draft.term)
+                  ? `${choice.term} — `
+                  : ""}
+                {choice.meaning}
               </span>
             </button>
           ))}
-          {!saved.result.suggestions.length && (
-            <p role="status">
-              No suggestions were returned. Enter the word and meaning yourself.
-            </p>
+          {!choices.length && (
+            <span className="hint" ref={emptyResult} tabIndex={-1}>
+              No suggestions. Enter the meaning yourself.
+            </span>
           )}
-          {saved.result.note && <p className="hint">{saved.result.note}</p>}
         </div>
       )}
-      {saved && ["unknown", "dispatched", "failed"].includes(saved.state) && (
-        <p role="status" className="hint">
-          The outcome is unconfirmed and may have been charged. Read saved
-          status; this request will not be sent again.
-        </p>
-      )}
-      {requestId && (
+      {recovery && pointer.current && (
         <div className="row wrap">
+          {saved &&
+            ["unknown", "dispatched", "failed"].includes(saved.state) && (
+              <p className="hint" role="status">
+                Lookup unconfirmed; no automatic resend.
+              </p>
+            )}
           <button
             type="button"
             className="text-link"
             disabled={busy || draft.blocked}
-            onClick={read}
+            ref={readButton}
+            onClick={() => void recover()}
           >
             Read saved suggestions
           </button>
-          <button
-            type="button"
-            className="text-link"
-            disabled={busy || draft.blocked}
-            onClick={clear}
-          >
-            Clear suggestions
-          </button>
+          {!pointer.current?.readOnly &&
+            (!saved || saved.state === "reserved") && (
+              <button
+                type="button"
+                className="text-link"
+                disabled={busy || draft.blocked || !props.configured}
+                ref={retryButton}
+                onClick={() => void recover(true)}
+              >
+                Retry same lookup
+              </button>
+            )}
         </div>
       )}
     </div>

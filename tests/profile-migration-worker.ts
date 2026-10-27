@@ -332,19 +332,15 @@ if (phase.startsWith("seed")) {
     );
   }
   if (version === 9) {
-    const { migrateManualMeanings, reserveManualMeaning, meaningJobDigest } =
+    const { migrateManualMeanings, meaningJobDigest } =
       await import("../lib/manual-meaning-store");
     const { captureLevel } = await import("../lib/level-store");
     const { reservePaidJob, dispatchPaidJob, finishPaidJob } =
       await import("../lib/lesson-store");
+    const { seedLegacyMeaning } = await import("./helpers/manual-meaning-v1");
     migrateManualMeanings(db);
     const context = captureLevel(db, pair),
-      owner = reserveManualMeaning(
-        db,
-        { requestId: randomUUID(), term: "hotel", consent: true },
-        pair,
-        context,
-      );
+      owner = seedLegacyMeaning(db, randomUUID(), "hotel", pair, context);
     const job = reservePaidJob(
       db,
       owner.id,
