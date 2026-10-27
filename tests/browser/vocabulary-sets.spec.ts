@@ -379,7 +379,7 @@ test("restored large valid pending body survives StrictMode GET failure with no 
   expect(posts).toBe(0);
 });
 
-test("stable row UUIDs isolate late meaning suggestions after removal; whole choices and one editor-level disclosure stay accessible", async ({
+test("stable row UUIDs isolate late meaning suggestions after removal; quiet whole choices and mic privacy stay accessible", async ({
   page,
   request,
 }) => {
@@ -434,8 +434,9 @@ test("stable row UUIDs isolate late meaning suggestions after removal; whole cho
   await page
     .locator(".set-editor-row")
     .first()
-    .getByRole("button", { name: "Suggest translation", exact: true })
+    .getByRole("textbox", { name: "Translation", exact: true })
     .click();
+  await expect.poll(() => calls).toBe(1);
   await page
     .getByRole("button", { name: "Remove new word 1", exact: true })
     .click();
@@ -451,9 +452,9 @@ test("stable row UUIDs isolate late meaning suggestions after removal; whole cho
   ).toHaveCount(0);
   await expect(
     page.locator(".set-add").getByText(/API charges apply/),
-  ).toHaveCount(1);
+  ).toHaveCount(0);
   await remaining
-    .getByRole("button", { name: "Suggest translation", exact: true })
+    .getByRole("textbox", { name: "Translation", exact: true })
     .click();
   await remaining
     .getByRole("button", { name: "Use survivor: той, хто вижив", exact: true })
@@ -848,9 +849,7 @@ test("numbered editor aligns Word and Meaning in desktop columns, keeps choices 
     word = row.getByRole("textbox", { name: "Word", exact: true }),
     meaning = row.getByRole("textbox", { name: "Translation", exact: true });
   await word.fill("unusal");
-  await row
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
+  await row.getByRole("textbox", { name: "Translation", exact: true }).click();
   const choice = row.getByRole("button", {
     name: "Use unusual: незвичайний",
     exact: true,
@@ -875,10 +874,73 @@ test("numbered editor aligns Word and Meaning in desktop columns, keeps choices 
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   }
-  const notice = page.locator(".set-add").getByText(/API charges apply/);
-  await expect(notice).toHaveCount(1);
-  expect((await notice.boundingBox())!.y).toBeLessThan(
-    (await word.boundingBox())!.y,
-  );
+  await expect(
+    page.locator(".set-add").getByText(/API charges apply/),
+  ).toHaveCount(0);
+  await expect(
+    row.getByRole("button", { name: "Dictate word", exact: true }),
+  ).toHaveAccessibleDescription(/may send audio/);
   expect(calls).toBe(1);
+});
+
+test("cold open-set handoff retains its one-shot pointer until a current read commits, including StrictMode replay", async ({
+  page,
+  request,
+}, testInfo) => {
+  const set = await save(request, await create(request), [
+    "handoff-one",
+    "handoff-two",
+    "handoff-three",
+  ]);
+  const profile = (await (await request.get("/api/state")).json()).profile.id;
+  await page.addInitScript(
+    ({ profile, id }) =>
+      sessionStorage.setItem(`wordgrove-open-set:${profile}`, id),
+    { profile, id: set.id },
+  );
+  let release!: () => void,
+    reads = 0,
+    writes = 0;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route(`**/api/vocabulary-set?id=${set.id}`, async (r) => {
+    reads++;
+    await gate;
+    await r.continue();
+  });
+  page.on("request", (r) => {
+    if (r.method() === "POST") writes++;
+  });
+  try {
+    await page.goto("/");
+    await nav(page, "Words").click();
+    await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
+    expect(
+      await page.evaluate(
+        (profile) => sessionStorage.getItem(`wordgrove-open-set:${profile}`),
+        profile,
+      ),
+    ).toBe(set.id);
+    release();
+    await expect(
+      page.getByRole("heading", { name: set.title, exact: true }),
+    ).toBeVisible();
+    await expect(page.locator(".set-member-list > li")).toHaveCount(3);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (profile) => sessionStorage.getItem(`wordgrove-open-set:${profile}`),
+          profile,
+        ),
+      )
+      .toBeNull();
+    expect(writes).toBe(0);
+    await testInfo.attach("cold-handoff-read-count.json", {
+      body: JSON.stringify({ reads }),
+      contentType: "application/json",
+    });
+  } finally {
+    release();
+  }
 });

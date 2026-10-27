@@ -1,9 +1,11 @@
+import { seedLegacyMeaning } from "./helpers/manual-meaning-v1";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { db, setPreferences } from "../lib/db";
 import {
   reserveManualMeaning,
+  automaticMeaningRequestId,
   manualMeaningJob,
   readManualMeaning,
   meaningJobDigest,
@@ -18,18 +20,25 @@ import {
 } from "../lib/lesson-store";
 const pair = { learning: "Czech", native: "English" } as const,
   phase = process.argv[2],
+  automatic = phase.endsWith("-auto"),
   file = join(process.env.WORDGROVE_DATA_DIR!, "manual-ids.json");
-if (phase === "seed") {
+if (phase === "seed" || phase === "seed-auto") {
   setPreferences(pair);
   const c = captureLevel(db, pair);
   setProfileLevel(db, c.profileId, "A1", c.levelRevision);
-  const ids = Array.from({ length: 4 }, () => randomUUID());
+  const ids = Array.from({ length: 4 }, (_, i) =>
+    automatic
+      ? automaticMeaningRequestId(c.profileId, `word${i}`)
+      : randomUUID(),
+  );
   ids.forEach((id, i) => {
-    const owner = reserveManualMeaning(
-      db,
-      { requestId: id, term: `word${i}`, consent: true },
-      pair,
-    );
+    const owner = automatic
+      ? reserveManualMeaning(
+          db,
+          { requestId: id, term: `word${i}`, consent: true },
+          pair,
+        )
+      : seedLegacyMeaning(db, id, `word${i}`, pair);
     if (!i) return;
     const job = reservePaidJob(
       db,
@@ -47,7 +56,7 @@ if (phase === "seed") {
         finishPaidJob(
           db,
           job.id,
-          { suggestions: [], note: "No suggestion." },
+          { suggestions: [], note: automatic ? "" : "No suggestion." },
           null,
           () => {},
         );
@@ -76,7 +85,7 @@ if (phase === "seed") {
         calls++;
         if (context.level !== "A1") throw new Error("Frozen level lost");
         return {
-          result: { suggestions: [], note: "No suggestions." },
+          result: { suggestions: [], note: automatic ? "" : "No suggestions." },
           requestId: null,
           input: 0,
           output: 0,

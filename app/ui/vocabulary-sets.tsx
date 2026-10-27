@@ -12,7 +12,7 @@ import {
   SetChangeStatus,
   type PendingSetChange,
 } from "./use-set-mutation";
-import SetWordRow, { dictationPrivacy, type SetDraftRow } from "./set-word-row";
+import SetWordRow, { type SetDraftRow } from "./set-word-row";
 import Library from "./library";
 type Summary = VocabularySet & { wordCount: number };
 const blankRow = (): SetDraftRow => ({
@@ -177,7 +177,7 @@ export default function VocabularySets(props: PanelProps) {
   const change = useSetMutation(profile, saved, () => {
     if (current.current) void openSet(current.current.id, false);
   });
-  async function openSet(id: string, restore = true) {
+  async function openSet(id: string, restore = true, consumeHandoff = false) {
     if (restore) change.invalidateFocus();
     const op = ++generation.current;
     setOpening(true);
@@ -189,6 +189,11 @@ export default function VocabularySets(props: PanelProps) {
       );
       if (!mounted.current || op !== generation.current) return;
       adopt(value);
+      if (
+        consumeHandoff &&
+        sessionStorage.getItem(`wordgrove-open-set:${profile}`) === id
+      )
+        sessionStorage.removeItem(`wordgrove-open-set:${profile}`);
       setCreate(false);
       setAddingExisting(false);
       if (value && restore) restoreRows(id);
@@ -208,8 +213,7 @@ export default function VocabularySets(props: PanelProps) {
       setTitle(sessionStorage.getItem(`wordgrove-set-title:${profile}`) || "");
       const id = sessionStorage.getItem(`wordgrove-open-set:${profile}`);
       if (id) {
-        sessionStorage.removeItem(`wordgrove-open-set:${profile}`);
-        void openSet(id);
+        void openSet(id, true, true);
       }
     } catch {}
     const release = (e: KeyboardEvent) => held.current.delete(e.key),
@@ -712,20 +716,6 @@ export default function VocabularySets(props: PanelProps) {
                 <summary>Add words</summary>
                 {addingRows && (
                   <div ref={firstNew}>
-                    {rows.length > 0 && (
-                      <>
-                        <p className="hint">{dictationPrivacy}</p>
-                        <p className="hint">
-                          Optional Suggest sends only that word to OpenAI. API
-                          charges apply.
-                        </p>
-                        {!props.state.liveConfigured && (
-                          <p className="hint">
-                            No server key configured. Enter meanings yourself.
-                          </p>
-                        )}
-                      </>
-                    )}
                     {rows.map((row, i) => (
                       <SetWordRow
                         key={row.rowId}

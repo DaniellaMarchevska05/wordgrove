@@ -1,3 +1,4 @@
+import { automaticMeaningId } from "../../lib/manual-meaning-key";
 import {
   test,
   expect,
@@ -26,6 +27,7 @@ async function setup(
       },
     });
   });
+  await page.route("**/api/manual-meaning?*", (r) => r.fulfill({ json: null }));
   return state;
 }
 function view(
@@ -40,6 +42,7 @@ function view(
   },
 ) {
   return {
+    contract: "manual-meaning-v2",
     requestId: input.requestId,
     term: input.term,
     profileId: state.profile.id,
@@ -79,7 +82,15 @@ test.afterEach(async ({ page, request }) => {
   });
 });
 
-test("manual suggestion is one explicit paid request, shows full spelling/meaning choices, and only Use plus real manual Save adds the selected word", async ({
+async function intent(form: any, quick = false) {
+  await form
+    .getByRole("textbox", {
+      name: quick ? "Translation in English" : /^(Translation|Meaning)$/,
+      exact: true,
+    })
+    .click();
+}
+test("Word pause is GET-only; empty Meaning focus makes one paid lookup and quiet choices require Use plus real manual Save", async ({
   page,
   request,
 }) => {
@@ -88,9 +99,9 @@ test("manual suggestion is one explicit paid request, shows full spelling/meanin
   const posts: any[] = [];
   let saves = 0;
   await page.route("**/api/manual-meaning", async (r) => {
-    const body = r.request().postDataJSON();
-    posts.push(body);
-    await r.fulfill({ json: view(s, body) });
+    const b = r.request().postDataJSON();
+    posts.push(b);
+    await r.fulfill({ json: view(s, b) });
   });
   page.on("request", (r) => {
     if (r.url().endsWith("/api/save")) saves++;
@@ -98,36 +109,39 @@ test("manual suggestion is one explicit paid request, shows full spelling/meanin
   const form = await open(page),
     word = form.getByRole("textbox", { name: "Word", exact: true }),
     meaning = form.getByRole("textbox", { name: "Translation", exact: true });
-  await expect(form.locator(".manual-meaning")).toHaveCount(0);
   await word.fill("cily");
-  await expect(form.locator(".manual-meaning")).toContainText(
-    "API charges apply",
-  );
+  await page.waitForTimeout(1100); // Exercise the specified debounce boundary, not provider timing.
   expect(posts).toHaveLength(0);
-  await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
+  await expect(
+    form.getByRole("button", { name: /Suggest|Read saved|Clear suggestions/ }),
+  ).toHaveCount(0);
+  await intent(form);
   await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ term: "cily", consent: true });
-  await expect(word).toHaveValue("cily");
+  await expect(meaning).toBeFocused();
   await expect(meaning).toHaveValue("");
+  await expect(word).toHaveValue("cily");
+  await expect(
+    form.getByText("Spelling: cily → čilý", { exact: true }),
+  ).toHaveCount(1);
+  await expect(form.locator(".meaning-choice").first()).toHaveText("lively");
+  await expect(
+    form.locator(".meaning-choice").first(),
+  ).toHaveAccessibleDescription("lively");
+  await expect(
+    form.locator("p").filter({
+      hasText:
+        /full of energy|awake and attentive|API charges|Browser dictation may/,
+    }),
+  ).toHaveCount(0);
+  await expect(
+    form.getByRole("button", { name: "Dictate word", exact: true }),
+  ).toHaveAccessibleDescription(/may send audio.*browser’s speech provider/);
   expect(saves).toBe(0);
-  await expect(form.locator(".meaning-choice").first()).toContainText(
-    "čilý → lively",
-  );
-  await expect(
-    form.getByRole("group", { name: "Meaning suggestions", exact: true }),
-  ).toBeVisible();
-  await expect(
-    form.getByRole("button", { name: /^Use / }).first(),
-  ).toHaveAccessibleDescription(/čilý.*lively.*full of energy/);
-
   await form.getByRole("button", { name: /^Use / }).first().click();
   await expect(word).toHaveValue("čilý");
   await expect(meaning).toHaveValue("lively");
-  await expect(form.locator(".manual-meaning")).toHaveCount(0);
-  expect(saves).toBe(0);
   await form.getByRole("button", { name: "Save word", exact: true }).click();
   await expect.poll(() => saves).toBe(1);
   const saved = (await (await request.get("/api/state")).json()).words.find(
@@ -136,30 +150,30 @@ test("manual suggestion is one explicit paid request, shows full spelling/meanin
   );
   expect(saved.translation).toBe("lively");
   expect(saved.source).toBe("manual");
-  // Only remove the new test-owned word; later spelling fixtures deliberately start without it.
   if (!s.words.some((w: any) => w.id === saved.id))
     await request.post("/api/delete", { headers, data: { id: saved.id } });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
 });
-
-test("typing a meaning while request is pending wins immediately with no per-key status fetch; exact saved result can be deliberately restored after clearing", async ({
+test("typing a meaning during lookup wins with no per-key reads; clearing can read the durable result without another paid call", async ({
   page,
   request,
 }) => {
   const s = await setup(page, request);
   let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
   let result: any = null,
     posts = 0,
     gets = 0;
   await page.route("**/api/manual-meaning", async (r) => {
     posts++;
-    const input = r.request().postDataJSON();
-    result = { ...view(s, input), state: "dispatched", result: null };
+    const b = r.request().postDataJSON();
+    result = { ...view(s, b), state: "dispatched", result: null };
     await gate;
-    result = view(s, input);
+    result = view(s, b);
     await r.fulfill({ json: result });
   });
   await page.route("**/api/manual-meaning?*", async (r) => {
@@ -172,42 +186,48 @@ test("typing a meaning while request is pending wins immediately with no per-key
       name: "Translation in English",
       exact: true,
     });
-  await word.fill("cily");
-  await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
-  await meaning.fill("my own meaning");
-  await expect(form.locator(".manual-meaning")).toHaveCount(0);
-  release();
-  await expect(meaning).toHaveValue("my own meaning");
-  expect(gets).toBe(0);
-  expect(posts).toBe(1);
-  await meaning.fill("");
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
-  expect(gets).toBe(1);
-  expect(posts).toBe(1);
-  await form.getByRole("button", { name: /^Use / }).first().click();
-  await expect(word).toHaveValue("čilý");
-  await expect(meaning).toHaveValue("lively");
+  try {
+    await word.fill("cily");
+    await intent(form, true);
+    await expect.poll(() => posts).toBe(1);
+    const count = gets;
+    await meaning.fill("my own meaning");
+    await meaning.pressSequentially(" retained");
+    release();
+    await expect(meaning).toHaveValue("my own meaning retained");
+    await expect(form.locator(".manual-meaning")).toHaveCount(0);
+    expect(gets).toBe(count);
+    expect(posts).toBe(1);
+    await meaning.fill("");
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
+    expect(gets).toBe(count + 1);
+    expect(posts).toBe(1);
+    await form.getByRole("button", { name: /^Use / }).first().click();
+    await expect(word).toHaveValue("čilý");
+    await expect(meaning).toHaveValue("lively");
+  } finally {
+    release();
+  }
   await page.keyboard.press("Escape");
 });
-
-test("Word away/back and dialog epochs reject old adoption; remount reads original owner with GET and never resends", async ({
+test("Word away/back and close/reopen reject old response adoption; fresh focus rebinds the cached owner with GET only", async ({
   page,
   request,
 }) => {
   const s = await setup(page, request);
   let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
   let result: any = null,
     posts = 0,
     gets = 0;
   await page.route("**/api/manual-meaning", async (r) => {
     posts++;
-    const input = r.request().postDataJSON();
-    result = { ...view(s, input), state: "dispatched", result: null };
+    const b = r.request().postDataJSON();
+    result = { ...view(s, b), state: "dispatched", result: null };
     await gate;
-    result = view(s, input);
+    result = view(s, b);
     await r.fulfill({ json: result });
   });
   await page.route("**/api/manual-meaning?*", async (r) => {
@@ -216,49 +236,30 @@ test("Word away/back and dialog epochs reject old adoption; remount reads origin
   });
   const form = await open(page, true),
     word = form.getByRole("textbox", { name: "Word in Czech", exact: true });
-  await word.fill("cily");
-  await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
-  await word.fill("other");
-  await word.fill("cily");
-  await expect(form.getByRole("status")).toContainText("unconfirmed");
-  release();
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add a word", exact: true }).click();
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
-  expect(posts).toBe(1);
-  expect(gets).toBeGreaterThanOrEqual(2);
-  await form
-    .getByRole("button", { name: "Clear suggestions", exact: true })
-    .click();
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
-  expect(posts).toBe(1);
+  try {
+    await word.fill("cily");
+    await intent(form, true);
+    await expect.poll(() => posts).toBe(1);
+    await word.fill("other");
+    await word.fill("cily");
+    release();
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Add a word", exact: true }).click();
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
+    await intent(form, true);
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
+    expect(posts).toBe(1);
+    expect(gets).toBeGreaterThanOrEqual(2);
+  } finally {
+    release();
+  }
   await page.keyboard.press("Escape");
 });
-
-test("held Enter and coordinate doubleclick cannot auto-Use or Save; current choices require a fresh action and pending speech blocks suggestion", async ({
+test("held Enter never auto-Uses arriving choices; a fresh choice press and coordinate doubleclick keep Save deliberate", async ({
   page,
   request,
 }) => {
-  await page.addInitScript(() => {
-    class R {
-      lang = "";
-      onresult: any;
-      onend: any;
-      onerror: any;
-      start() {
-        (window as any).meaningSpeech = this;
-      }
-      stop() {}
-      abort() {}
-    }
-    Object.defineProperty(window, "SpeechRecognition", {
-      value: R,
-      configurable: true,
-    });
-  });
   const s = await setup(page, request);
   let posts = 0,
     saves = 0;
@@ -279,20 +280,19 @@ test("held Enter and coordinate doubleclick cannot auto-Use or Save; current cho
   await word.fill("cily");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
-  const suggest = form.getByRole("button", {
-    name: "Suggest translation",
-    exact: true,
-  });
-  await expect(suggest).toBeFocused();
+  await expect(meaning).toBeFocused();
   await page.keyboard.down("Enter");
-  const use = form.getByRole("button", { name: /^Use / }).first();
-  await expect(use).toBeFocused();
+  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
+  await expect(meaning).toBeFocused();
   await page.keyboard.down("Enter");
   await page.keyboard.down("Enter");
   await expect(meaning).toHaveValue("");
   expect(saves).toBe(0);
   await page.keyboard.up("Enter");
+  await page.keyboard.press("Tab");
+  await expect(
+    form.getByRole("button", { name: /^Use / }).first(),
+  ).toBeFocused();
   await page.keyboard.down("Enter");
   await expect(meaning).toHaveValue("lively");
   await page.keyboard.down("Enter");
@@ -300,32 +300,19 @@ test("held Enter and coordinate doubleclick cannot auto-Use or Save; current cho
   await page.keyboard.up("Enter");
   await meaning.fill("");
   await word.fill("cily2");
-  const box = await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .boundingBox();
-  await page.mouse.dblclick(box!.x + box!.width / 2, box!.y + box!.height / 2, {
+  await intent(form, true);
+  const choice = form.getByRole("button", { name: /^Use / }).first();
+  await expect(choice).toBeVisible();
+  const box = (await choice.boundingBox())!;
+  await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2, {
     delay: 60,
   });
-  await expect(meaning).toHaveValue("");
+  await expect(meaning).toHaveValue("lively");
   expect(posts).toBe(2);
   expect(saves).toBe(0);
-  await form
-    .getByRole("button", { name: "Clear suggestions", exact: true })
-    .click();
-  await form.getByRole("button", { name: "Dictate word", exact: true }).click();
-  await expect(
-    form.getByRole("button", { name: "Suggest translation", exact: true }),
-  ).toBeDisabled();
-  await form.evaluate((el) =>
-    el.querySelector<HTMLButtonElement>(".manual-meaning button")!.click(),
-  );
-  expect(posts).toBe(2);
-  await form
-    .getByRole("button", { name: "Import an image or PDF", exact: true })
-    .click();
+  await page.keyboard.press("Escape");
 });
-
-test("same-language offers meaning, empty/unknown results remain terminal without automatic retry, and missing key keeps manual input free", async ({
+test("same-language empty results are terminal, unknown lookup never auto-resends and missing key leaves ordinary manual Save usable", async ({
   page,
   request,
 }) => {
@@ -334,57 +321,69 @@ test("same-language offers meaning, empty/unknown results remain terminal withou
     data: { learning: "English", native: "English" },
   });
   const s = await setup(page, request);
-  let posts = 0,
-    result: any = null;
+  let posts = 0;
+  const results = new Map<string, any>();
   await page.route("**/api/manual-meaning", async (r) => {
     posts++;
-    result = view(s, r.request().postDataJSON(), {
-      suggestions: [],
-      note: "Add context or enter the meaning yourself.",
-    });
-    await r.fulfill({ json: result });
+    const b = r.request().postDataJSON();
+    const value =
+      b.term === "unknown"
+        ? { ...view(s, b), state: "unknown", result: null }
+        : view(s, b, { suggestions: [], note: "hidden note" });
+    results.set(b.requestId, value);
+    if (b.term === "unknown") await r.abort();
+    else await r.fulfill({ json: value });
   });
-  await page.route("**/api/manual-meaning?*", async (r) =>
-    r.fulfill({ json: result }),
+  await page.route("**/api/manual-meaning?*", (r) =>
+    r.fulfill({
+      json:
+        results.get(
+          new URL(r.request().url()).searchParams.get("requestId")!,
+        ) ?? null,
+    }),
   );
   const form = await open(page),
     word = form.getByRole("textbox", { name: "Word", exact: true });
   await word.fill("bank");
-  await form
-    .getByRole("button", { name: "Suggest meaning", exact: true })
-    .click();
-  await expect(form.getByRole("status")).toContainText("No suggestions");
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
+  await intent(form);
+  await expect(
+    form.getByText("No suggestions. Enter the meaning yourself.", {
+      exact: true,
+    }),
+  ).toBeVisible();
   expect(posts).toBe(1);
+  await expect(form.getByText("hidden note")).toHaveCount(0);
+  await expect(
+    form.getByRole("button", { name: /Read|Clear|Suggest/ }),
+  ).toHaveCount(0);
   await page.reload();
   await nav(page, "Words").click();
   await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await word.fill("bank");
-  await expect(form.getByRole("status")).toContainText("No suggestions");
-  expect(posts).toBe(1);
-  await form
-    .getByRole("button", { name: "Clear suggestions", exact: true })
-    .click();
-  await word.fill("unknown");
-  await page.unroute("**/api/manual-meaning");
-  await page.route("**/api/manual-meaning", async (r) => {
-    posts++;
-    const input = r.request().postDataJSON();
-    result = { ...view(s, input), state: "unknown", result: null };
-    await r.abort();
-  });
-  await form
-    .getByRole("button", { name: "Suggest meaning", exact: true })
-    .click();
-  await expect(form.getByRole("status")).toContainText("may have been charged");
+  await intent(form);
   await expect(
-    form.getByRole("button", { name: "Suggest meaning", exact: true }),
-  ).toHaveCount(0);
+    form.getByText("No suggestions. Enter the meaning yourself.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(posts).toBe(1);
+  await word.fill("unknown");
+  await intent(form);
+  await expect(form.locator(".manual-meaning .error")).toBeVisible();
   await form
     .getByRole("button", { name: "Read saved suggestions", exact: true })
     .click();
+  await expect(
+    form.getByText("Lookup unconfirmed; no automatic resend.", { exact: true }),
+  ).toBeVisible();
+  await word.click();
+  await intent(form);
+  await page.waitForTimeout(1100);
   expect(posts).toBe(2);
+  await expect(
+    form.getByRole("button", { name: "Retry same lookup", exact: true }),
+  ).toHaveCount(0);
   await page.unroute("**/api/state");
   await setup(page, request, false);
   await page.reload();
@@ -392,102 +391,127 @@ test("same-language offers meaning, empty/unknown results remain terminal withou
   await page.getByRole("button", { name: "All words", exact: true }).click();
   await page.getByRole("button", { name: "Add words", exact: true }).click();
   await word.fill("free typing");
-  await expect(
-    form.getByRole("button", { name: "Suggest meaning", exact: true }),
-  ).toBeDisabled();
+  await intent(form);
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(2);
   await form
     .getByRole("textbox", { name: "Meaning", exact: true })
     .fill("My own definition.");
   await expect(
     form.getByRole("button", { name: "Save word", exact: true }),
   ).toBeEnabled();
-  expect(posts).toBe(2);
 });
-
-test("starting dictation or changing profile invalidates an in-flight suggestion without spending again or populating the new journey", async ({
+function speechMock() {
+  class R {
+    lang = "";
+    onresult: any;
+    onend: any;
+    onerror: any;
+    start() {
+      (window as any).pendingMeaningSpeech = this;
+    }
+    stop() {}
+    abort() {}
+  }
+  Object.defineProperty(window, "SpeechRecognition", {
+    value: R,
+    configurable: true,
+  });
+}
+test("dictation/finish alone is free; fresh Meaning focus allows lookup, while speech/profile changes reject late result adoption", async ({
   page,
   request,
 }) => {
-  await page.addInitScript(() => {
-    class R {
-      lang = "";
-      onresult: any;
-      onend: any;
-      onerror: any;
-      start() {
-        (window as any).pendingMeaningSpeech = this;
-      }
-      stop() {}
-      abort() {}
-    }
-    Object.defineProperty(window, "SpeechRecognition", {
-      value: R,
-      configurable: true,
-    });
-  });
+  await page.addInitScript(speechMock);
   await request.post("/api/profile-create", {
     headers,
     data: { learning: "Czech", native: "German", activate: false },
   });
-  const s = await setup(page, request),
-    releases: (() => void)[] = [],
+  const s = await setup(page, request);
+  let posts = 0;
+  const releases: (() => void)[] = [],
     gates = Array.from(
       { length: 2 },
       () => new Promise<void>((r) => releases.push(r)),
     );
-  let posts = 0,
-    result: any = null;
+  const results = new Map<string, any>();
   await page.route("**/api/manual-meaning", async (r) => {
     const index = posts++,
-      input = r.request().postDataJSON();
-    result = { ...view(s, input), state: "dispatched", result: null };
+      b = r.request().postDataJSON();
+    results.set(b.requestId, {
+      ...view(s, b),
+      state: "dispatched",
+      result: null,
+    });
     await gates[index];
-    result = view(s, input);
-    await r.fulfill({ json: result });
+    results.set(b.requestId, view(s, b));
+    await r.fulfill({ json: results.get(b.requestId) });
   });
-  await page.route("**/api/manual-meaning?*", async (r) =>
-    r.fulfill({ json: result }),
+  await page.route("**/api/manual-meaning?*", (r) =>
+    r.fulfill({
+      json:
+        results.get(
+          new URL(r.request().url()).searchParams.get("requestId")!,
+        ) ?? null,
+    }),
   );
   const form = await open(page),
     word = form.getByRole("textbox", { name: "Word", exact: true });
-  await word.fill("cily");
-  await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
-  await form.getByRole("button", { name: "Dictate word", exact: true }).click();
-  releases[0]();
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
-  await page.evaluate(() => {
-    const r = (window as any).pendingMeaningSpeech;
-    r.onresult({
-      results: { length: 1, 0: { isFinal: true, 0: { transcript: "new" } } },
+  try {
+    await form
+      .getByRole("button", { name: "Dictate word", exact: true })
+      .click();
+    // Focusing while speech is active must not create intent that resurfaces on end.
+    await intent(form);
+    await page.evaluate(() => {
+      const r = (window as any).pendingMeaningSpeech;
+      r.onresult({
+        results: { length: 1, 0: { isFinal: true, 0: { transcript: "cily" } } },
+      });
+      r.onend();
     });
-    r.onend();
-  });
-  await expect(word).toHaveValue("cily new");
-  await word.fill("cily2");
-  await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
-  await page
-    .getByRole("group", { name: "Learning profiles", exact: true })
-    .getByRole("button", { name: "Czech · meanings in German", exact: true })
-    .click();
-  releases[1]();
-  await expect(
-    form.getByRole("textbox", { name: "Word", exact: true }),
-  ).toHaveValue("");
-  await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
-  expect(posts).toBe(2);
+    await expect(word).toHaveValue("cily");
+    await page.waitForTimeout(1100);
+    expect(posts).toBe(0);
+    await word.click();
+    await intent(form);
+    await expect.poll(() => posts).toBe(1);
+    await form
+      .getByRole("button", { name: "Dictate word", exact: true })
+      .click();
+    releases[0]();
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
+    await page.evaluate(() => {
+      const r = (window as any).pendingMeaningSpeech;
+      r.onresult({
+        results: { length: 1, 0: { isFinal: true, 0: { transcript: "new" } } },
+      });
+      r.onend();
+    });
+    await expect(word).toHaveValue("cily new");
+    await page.waitForTimeout(1100);
+    expect(posts).toBe(1);
+    await word.click();
+    await intent(form);
+    await expect.poll(() => posts).toBe(2);
+    await page
+      .getByRole("button", { name: "Czech · meanings in German", exact: true })
+      .click();
+    releases[1]();
+    await expect(word).toHaveValue("");
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
+    expect(posts).toBe(2);
+  } finally {
+    releases.forEach((r) => r());
+  }
 });
-
-test("Use and an immediate same-turn manual Save read the selected Word and meaning atomically, with no old draft fields", async ({
+test("Use plus same-turn explicit submit reads current candidate atomically; real fresh Save remains validated by the separate flow", async ({
   page,
   request,
 }, testInfo) => {
   const s = await setup(page, request);
   let saved: any = null;
-  await page.route("**/api/manual-meaning", async (r) =>
+  await page.route("**/api/manual-meaning", (r) =>
     r.fulfill({ json: view(s, r.request().postDataJSON()) }),
   );
   await page.route("**/api/save", async (r) => {
@@ -498,18 +522,16 @@ test("Use and an immediate same-turn manual Save read the selected Word and mean
   await form
     .getByRole("textbox", { name: "Word in Czech", exact: true })
     .fill("cily");
-  await form
-    .getByRole("button", { name: "Suggest translation", exact: true })
-    .click();
+  await intent(form, true);
   await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   const native = await form.evaluate((el) => {
-    const node = el.querySelector<HTMLFormElement>("form")!;
-    const invalid: string[] = [];
+    const node = el.querySelector<HTMLFormElement>("form")!,
+      invalid: string[] = [];
     node.addEventListener(
       "invalid",
-      (event) =>
+      (e) =>
         invalid.push(
-          (event.target as HTMLInputElement).labels?.[0]?.textContent?.trim() ??
+          (e.target as HTMLInputElement).labels?.[0]?.textContent?.trim() ??
             "input",
         ),
       true,
@@ -517,9 +539,7 @@ test("Use and an immediate same-turn manual Save read the selected Word and mean
     el.querySelector<HTMLButtonElement>("button.meaning-choice")!.click();
     const valid = node.checkValidity();
     node.requestSubmit();
-    // Exercise the synchronous submit handler before React commits field DOM values;
-    // requestSubmit would stop at native required-field validation of that old DOM.
-    el.querySelector<HTMLFormElement>("form")!.dispatchEvent(
+    node.dispatchEvent(
       new Event("submit", { bubbles: true, cancelable: true }),
     );
     return { valid, invalid };
@@ -533,4 +553,399 @@ test("Use and an immediate same-turn manual Save read the selected Word and mean
   expect(saved.words).toEqual([
     { term: "čilý", translation: "lively", example: "", part: "word" },
   ]);
+});
+
+test("explicit Read/Retry recover focus only after commit, preserve exact payload and never turn failed automatic lookup into a hidden resend", async ({
+  page,
+  request,
+}) => {
+  const s = await setup(page, request);
+  let gets = 0,
+    readOK = false,
+    release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let holdNavigation = false,
+    releaseNavigation!: () => void;
+  const navigationGate = new Promise<void>((r) => {
+    releaseNavigation = r;
+  });
+  const bodies: string[] = [];
+  await page.route("**/api/manual-meaning?*", async (r) => {
+    gets++;
+    if (holdNavigation) await navigationGate;
+    if (gets === 1 || readOK) await r.fulfill({ json: null });
+    else {
+      await gate;
+      await r.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+  });
+  await page.route("**/api/manual-meaning", async (r) => {
+    bodies.push(r.request().postData()!);
+    await r.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  const form = await open(page, true),
+    word = form.getByRole("textbox", { name: "Word in Czech", exact: true }),
+    meaning = form.getByRole("textbox", {
+      name: "Translation in English",
+      exact: true,
+    });
+  try {
+    await word.fill("recovery");
+    await intent(form, true);
+    await expect.poll(() => bodies.length).toBe(1);
+    await expect(form.locator(".manual-meaning .error")).toBeVisible();
+    await page.keyboard.press("Tab");
+    const read = form.getByRole("button", {
+      name: "Read saved suggestions",
+      exact: true,
+    });
+    await expect(read).toBeFocused();
+    await page.keyboard.down("Enter");
+    await expect(read).toBeDisabled();
+    release();
+    await expect(read).toBeFocused();
+    await expect(read).toBeEnabled();
+    const count = gets;
+    await page.keyboard.down("Enter");
+    expect(gets).toBe(count);
+    expect(bodies).toHaveLength(1);
+    await page.keyboard.up("Enter");
+    readOK = true;
+    await page.keyboard.down("Enter");
+    const retry = form.getByRole("button", {
+      name: "Retry same lookup",
+      exact: true,
+    });
+    await expect(retry).toBeFocused();
+    await page.keyboard.up("Enter");
+    await page.keyboard.down("Enter");
+    await expect(read).toBeFocused();
+    await page.keyboard.down("Enter");
+    expect(bodies).toHaveLength(2);
+    await page.keyboard.up("Enter");
+    expect(bodies[1]).toBe(bodies[0]);
+    await meaning.click();
+    await page.waitForTimeout(1100);
+    expect(bodies).toHaveLength(2);
+    // An initiated read that finishes after navigation must not steal the new page's focus.
+    holdNavigation = true;
+    await read.click();
+    await expect(read).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await nav(page, "Words").click();
+    await page.getByRole("button", { name: "All words", exact: true }).click();
+    const search = page.getByRole("textbox", {
+      name: "Search words",
+      exact: true,
+    });
+    await search.fill("reading");
+    const finished = page.waitForResponse((r) =>
+      r.url().includes("/api/manual-meaning?"),
+    );
+    releaseNavigation();
+    await (await finished).finished();
+    await expect(search).toBeFocused();
+  } finally {
+    release();
+    releaseNavigation();
+  }
+});
+test("observed unknown/succeeded owners remain durably read-only after GET-null, fresh focus and reopen; no-pointer errors show no dead recovery actions", async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const s = await setup(page, request);
+  const successId = await automaticMeaningId(s.profile.id, "observed-success");
+  let successSeen = false;
+  let posts = 0,
+    reads = 0;
+  await page.route("**/api/manual-meaning", async (r) => {
+    posts++;
+    await r.fulfill({ json: view(s, r.request().postDataJSON()) });
+  });
+  await page.route("**/api/manual-meaning?*", async (r) => {
+    reads++;
+    const id = new URL(r.request().url()).searchParams.get("requestId");
+    if (id === successId && !successSeen) {
+      successSeen = true;
+      await r.fulfill({
+        json: view(
+          s,
+          { requestId: id, term: "observed-success" },
+          { suggestions: [], note: "" },
+        ),
+      });
+      return;
+    }
+    await r.fulfill({
+      json:
+        reads === 1
+          ? {
+              ...view(s, { requestId: id, term: "observed" }),
+              state: "unknown",
+              result: null,
+            }
+          : null,
+    });
+  });
+  const form = await open(page, true),
+    word = form.getByRole("textbox", { name: "Word in Czech", exact: true });
+  await word.fill("observed");
+  await expect(
+    form.getByText("Lookup unconfirmed; no automatic resend.", { exact: true }),
+  ).toBeVisible();
+  const flag = await page.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem(
+        Object.keys(localStorage).find((k) => k.includes("manual-meaning:v2"))!,
+      )!,
+    ),
+  );
+  expect(flag).toMatchObject({
+    attempted: true,
+    blocked: true,
+    readOnly: true,
+  });
+  await intent(form, true);
+  await expect.poll(() => reads).toBe(2);
+  expect(posts).toBe(0);
+  await expect(
+    form.getByRole("button", { name: "Retry same lookup", exact: true }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add a word", exact: true }).click();
+  await intent(form, true);
+  await expect.poll(() => reads).toBe(3);
+  expect(posts).toBe(0);
+  await word.fill("observed-success");
+  await expect(
+    form.getByText("No suggestions. Enter the meaning yourself.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await intent(form, true);
+  await expect(
+    form.getByRole("button", { name: "Read saved suggestions", exact: true }),
+  ).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Retry same lookup", exact: true }),
+  ).toHaveCount(0);
+  expect(posts).toBe(0);
+  for (const failure of ["crypto", "legacy", "storage"]) {
+    const context = await browser.newContext({ baseURL });
+    const isolated = await context.newPage();
+    let calls = 0;
+    try {
+      await setup(isolated, request);
+      await isolated.addInitScript(
+        ({ failure, profile }) => {
+          if (failure === "crypto")
+            Object.defineProperty(crypto, "subtle", { value: undefined });
+          if (failure === "legacy")
+            localStorage.setItem(
+              `wordgrove-manual-meaning:profile:${profile}:term:broken`,
+              "{",
+            );
+          if (failure === "storage") {
+            const original = Storage.prototype.setItem;
+            Storage.prototype.setItem = function (k, v) {
+              if (k.includes("wordgrove-manual-meaning"))
+                throw new Error("denied");
+              original.call(this, k, v);
+            };
+          }
+        },
+        { failure, profile: s.profile.id },
+      );
+      await isolated.route("**/api/manual-meaning**", async (r) => {
+        calls++;
+        await r.fulfill({ json: null });
+      });
+      const f = await open(isolated, true);
+      await f
+        .getByRole("textbox", { name: "Word in Czech", exact: true })
+        .fill("broken");
+      await intent(f, true);
+      await expect(f.locator(".manual-meaning .error")).toBeVisible();
+      await expect(
+        f.getByRole("button", {
+          name: /Read saved suggestions|Retry same lookup/,
+        }),
+      ).toHaveCount(0);
+      expect(calls).toBe(0);
+      await f
+        .getByRole("textbox", { name: "Translation in English", exact: true })
+        .fill("typed fallback");
+      await expect(
+        f.getByRole("button", { name: "Save word", exact: true }),
+      ).toBeEnabled();
+    } finally {
+      await context.close();
+    }
+  }
+});
+test("restoring a hundred rows, IME and setting changes never arm paid lookup; fresh restored Meaning focus does and off cancels pending intent", async ({
+  page,
+  request,
+}) => {
+  const s = await setup(page, request);
+  const created = await request.post("/api/vocabulary-set-mutate", {
+    headers,
+    data: {
+      operation: "create",
+      title: `Restored ${crypto.randomUUID()}`,
+      requestId: crypto.randomUUID(),
+    },
+  });
+  const set = (await created.json()).current;
+  await page.addInitScript(
+    ({ profile, setId }) => {
+      sessionStorage.setItem(
+        `wordgrove-set-draft:${profile}:${setId}`,
+        JSON.stringify(
+          Array.from({ length: 100 }, (_, i) => ({
+            rowId: crypto.randomUUID(),
+            term: `restored${i}`,
+            translation: "",
+            example: "",
+            part: "word",
+          })),
+        ),
+      );
+    },
+    { profile: s.profile.id, setId: set.id },
+  );
+  let posts = 0,
+    gets = 0;
+  await page.route("**/api/manual-meaning?*", async (r) => {
+    gets++;
+    await r.fulfill({ json: null });
+  });
+  await page.route("**/api/manual-meaning", async (r) => {
+    posts++;
+    await r.fulfill({ json: view(s, r.request().postDataJSON()) });
+  });
+  await page.goto("/");
+  await nav(page, "Words").click();
+  await page
+    .getByRole("button", { name: `Open ${set.title}`, exact: true })
+    .click();
+  await expect(page.locator(".set-editor-row")).toHaveCount(100);
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(0);
+  expect(gets).toBe(0);
+  const first = page.locator(".set-editor-row").first(),
+    m = first.getByRole("textbox", { name: "Translation", exact: true });
+  await m.click();
+  await m.dispatchEvent("compositionstart");
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(0);
+  await m.dispatchEvent("compositionend");
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(0);
+  await first.getByRole("textbox", { name: "Word", exact: true }).click();
+  await m.click();
+  await page.evaluate(() => {
+    localStorage.setItem("wordgrove-automatic-meanings", "off");
+    window.dispatchEvent(new Event("wordgrove-automatic-meanings-changed"));
+  });
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const toggle = page.getByRole("checkbox", {
+    name: "Suggestions on",
+    exact: true,
+  });
+  await expect(toggle).not.toBeChecked();
+  await expect(
+    page.getByText(/New lookups are paid; saved suggestions are reused/),
+  ).toHaveCount(1);
+  await toggle.check();
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(0);
+  await nav(page, "Words").click();
+  await page
+    .getByRole("button", { name: `Open ${set.title}`, exact: true })
+    .click();
+  await expect(page.locator(".set-editor-row")).toHaveCount(100);
+  await page.waitForTimeout(1100);
+  expect(posts).toBe(0);
+  await page
+    .locator(".set-editor-row")
+    .first()
+    .getByRole("textbox", { name: "Translation", exact: true })
+    .click();
+  await expect.poll(() => posts).toBe(1);
+});
+
+test("two tabs reuse one deterministic request and observed in-flight owner; GET-only revisit shares choices with no additional paid attempt", async ({
+  page,
+  context,
+  request,
+}) => {
+  const s = await setup(page, request);
+  let posts = 0,
+    result: any = null,
+    release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const attach = async (target: Page) => {
+    await setup(target, request);
+    await target.route("**/api/manual-meaning?*", (r) =>
+      r.fulfill({ json: result }),
+    );
+    await target.route("**/api/manual-meaning", async (r) => {
+      posts++;
+      const b = r.request().postDataJSON();
+      expect(b.requestId).toBe(await automaticMeaningId(s.profile.id, b.term));
+      result = { ...view(s, b), state: "dispatched", result: null };
+      await gate;
+      result = view(s, b);
+      await r.fulfill({ json: result });
+    });
+  };
+  await attach(page);
+  const first = await open(page, true);
+  await first
+    .getByRole("textbox", { name: "Word in Czech", exact: true })
+    .fill("shared");
+  await intent(first, true);
+  await expect.poll(() => posts).toBe(1);
+  const other = await context.newPage();
+  try {
+    await attach(other);
+    const second = await open(other, true);
+    await second
+      .getByRole("textbox", { name: "Word in Czech", exact: true })
+      .fill("shared");
+    await intent(second, true);
+    await expect(
+      second.getByText("Lookup unconfirmed; no automatic resend.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(posts).toBe(1);
+    release();
+    await expect(first.getByRole("button", { name: /^Use / })).toHaveCount(2);
+    await second
+      .getByRole("textbox", { name: "Word in Czech", exact: true })
+      .click();
+    await intent(second, true);
+    await expect(second.getByRole("button", { name: /^Use / })).toHaveCount(2);
+    expect(posts).toBe(1);
+    await expect(
+      second.getByRole("textbox", {
+        name: "Translation in English",
+        exact: true,
+      }),
+    ).toHaveValue("");
+  } finally {
+    release();
+    await other.close();
+  }
 });

@@ -1,15 +1,17 @@
 "use client";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
+import { useMeaningIntent } from "./meaning-preferences";
 import { meaningLabel } from "./types";
 import { useProfileApi } from "./profile-context";
 
 import { useEffect, useRef, useState, useId } from "react";
-import { WordMic, useWordDictation, dictationPrivacy } from "./word-dictation";
+import { WordMic, useWordDictation } from "./word-dictation";
 import { Plus, X } from "lucide-react";
 import { type PanelProps } from "./types";
 
 export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
   const api = useProfileApi();
+  const suggestions = useMeaningIntent();
   const wordId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const wordField = useRef<HTMLInputElement>(null);
@@ -38,11 +40,15 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
     state.preferences.learning,
     wordField,
     (value) => {
+      suggestions.invalidate();
       changeTerm(value);
     },
     () => pending.current,
   );
   const dictating = speech.listening || speech.finalizing;
+  useEffect(() => {
+    if (dictating) suggestions.invalidate();
+  }, [dictating]);
   function changeTerm(value: string) {
     draft.current.term = value;
     revisionRef.current++;
@@ -57,11 +63,15 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
       view: viewRef.current,
       profileId: state.profile.id,
       blocked: pending.current || speech.isActive(),
+      meaningFocused:
+        typeof document !== "undefined" &&
+        document.activeElement === meaningField.current,
     };
   }
 
   function close() {
     if (pending.current) return;
+    suggestions.invalidate();
     viewRef.current++;
     setOpen(false);
     speech.cancel();
@@ -71,6 +81,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
     if (pending.current || speech.isActive()) return;
     const { term, translation, example } = draft.current;
     if (!term.trim() || term.length > 100 || !translation.trim()) return;
+    suggestions.invalidate();
     pending.current = true;
     setBusy(true);
     setError("");
@@ -163,7 +174,14 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
                 required
                 maxLength={100}
                 value={term}
-                onChange={(e) => changeTerm(e.target.value)}
+                onChange={(e) => {
+                  suggestions.editWord(e.target.value);
+                  changeTerm(e.target.value);
+                }}
+                onFocus={suggestions.focusWord}
+                onBlur={suggestions.blurWord}
+                onCompositionStart={suggestions.compositionStart}
+                onCompositionEnd={suggestions.compositionEnd}
                 readOnly={busy || dictating}
               />
               <WordMic speech={speech} disabled={busy} />
@@ -174,7 +192,6 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
               {speech.finalizing ? "Finishing dictation…" : "Listening…"}
             </p>
           )}
-          <p className="hint">{dictationPrivacy}</p>
           {speech.error && <p role="status">{speech.error}</p>}
           {term.length > 100 && (
             <p className="silver-error" role="alert">
@@ -189,7 +206,12 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
               maxLength={200}
               ref={meaningField}
               value={translation}
+              onFocus={() => suggestions.focusMeaning(meaningDraft())}
+              onBlur={suggestions.blurMeaning}
+              onCompositionStart={suggestions.compositionStart}
+              onCompositionEnd={suggestions.compositionEnd}
               onChange={(e) => {
+                suggestions.editMeaning();
                 draft.current.translation = e.target.value;
                 revisionRef.current++;
                 setRevision(revisionRef.current);
@@ -200,6 +222,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
           </label>
           {open && (
             <ManualMeaning
+              intent={suggestions}
               word={term}
               revision={revision}
               view={viewRef.current}
@@ -225,6 +248,7 @@ export default function QuickAdd({ state, refresh, notify, go }: PanelProps) {
                   term: choice.term,
                   translation: choice.meaning,
                 };
+                suggestions.invalidate();
                 revisionRef.current++;
                 setRevision(revisionRef.current);
                 setTerm(choice.term);
