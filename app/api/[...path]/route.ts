@@ -1,3 +1,4 @@
+import { ImportFailure } from "@/lib/import-errors";
 import { plainImportPreview } from "@/lib/import-review";
 import {
   generateExample,
@@ -692,6 +693,11 @@ async function handle(request: Request, mutation: boolean) {
     if (error instanceof ProfileChangedError)
       return reply(
         { error: error.message, code: "PROFILE_CHANGED" },
+        error.status,
+      );
+    if (error instanceof ImportFailure)
+      return reply(
+        { error: error.message, code: error.code, stage: error.stage },
         error.status,
       );
     if (error instanceof HttpError)

@@ -1,3 +1,8 @@
+import {
+  ImportFailure,
+  classifyImportError,
+  reportImportDiagnostic,
+} from "./import-errors";
 import { levelGuidance, type LevelSnapshot } from "./learning-level";
 import { ChatOpenAI } from "@langchain/openai";
 import {
@@ -8,7 +13,7 @@ import {
 import type { Preferences } from "./validation";
 import {
   reviewedExtractionSchema,
-  validateReviewedExtraction,
+  prepareReviewedExtraction,
 } from "./import-review";
 import { recordUsage } from "./observability";
 import { HttpError } from "./security";
@@ -42,6 +47,7 @@ export async function extractWords(
   let ok = false;
   let input = 0;
   let output = 0;
+  let stage: "provider" | "response" = "provider";
   try {
     const model = chatModel(2400).withStructuredOutput(
       reviewedExtractionSchema,
@@ -91,22 +97,37 @@ export async function extractWords(
       ],
       { signal: AbortSignal.timeout(30_000) },
     );
+    stage = "response";
     input = (result.raw as AIMessage).usage_metadata?.input_tokens || 0;
     output = (result.raw as AIMessage).usage_metadata?.output_tokens || 0;
     const raw = result.raw as AIMessage;
+    if (
+      raw.additional_kwargs?.refusal ||
+      raw.response_metadata?.finish_reason === "content_filter"
+    )
+      throw new ImportFailure("IMPORT_RESPONSE_REFUSED", "response");
     if (
       raw.response_metadata?.finish_reason &&
       !["stop", "tool_calls"].includes(
         String(raw.response_metadata.finish_reason),
       )
     )
-      throw new HttpError(
-        502,
-        "Import was truncated or refused. No partial suggestions were saved.",
-      );
-    const parsed = validateReviewedExtraction(result.parsed);
+      throw new ImportFailure("IMPORT_RESPONSE_TRUNCATED", "response");
+    if (result.parsed == null)
+      throw new ImportFailure("IMPORT_RESPONSE_UNUSABLE", "response");
+    const prepared = prepareReviewedExtraction(result.parsed);
+    for (const diagnostic of prepared.diagnostics)
+      reportImportDiagnostic("assessment", diagnostic.code, diagnostic.row);
     ok = true;
-    return parsed.words;
+    return prepared.words;
+  } catch (error) {
+    // Preserve the existing local missing-key guard without classifying it as
+    // a provider rejection; no provider request was made in that case.
+    if (error instanceof HttpError && !(error instanceof ImportFailure))
+      throw error;
+    const failure = classifyImportError(error, stage);
+    reportImportDiagnostic(failure.stage, failure.code);
+    throw failure;
   } finally {
     await recordUsage(
       "extraction",
