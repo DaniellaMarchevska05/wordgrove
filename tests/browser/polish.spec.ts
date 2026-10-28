@@ -258,7 +258,7 @@ test("skill errors retry into grouped observations; saved-lesson and definition 
     page.getByRole("button", { name: "Start 2-word lesson", exact: true }),
   ).toBeEnabled();
 });
-test("Speak keeps both mobile actions visible and cancels old playback; confirmed audio feedback survives stale status without a busy lock", async ({
+test("Write a sentence keeps both mobile actions visible and cancels old playback; confirmed audio feedback survives stale status without a busy lock", async ({
   page,
   request,
 }) => {

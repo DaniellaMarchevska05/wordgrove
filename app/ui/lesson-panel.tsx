@@ -558,7 +558,7 @@ export default function LessonPanel(props: PanelProps) {
                       className="silver-link"
                       onClick={() => go("Speaking")}
                     >
-                      Open Speak for a browser transcript · lesson stays saved
+                      Write a sentence · lesson stays saved
                     </button>
                   )}
                   {step.kind === "order" && (

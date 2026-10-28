@@ -183,14 +183,11 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
   return (
     <section className="speak-page">
       <div className="page-heading">
-        <button className="silver-link" onClick={() => go("Tutor")}>
-          Back to Talk
+        <button className="silver-link" onClick={() => go("Review")}>
+          Back to Practice
         </button>
-        <h1>Sentence practice</h1>
-        <p>
-          A quick sentence drill. Type or dictate one sentence using a saved
-          word.
-        </p>
+        <h1>Write a sentence</h1>
+        <p>One saved word in your own sentence.</p>
       </div>
       {!word ? (
         <div className="empty">

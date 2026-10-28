@@ -13,7 +13,7 @@ test.beforeEach(async ({ page, request }) => {
 });
 test.afterEach(() => expect(pageErrors).toEqual([]));
 async function go(page: Page, name: string) {
-  if (name === "Speak") return openSentencePractice(page);
+  if (name === "Write a sentence") return openSentencePractice(page);
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
@@ -263,7 +263,7 @@ test("mobile navigation, manual entry, keyboard dialogs and speech typed fallbac
   await expect(
     page.getByRole("heading", { name: "art", exact: true }),
   ).toBeVisible();
-  await go(page, "Speak");
+  await go(page, "Write a sentence");
   await expect(
     page.getByText("Microphone unavailable. Type your sentence instead.", {
       exact: false,
@@ -315,7 +315,7 @@ test("speech permission error is recoverable with typed fallback (mock browser s
     });
   });
   await page.goto("/");
-  await go(page, "Speak");
+  await go(page, "Write a sentence");
   await page.getByRole("button", { name: "Use microphone" }).click();
   await expect(page.locator(".error[role=alert]")).toContainText(
     "Microphone permission was declined",
@@ -565,7 +565,13 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
     path: "test-artifacts/pippa-practice-mobile.png",
     fullPage: true,
   });
-  for (const tab of ["Words", "Speak", "Tutor", "Progress", "Practice"]) {
+  for (const tab of [
+    "Words",
+    "Write a sentence",
+    "Tutor",
+    "Progress",
+    "Practice",
+  ]) {
     await go(page, tab);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -607,7 +613,7 @@ test("browser transcript edits become typed; exact lost-response retry and saved
     });
   });
   await page.goto("/");
-  await go(page, "Speak");
+  await go(page, "Write a sentence");
   await page
     .getByLabel("Practice word", { exact: false })
     .selectOption({ label: "nurture" });
@@ -670,7 +676,7 @@ test("one-word learner can recover expired expression prompt without losing same
     },
   });
   await page.goto("/");
-  await go(page, "Speak");
+  await go(page, "Write a sentence");
   await expect(
     page.getByLabel("Practice word", { exact: false }).locator("option"),
   ).toHaveCount(1);

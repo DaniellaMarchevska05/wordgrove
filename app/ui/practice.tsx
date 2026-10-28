@@ -350,6 +350,12 @@ export default function Practice(
                   </button>
                 </>
               )}
+              <details className="practice-more">
+                <summary>More practice</summary>
+                <button className="silver-link" onClick={() => go("Speaking")}>
+                  Write a sentence
+                </button>
+              </details>
             </div>
           ) : done ? (
             <div className="practice-ready" role="status">
