@@ -88,8 +88,8 @@ export default function Settings({
           </label>
         </div>
         <p className="hint">
-          Library, due words and progress follow this pair. Other language
-          collections stay saved. Sample fixtures support English → Ukrainian.
+          Your words and progress follow these languages. Other collections stay
+          saved.
         </p>
         {error && (
           <p className="error" role="alert">
@@ -137,11 +137,7 @@ export default function Settings({
           <LockKeyhole />
         </span>
         <h2>Local data & live AI</h2>
-        <p>
-          Vocabulary, schedules, XP and tutor conversations are stored in local
-          SQLite files. This is a single-user app bound to 127.0.0.1, with no
-          accounts or public deployment support.
-        </p>
+        <p>Your words and progress stay on this device.</p>
         <p>
           <strong>
             {state.liveConfigured
@@ -153,12 +149,19 @@ export default function Settings({
           and incur API charges.
         </p>
         <p className="hint">{dictationPrivacy}</p>
-        <p className="hint">
-          Set OPENAI_API_KEY in .env.local on the server to enable live AI. The
-          key is never sent to the browser. Optional Langfuse exports
-          operational metadata only. Local conversation/source content is
-          private data; protect your device and backups.
-        </p>
+        <details className="settings-details">
+          <summary>Server setup and data storage</summary>
+          <p className="hint">
+            Single-user app at 127.0.0.1. Vocabulary, schedules, XP and Tutor
+            conversations are stored in local SQLite files.
+          </p>
+          <p className="hint">
+            Set OPENAI_API_KEY in .env.local on the server to enable live AI.
+            The key is never sent to the browser. Optional Langfuse exports
+            operational metadata only. Local conversation/source content is
+            private data; protect your device and backups.
+          </p>
+        </details>
       </section>
       <section className="card">
         <div className="section-heading">
@@ -171,46 +174,49 @@ export default function Settings({
           {inputTokens.toLocaleString()} input tokens ·{" "}
           {outputTokens.toLocaleString()} output tokens · no estimated price
         </p>
-        {state.usage.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Operation / model</th>
-                  <th>Tokens in / out</th>
-                  <th>Latency</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {state.usage.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      {u.operation}
-                      <small className="block quiet">{u.model}</small>
-                    </td>
-                    <td>
-                      {u.input_tokens} / {u.output_tokens}
-                    </td>
-                    <td>{u.latency} ms</td>
-                    <td>{u.success ? "Complete" : "Failed"}</td>
+        <details className="settings-details">
+          <summary>View call history</summary>
+          {state.usage.length ? (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Operation / model</th>
+                    <th>Tokens in / out</th>
+                    <th>Latency</th>
+                    <th>Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty compact">
-            <p>
-              No paid API calls recorded. Demo practice never calls a model.
-            </p>
-          </div>
-        )}
-        <p className="hint">
-          Usage is local operational history, not a billing statement. Failed
-          calls may have provider charges. Transcription duration billing is not
-          represented by token counters.
-        </p>
+                </thead>
+                <tbody>
+                  {state.usage.map((u) => (
+                    <tr key={u.id}>
+                      <td>
+                        {u.operation}
+                        <small className="block quiet">{u.model}</small>
+                      </td>
+                      <td>
+                        {u.input_tokens} / {u.output_tokens}
+                      </td>
+                      <td>{u.latency} ms</td>
+                      <td>{u.success ? "Complete" : "Failed"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="empty compact">
+              <p>
+                No paid API calls recorded. Demo practice never calls a model.
+              </p>
+            </div>
+          )}
+          <p className="hint">
+            Usage is local operational history, not a billing statement. Failed
+            calls may have provider charges. Transcription duration billing is
+            not represented by token counters.
+          </p>
+        </details>
       </section>
     </>
   );

@@ -58,6 +58,7 @@ export default function SetLessonPanel(props: PanelProps) {
       () => handoff?.wordIds ?? words.slice(0, 10).map((w) => w.id),
     ),
     [name, setName] = useState(handoff?.name ?? ""),
+    [nameOpen, setNameOpen] = useState(Boolean(handoff?.name)),
     [mode, setMode] = useState<"free" | "live">("free");
   // A named-set handoff is an explicit frozen option bank, not a library filter.
   // Keep its original options even when the learner deselects an item.
@@ -627,23 +628,7 @@ export default function SetLessonPanel(props: PanelProps) {
       ) : !lesson ? (
         <div className="set-selection">
           <h2>Learn a vocabulary set</h2>
-          <p>
-            See the full list, match meanings, then work through the whole
-            worksheet together.
-          </p>
-          <label>
-            Lesson name (optional)
-            <input
-              maxLength={80}
-              value={name}
-              disabled={busy}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <p>
-            {selected.length}/20 selected. Selection order is saved with this
-            lesson.
-          </p>
+          <p>Match definitions, fill a worksheet, then read and discuss.</p>
           {handoffMissing && (
             <p role="alert">
               A selected word is no longer available. Your selection has not
@@ -657,7 +642,8 @@ export default function SetLessonPanel(props: PanelProps) {
             </p>
           )}
           <details className="lesson-word-options" open={!handoff}>
-            <summary>Selected words ({selected.length})</summary>
+            <summary>Selected words ({selected.length}/20)</summary>
+            <p className="hint">Selection order is saved with this lesson.</p>
             <div className="set-select-list">
               {selectionWords.map((w) => (
                 <label key={w.id}>
@@ -704,6 +690,22 @@ export default function SetLessonPanel(props: PanelProps) {
               <option value="live">Live AI · one paid content request</option>
             </select>
           </label>
+          <details
+            className="lesson-name-options"
+            open={nameOpen}
+            onToggle={(event) => setNameOpen(event.currentTarget.open)}
+          >
+            <summary>Name this lesson (optional)</summary>
+            <label>
+              Lesson name (optional)
+              <input
+                maxLength={80}
+                value={name}
+                disabled={busy}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+          </details>
           <div className="set-definitions">
             <p>
               Matching uses {pair.learning} definitions. Translations appear in

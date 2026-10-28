@@ -2,9 +2,33 @@
 import type { PanelProps } from "./types";
 import SkillProgress from "./skill-progress";
 import Pippa from "./pippa";
+import { ArrowRight } from "lucide-react";
 
 export default function ProgressPanel(props: PanelProps) {
   const { progress, companion, preferences } = props.state;
+  const weekAnswers = progress.activity.reduce(
+    (total, day) => total + day.count,
+    0,
+  );
+  const nextRecall = [
+    { id: "embroidery", name: "Embroidered scarf", target: 1 },
+    { id: "satchel", name: "Book satchel", target: 5 },
+    { id: "ribbon", name: "Ribbon bonnet", target: 15 },
+  ].find(
+    (reward) =>
+      !companion.available.includes(
+        reward.id as "embroidery" | "satchel" | "ribbon",
+      ),
+  );
+  const nextReward =
+    nextRecall ??
+    (!companion.available.includes("flower")
+      ? { id: "flower", name: "Little daisy", target: 3 }
+      : null);
+  const rewardCount =
+    nextReward?.id === "flower"
+      ? companion.expressionDays
+      : companion.established;
   return (
     <section className="progress-page">
       <div className="page-heading">
@@ -15,6 +39,56 @@ export default function ProgressPanel(props: PanelProps) {
       </div>
       <div className="progress-layout">
         <div>
+          {nextReward ? (
+            <section
+              className="next-reward"
+              aria-labelledby="next-reward-title"
+            >
+              <img
+                src={`/illustrations/pippa-pixel/${nextReward.id}.png`}
+                width={96}
+                height={96}
+                alt=""
+              />
+              <div>
+                <p className="reward-eyebrow">Pippa’s next outfit</p>
+                <h2 id="next-reward-title">{nextReward.name}</h2>
+                <p>
+                  {Math.min(rewardCount, nextReward.target)} /{" "}
+                  {nextReward.target}{" "}
+                  {nextReward.id === "flower"
+                    ? "expression days"
+                    : "spaced-recall words"}
+                </p>
+                <progress
+                  aria-label={`Progress toward ${nextReward.name}`}
+                  value={Math.min(rewardCount, nextReward.target)}
+                  max={nextReward.target}
+                />
+                <button
+                  className="silver-link"
+                  onClick={() =>
+                    props.go(nextReward.id === "flower" ? "Speaking" : "Review")
+                  }
+                >
+                  {nextReward.id === "flower"
+                    ? "Practice a sentence"
+                    : "Review due words"}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+              <p className="reward-explanation">
+                {nextReward.id === "flower"
+                  ? "Use a saved word in a sentence on three UTC dates."
+                  : "Build recall over time with due typed reviews."}{" "}
+                Earned outfits stay yours.
+              </p>
+            </section>
+          ) : (
+            <p className="reward-complete">
+              All Pippa’s outfits are yours to keep.
+            </p>
+          )}
           <dl className="progress-summary">
             <div>
               <dt>Saved words</dt>
@@ -37,36 +111,45 @@ export default function ProgressPanel(props: PanelProps) {
           </dl>
           <section className="progress-section">
             <h2>Practice this week</h2>
-            <ol className="activity-list">
-              {progress.activity.map((day) => (
-                <li key={day.date}>
-                  <time dateTime={day.date}>
-                    {new Date(`${day.date}T12:00:00Z`).toLocaleDateString([], {
-                      weekday: "short",
-                      month: "short",
-                      day: "numeric",
-                      timeZone: "UTC",
-                    })}
-                  </time>
-                  <span className="activity-track" aria-hidden="true">
-                    <span
-                      style={{
-                        width: `${Math.min(100, (day.count / Math.max(1, ...progress.activity.map((d) => d.count))) * 100)}%`,
-                      }}
-                    />
-                  </span>
-                  <span>
-                    {day.count} {day.count === 1 ? "answer" : "answers"}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <p className="hint">
-              Saved practice events, using UTC dates. Missed days never remove
-              an outfit.
+            <p>
+              {weekAnswers} {weekAnswers === 1 ? "answer" : "answers"} saved
+              this week.
             </p>
+            <details className="progress-method">
+              <summary>Daily activity</summary>
+              <ol className="activity-list">
+                {progress.activity.map((day) => (
+                  <li key={day.date}>
+                    <time dateTime={day.date}>
+                      {new Date(`${day.date}T12:00:00Z`).toLocaleDateString(
+                        [],
+                        {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          timeZone: "UTC",
+                        },
+                      )}
+                    </time>
+                    <span className="activity-track" aria-hidden="true">
+                      <span
+                        style={{
+                          width: `${Math.min(100, (day.count / Math.max(1, ...progress.activity.map((d) => d.count))) * 100)}%`,
+                        }}
+                      />
+                    </span>
+                    <span>
+                      {day.count} {day.count === 1 ? "answer" : "answers"}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <p className="hint">
+                Saved practice events, using UTC dates. Missed days never remove
+                an outfit.
+              </p>
+            </details>
           </section>
-          <SkillProgress />
           <section className="progress-section">
             <h2>Spaced recall</h2>
             <p>
@@ -79,14 +162,16 @@ export default function ProgressPanel(props: PanelProps) {
             </p>
             <ul className="milestone-list">
               {[
-                [1, "Embroidered scarf"],
-                [5, "Book satchel"],
-                [15, "Ribbon bonnet"],
-              ].map(([n, name]) => (
+                [1, "Embroidered scarf", "embroidery"],
+                [5, "Book satchel", "satchel"],
+                [15, "Ribbon bonnet", "ribbon"],
+              ].map(([n, name, id]) => (
                 <li key={n}>
                   <strong>{name}</strong>
                   <span>
-                    {companion.established >= Number(n)
+                    {companion.available.includes(
+                      id as "embroidery" | "satchel" | "ribbon",
+                    )
                       ? "Earned · yours to keep"
                       : `${Math.min(companion.established, Number(n))} / ${n} words`}
                   </span>
@@ -141,6 +226,7 @@ export default function ProgressPanel(props: PanelProps) {
               </p>
             </details>
           </section>
+          <SkillProgress />
         </div>
         <Pippa {...props} />
       </div>

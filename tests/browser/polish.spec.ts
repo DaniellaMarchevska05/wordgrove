@@ -231,6 +231,7 @@ test("skill errors retry into grouped observations; saved-lesson and definition 
   await page
     .getByRole("button", { name: "Retry saved lesson", exact: true })
     .click();
+  await page.getByText("Name this lesson (optional)", { exact: true }).click();
   await page.getByLabel("Lesson name (optional)").fill("My chosen set");
   await expect(
     page.getByRole("button", { name: "Start 2-word lesson", exact: true }),
@@ -360,6 +361,9 @@ test("Speak keeps both mobile actions visible and cancels old playback; confirme
           .cancel,
     ),
   ).toBeGreaterThan(before);
+  await page
+    .getByText("Recording feedback · optional paid AI", { exact: true })
+    .click();
   await page
     .getByRole("button", {
       name: "Read saved feedback/status · no resend",
