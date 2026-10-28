@@ -20,15 +20,8 @@ export default function ProgressPanel(props: PanelProps) {
         reward.id as "embroidery" | "satchel" | "ribbon",
       ),
   );
-  const nextReward =
-    nextRecall ??
-    (!companion.available.includes("flower")
-      ? { id: "flower", name: "Little daisy", target: 3 }
-      : null);
-  const rewardCount =
-    nextReward?.id === "flower"
-      ? companion.expressionDays
-      : companion.established;
+  const nextReward = nextRecall;
+  const rewardCount = companion.established;
   return (
     <section className="progress-page">
       <div className="page-heading">
@@ -55,10 +48,7 @@ export default function ProgressPanel(props: PanelProps) {
                 <h2 id="next-reward-title">{nextReward.name}</h2>
                 <p>
                   {Math.min(rewardCount, nextReward.target)} /{" "}
-                  {nextReward.target}{" "}
-                  {nextReward.id === "flower"
-                    ? "expression days"
-                    : "spaced-recall words"}
+                  {nextReward.target} spaced-recall words
                 </p>
                 <progress
                   aria-label={`Progress toward ${nextReward.name}`}
@@ -67,26 +57,20 @@ export default function ProgressPanel(props: PanelProps) {
                 />
                 <button
                   className="silver-link"
-                  onClick={() =>
-                    props.go(nextReward.id === "flower" ? "Speaking" : "Review")
-                  }
+                  onClick={() => props.go("Review")}
                 >
-                  {nextReward.id === "flower"
-                    ? "Practice a sentence"
-                    : "Review due words"}
+                  Review due words
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               </div>
               <p className="reward-explanation">
-                {nextReward.id === "flower"
-                  ? "Use a saved word in a sentence on three UTC dates."
-                  : "Build recall over time with due typed reviews."}{" "}
-                Earned outfits stay yours.
+                Build recall over time with due typed reviews. Earned outfits
+                stay yours.
               </p>
             </section>
           ) : (
             <p className="reward-complete">
-              All Pippa’s outfits are yours to keep.
+              All spaced-recall outfits are yours to keep.
             </p>
           )}
           <dl className="progress-summary">
@@ -206,26 +190,15 @@ export default function ProgressPanel(props: PanelProps) {
               </details>
             )}
           </section>
-          <section className="progress-section">
-            <h2>Expression practice</h2>
-            <p>
-              <strong>
-                {companion.expressionDays}{" "}
-                {companion.expressionDays === 1 ? "day" : "days"} recorded.
-              </strong>{" "}
-              Use a saved word in a sentence on three UTC dates to earn Pippa’s
-              little daisy.
-            </p>
-            <details className="progress-method">
-              <summary>What expression practice records</summary>{" "}
-              <p className="hint">
-                Typing and browser transcripts count equally, at most once per
-                day. This checks text inclusion, not grammar, pronunciation or
-                verified speech. It never earns spaced-recall words or changes
-                review dates.
+          {companion.expressionDays > 0 && (
+            <section className="progress-section">
+              <h2>Past sentence practice</h2>
+              <p>
+                {companion.expressionDays} UTC days recorded. Saved history and
+                earned outfits are kept.
               </p>
-            </details>
-          </section>
+            </section>
+          )}
           <SkillProgress />
         </div>
         <Pippa {...props} />

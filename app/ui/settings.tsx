@@ -5,6 +5,7 @@ import { cefrLevels, type LearningLevel } from "@/lib/learning-level";
 import { languages } from "@/lib/validation";
 import { type PanelProps } from "./types";
 import { MeaningSuggestionsSetting } from "./meaning-preferences";
+import RecordingHistory from "./recording-history";
 import { dictationPrivacy } from "./word-dictation";
 export default function Settings({
   state,
@@ -51,6 +52,7 @@ export default function Settings({
         <p>Languages, privacy and local AI usage.</p>
       </div>
       <MeaningSuggestionsSetting />
+      <RecordingHistory key={state.profile.id} />
       <section className="card">
         <h2>Your languages</h2>
         <div className="form-grid">
