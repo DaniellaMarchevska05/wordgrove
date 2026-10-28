@@ -134,8 +134,11 @@ export default function AudioCoach({
     }
   }
   return (
-    <section className="progress-section audio-coach">
-      <h2>Recording feedback · optional paid AI</h2>
+    <details
+      className="progress-section audio-coach settings-details"
+      open={Boolean(prompt || busy || sent || error || history.length)}
+    >
+      <summary>Recording feedback · optional paid AI</summary>
       <p>
         Upload a WAV or MP3 for approximate pronunciation coaching. The model
         evaluates the supplied recording; it does not verify your voice, live
@@ -221,6 +224,6 @@ export default function AudioCoach({
           )}
         </details>
       ))}
-    </section>
+    </details>
   );
 }

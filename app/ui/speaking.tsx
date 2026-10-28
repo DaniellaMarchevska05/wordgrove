@@ -280,7 +280,7 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
             />
             <p className="hint expression-mic-note">
               {supported
-                ? "Microphone audio may use your browser’s speech service. Typed practice works too."
+                ? "Microphone audio may use your browser’s speech service."
                 : "Microphone unavailable. Type your sentence instead."}
             </p>
             <div className="expression-actions">
@@ -324,12 +324,6 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
               )}
             </div>
           </form>
-          {!supported && (
-            <p className="hint">
-              Speech recognition is unavailable in this browser. Typed practice
-              earns the same expression credit.
-            </p>
-          )}
           {error && (
             <p className="error" role="alert">
               {error}
@@ -367,12 +361,15 @@ export default function Speaking({ state, go, refresh, notify }: PanelProps) {
               </p>
             </div>
           )}
-          <p className="hint expression-privacy">
-            Browser recognition may send audio to your browser’s speech service.
-            Both typed text and browser transcripts are unverified text. One
-            expression credit per UTC day; three days earn a daisy. No AI API
-            call, review credit or schedule change.
-          </p>
+          <details className="expression-privacy settings-details">
+            <summary>About sentence practice</summary>
+            <p className="hint">
+              Browser recognition may send audio to your browser’s speech
+              service. Both typed text and browser transcripts are unverified
+              text. One expression credit per UTC day; three days earn a daisy.
+              No AI API call, review credit or schedule change.
+            </p>
+          </details>
         </div>
       )}
       <AudioCoach

@@ -52,6 +52,8 @@ export default function Practice(
   const [refreshNote, setRefreshNote] = useState("");
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
+  const [sessionXp, setSessionXp] = useState(0);
+  const [sessionEarned, setSessionEarned] = useState<string[]>([]);
   const active = session && !done;
   const item = session?.items[index];
   const multipleChoice =
@@ -115,8 +117,11 @@ export default function Practice(
       retryPayload.current = null;
       advancedItem.current = null;
       setSession(value);
+      notify("");
       setIndex(0);
       setScore(0);
+      setSessionXp(0);
+      setSessionEarned([]);
       setDone(false);
       setResult(null);
       setAnswer("");
@@ -150,6 +155,10 @@ export default function Practice(
       const value = await api<Result>("answer", payload);
       retryPayload.current = null;
       setResult(value);
+      setSessionXp((xp) => xp + value.xp);
+      setSessionEarned((earned) => [
+        ...new Set([...earned, ...(value.earned ?? [])]),
+      ]);
       if (value.correct) setScore((s) => s + 1);
       // The authoritative save already succeeded. A refresh is independent.
       void updateCounts();
@@ -258,7 +267,7 @@ export default function Practice(
         <span>{state.progress.due} due</span>
       </div>
       <div
-        className={`practice-layout ${kind === "quiz" && active ? "quiz-active" : ""}`}
+        className={`practice-layout ${active ? "quiz-active" : ""} ${kind === "review" && active && !result ? "review-answering" : ""}`}
       >
         <div className="practice-work">
           {!session ? (
@@ -350,10 +359,17 @@ export default function Practice(
               <h2>
                 {score} of {session.items.length} correct
               </h2>
-              <p>
-                Your answers and next review dates are saved. You can leave it
-                here.
-              </p>
+              <p>Your next review dates are saved.</p>
+              <p className="session-rewards">{sessionXp} XP earned</p>
+              {sessionEarned.length > 0 && (
+                <p className="earned-note">
+                  Unlocked:{" "}
+                  {sessionEarned
+                    .map((id) => wardrobe.find((o) => o.id === id)?.name)
+                    .join(", ")}
+                  . Yours to keep.
+                </p>
+              )}
               <button className="silver-primary" onClick={end}>
                 Done
                 <Check size={18} />
@@ -658,9 +674,9 @@ export default function Practice(
           mood={
             kind === "review" && result && !result.correct ? "curious" : "calm"
           }
-          quizItemId={kind === "quiz" && !done ? item?.id : undefined}
+          quizItemId={!done && item ? `${session?.id}:${item.id}` : undefined}
           quizVerdict={
-            kind === "quiz" && !done && result
+            !done && result
               ? result.correct
                 ? "correct"
                 : "incorrect"

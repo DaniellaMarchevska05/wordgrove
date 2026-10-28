@@ -2,7 +2,15 @@
 import type { LearningLevel } from "@/lib/learning-level";
 
 import { useEffect, useRef, useState } from "react";
-import { Settings2, X } from "lucide-react";
+import {
+  Settings2,
+  X,
+  BookOpen,
+  LibraryBig,
+  Mic,
+  MessagesSquare,
+  ChartNoAxesColumn,
+} from "lucide-react";
 import Importer from "./importer";
 import Library from "./vocabulary-sets";
 import Practice from "./practice";
@@ -16,11 +24,11 @@ import { ProfileContext } from "./profile-context";
 import { api, type AppState, type Preferences, type Tab } from "./types";
 
 const navigation = [
-  { tab: "Review", label: "Practice" },
-  { tab: "Library", label: "Words" },
-  { tab: "Speaking", label: "Speak" },
-  { tab: "Tutor", label: "Tutor" },
-  { tab: "Garden", label: "Progress" },
+  { tab: "Review", label: "Practice", icon: BookOpen },
+  { tab: "Library", label: "Words", icon: LibraryBig },
+  { tab: "Speaking", label: "Speak", icon: Mic },
+  { tab: "Tutor", label: "Tutor", icon: MessagesSquare },
+  { tab: "Garden", label: "Progress", icon: ChartNoAxesColumn },
 ] as const;
 
 export default function Wordgrove() {
@@ -270,7 +278,7 @@ export default function Wordgrove() {
           )}
         </div>
         <nav aria-label="Main navigation">
-          {navigation.map(({ tab: destination, label }) => (
+          {navigation.map(({ tab: destination, label, icon: Icon }) => (
             <button
               key={destination}
               disabled={synchronizing}
@@ -283,7 +291,8 @@ export default function Wordgrove() {
               }
               onClick={() => go(destination)}
             >
-              {label}
+              <Icon className="navigation-icon" size={20} aria-hidden="true" />
+              <span>{label}</span>
             </button>
           ))}
         </nav>

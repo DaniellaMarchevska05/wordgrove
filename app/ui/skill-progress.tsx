@@ -47,10 +47,7 @@ export default function SkillProgress() {
   return (
     <section className="progress-section">
       <h2>Lesson skills</h2>
-      <p className="hint">
-        Separate observations from earlier individual-word lessons. Whole-set
-        exercises are supported practice; due recall stays in Review.
-      </p>
+
       {loading ? (
         <p role="status">Loading lesson skills…</p>
       ) : error ? (
@@ -61,39 +58,39 @@ export default function SkillProgress() {
           </button>
         </div>
       ) : rows?.length ? (
-        <ul className="lesson-skill-groups">
-          {[...grouped.entries()].map(([key, group]) => (
-            <li key={key}>
-              <h3>{group.term}</h3>
-              <ul>
-                {group.skills.map((r) => (
-                  <li key={r.skill}>
-                    <span>
-                      <strong>
-                        {r.skill === "use"
-                          ? "Sentence use"
-                          : r.skill === "recall"
-                            ? "Recall"
-                            : "Recognition"}
-                      </strong>{" "}
-                      · {r.successes} practice{" "}
-                      {r.successes === 1 ? "day" : "days"}
-                      {r.failures
-                        ? ` · ${r.failures} earlier ${r.failures === 1 ? "mistake" : "mistakes"}`
-                        : ""}
-                    </span>
-                    <span>Next {new Date(r.due).toLocaleDateString()}</span>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
+        <details className="progress-method">
+          <summary>View lesson skill history</summary>
+          <ul className="lesson-skill-groups">
+            {[...grouped.entries()].map(([key, group]) => (
+              <li key={key}>
+                <h3>{group.term}</h3>
+                <ul>
+                  {group.skills.map((r) => (
+                    <li key={r.skill}>
+                      <span>
+                        <strong>
+                          {r.skill === "use"
+                            ? "Sentence use"
+                            : r.skill === "recall"
+                              ? "Recall"
+                              : "Recognition"}
+                        </strong>{" "}
+                        · {r.successes} practice{" "}
+                        {r.successes === 1 ? "day" : "days"}
+                        {r.failures
+                          ? ` · ${r.failures} earlier ${r.failures === 1 ? "mistake" : "mistakes"}`
+                          : ""}
+                      </span>
+                      <span>Next {new Date(r.due).toLocaleDateString()}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </details>
       ) : (
-        <p>
-          No independent skill observations yet. Supported set practice remains
-          saved in your lessons.
-        </p>
+        <p>No individual-word lesson history yet.</p>
       )}
       <details className="progress-method">
         <summary>How lesson skill observations work</summary>

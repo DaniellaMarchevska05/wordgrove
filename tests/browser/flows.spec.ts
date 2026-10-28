@@ -263,7 +263,7 @@ test("mobile navigation, manual entry, keyboard dialogs and speech typed fallbac
   ).toBeVisible();
   await go(page, "Speak");
   await expect(
-    page.getByText("Speech recognition is unavailable in this browser.", {
+    page.getByText("Microphone unavailable. Type your sentence instead.", {
       exact: false,
     }),
   ).toBeVisible();

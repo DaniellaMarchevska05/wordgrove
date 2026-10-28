@@ -1098,3 +1098,211 @@ p {
     column-gap: 0;
   }
 }
+
+/* Comfortable touch controls and a quieter, consistent mobile shell. */
+.navigation-icon {
+  display: none;
+}
+.settings-details > summary,
+.expression-privacy > summary {
+  min-height: 48px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+.settings-details > summary:focus-visible {
+  outline: 2px solid var(--silver-sage);
+  outline-offset: 2px;
+}
+.next-reward {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px 20px;
+  padding: 24px 0;
+  margin-bottom: 24px;
+  border-block: 1px solid var(--silver-line);
+}
+.next-reward > img {
+  image-rendering: pixelated;
+  align-self: center;
+}
+.next-reward h2 {
+  font-size: 22px;
+  margin: 0 0 8px;
+}
+.next-reward p {
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+.next-reward .reward-eyebrow {
+  color: var(--silver-muted);
+  font-size: 12px;
+}
+.next-reward progress {
+  display: block;
+  accent-color: var(--silver-sage);
+  width: 100%;
+  height: 8px;
+  margin: 12px 0 4px;
+}
+.next-reward .silver-link {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+}
+.next-reward .reward-explanation {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.session-rewards {
+  color: var(--silver-sage);
+  font-weight: 650;
+}
+@media (max-width: 760px) {
+  .silver-header nav button,
+  .silver-settings,
+  .silver-close,
+  .profile-button,
+  .profile-add,
+  .practice-modes button,
+  .practice-pair,
+  .silver-link,
+  .recall-rating span,
+  .silver-existing .text-link,
+  .silver-existing .prompt-chip,
+  .lesson-tokens button,
+  .set-bank button,
+  .set-gap-answer button,
+  .progress-section summary,
+  .progress-method summary {
+    min-height: 48px;
+  }
+  .silver-settings,
+  .silver-close,
+  .profile-add,
+  .word-actions button {
+    min-width: 48px;
+    min-height: 48px;
+  }
+  .silver-header {
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .silver-identity {
+    flex: 1;
+  }
+  .silver-header nav {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+}
+@media (max-width: 640px) {
+  .silver-header {
+    padding-inline: max(16px, env(safe-area-inset-left))
+      max(16px, env(safe-area-inset-right));
+    grid-template-columns: minmax(0, 1fr) 48px;
+    column-gap: 8px;
+  }
+  .silver-identity {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .silver-identity .silver-brand {
+    min-height: 48px;
+  }
+  .profile-bar {
+    flex: 1;
+    min-width: 0;
+  }
+  .silver-settings {
+    align-self: start;
+  }
+  .silver-header nav {
+    padding-block: 0;
+    gap: 4px;
+  }
+  .silver-header nav button {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 48px;
+    padding: 4px 2px;
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .navigation-icon {
+    display: block;
+  }
+  .silver-main {
+    padding: 24px max(16px, env(safe-area-inset-right))
+      max(32px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+  .silver-notice {
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .practice-mode-row {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+  .activity-list li {
+    grid-template-columns: 88px minmax(12px, 1fr) 72px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .progress-summary > div {
+    align-items: baseline;
+  }
+  .progress-summary dd {
+    text-align: right;
+  }
+  .wardrobe-options strong,
+  .wardrobe-options span {
+    overflow-wrap: anywhere;
+  }
+  .next-reward {
+    gap: 12px;
+  }
+  .tutor-page .tutor-header-actions .silver-secondary,
+  .tutor-page .tutor-options-button,
+  .tutor-page .tutor-prompt {
+    min-height: 48px;
+  }
+}
+@media (max-width: 640px) {
+  .silver-identity .silver-brand {
+    min-height: 48px;
+  }
+  .practice-layout.review-answering .recall-response {
+    grid-column: 1 / -1;
+  }
+  .review-answering .pippa {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+.lesson-name-options > summary {
+  min-height: 48px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+@media (max-width: 760px) {
+  .silver-shell .silver-existing .segmented button,
+  .tutor-page .tutor-mic,
+  .tutor-page .tutor-send {
+    min-height: 48px;
+  }
+  .tutor-page .tutor-mic {
+    min-width: 48px;
+  }
+}
