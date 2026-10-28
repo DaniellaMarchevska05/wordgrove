@@ -1104,6 +1104,7 @@ p {
   display: none;
 }
 .settings-details > summary,
+.practice-more > summary,
 .expression-privacy > summary {
   min-height: 48px;
   padding: 12px 0;
@@ -1111,7 +1112,8 @@ p {
   font-weight: 600;
   font-size: 14px;
 }
-.settings-details > summary:focus-visible {
+.settings-details > summary:focus-visible,
+.practice-more > summary:focus-visible {
   outline: 2px solid var(--silver-sage);
   outline-offset: 2px;
 }

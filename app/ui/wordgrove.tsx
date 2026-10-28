@@ -219,7 +219,15 @@ export default function Wordgrove() {
     const timer = setTimeout(() => setNotice(""), 6500);
     return () => clearTimeout(timer);
   }, [notice]);
+  const sentenceNavigation = useRef<Tab | null>(null);
+  useEffect(() => {
+    if (sentenceNavigation.current !== tab) return;
+    sentenceNavigation.current = null;
+    document.getElementById("main")?.focus();
+  }, [tab]);
   function go(next: Tab) {
+    sentenceNavigation.current =
+      next !== tab && (next === "Speaking" || tab === "Speaking") ? next : null;
     setTab(next);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -285,7 +293,7 @@ export default function Wordgrove() {
                 tab === destination ||
                 (destination === "Review" && practice) ||
                 (destination === "Library" && tab === "Import") ||
-                (destination === "Tutor" && tab === "Speaking")
+                (destination === "Review" && tab === "Speaking")
                   ? "page"
                   : undefined
               }

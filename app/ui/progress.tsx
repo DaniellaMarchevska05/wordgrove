@@ -72,7 +72,7 @@ export default function ProgressPanel(props: PanelProps) {
                   }
                 >
                   {nextReward.id === "flower"
-                    ? "Practice a sentence"
+                    ? "Write a sentence"
                     : "Review due words"}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
