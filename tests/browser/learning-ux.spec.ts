@@ -2,7 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", {
+      name: name === "Tutor" ? "Talk" : name,
+      exact: true,
+    });
 
 for (const width of [320, 390, 1440]) {
   test(`learning shell and reward recovery fit ${width}px`, async ({
@@ -42,10 +45,15 @@ for (const width of [320, 390, 1440]) {
     await expect(
       page.getByRole("heading", { name: "Practice", exact: true }),
     ).toBeVisible();
-    for (const name of ["Words", "Speak", "Tutor", "Progress"]) {
+    for (const name of ["Words", "Talk", "Progress"]) {
       await nav(page, name).click();
       await expect(
-        page.getByRole("heading", { name, exact: true }).first(),
+        page
+          .getByRole("heading", {
+            name: name === "Talk" ? "Talk with Pippa" : name,
+            exact: true,
+          })
+          .first(),
       ).toBeVisible();
       expect(
         await page.evaluate(

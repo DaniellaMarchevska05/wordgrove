@@ -5,7 +5,10 @@ import { czAssessment } from "../fixtures/cz-assessment";
 const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", {
+      name: name === "Tutor" ? "Talk" : name,
+      exact: true,
+    });
 test("unusable response keeps draft with no automatic retry; explicit import preserves valid rows and quarantines conflicting rows until manual selection", async ({
   page,
   request,

@@ -602,7 +602,7 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Tutor", exact: true })
+    .getByRole("button", { name: "Talk", exact: true })
     .click();
   await expect(
     page.getByText("Loading your complete vocabulary set…", { exact: true }),
@@ -648,7 +648,7 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
   await page.reload();
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Tutor", exact: true })
+    .getByRole("button", { name: "Talk", exact: true })
     .click();
   await expect(
     page.getByText("Loading your complete vocabulary set…", { exact: true }),

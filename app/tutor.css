@@ -368,3 +368,260 @@
   grid-column: 1 / -1;
   margin-top: 0;
 }
+
+/* Talk keeps the companion and current turn central; history stays close by. */
+.talk-stage {
+  text-align: center;
+  max-width: 560px;
+  margin: 28px auto 24px;
+}
+.talk-pippa {
+  display: grid;
+  place-items: center;
+  width: 224px;
+  height: 224px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: var(--silver-tint);
+}
+.talk-pippa img {
+  width: 192px;
+  height: 192px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transition: transform 180ms var(--silver-ease);
+}
+.talk-stage[data-state="listening"] .talk-pippa img {
+  transform: rotate(-3deg) translateY(-4px);
+}
+.talk-stage[data-state="speaking"] .talk-pippa img {
+  animation: talk-speaking 240ms steps(1, end) 1;
+}
+@keyframes talk-speaking {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25%,
+  75% {
+    transform: translateY(-4px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.talk-state {
+  font-size: 14px;
+  color: var(--silver-sage);
+  min-height: 24px;
+  margin: 0 0 8px;
+}
+.talk-stage h2 {
+  font-size: 24px;
+  line-height: 32px;
+  margin: 0 0 8px;
+}
+.talk-purpose {
+  max-width: 420px;
+  margin: 0 auto 20px;
+  font-size: 16px;
+}
+.talk-voice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 16px 24px;
+  font-size: 18px;
+  border-radius: 28px;
+}
+.talk-playback {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 14px;
+  margin: 12px 0 0;
+}
+.talk-playback input {
+  accent-color: var(--silver-sage);
+}
+.talk-latest {
+  max-width: 640px;
+  margin: 0 auto 20px;
+  padding: 20px 24px;
+  border-radius: 16px;
+  background: var(--silver-tint);
+}
+.talk-latest > span {
+  font-size: 12px;
+  color: var(--silver-muted);
+}
+.talk-latest p {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.talk-transcript > summary {
+  min-height: 48px;
+  padding: 12px 0;
+  cursor: pointer;
+  font-size: 14px;
+}
+.tutor-page .tutor-conversation {
+  min-height: 0;
+  padding: 0;
+}
+.tutor-page .tutor-empty {
+  display: block;
+  max-width: 640px;
+  margin: 0 auto 20px;
+}
+.tutor-page .tutor-empty > div:first-child {
+  display: none;
+}
+.tutor-page .tutor-prompts {
+  justify-content: center;
+}
+.tutor-page .tutor-composer-area {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.tutor-page .tutor-composer-actions {
+  justify-content: space-between;
+}
+.tutor-page .tutor-context {
+  max-width: 640px;
+  margin-inline: auto;
+}
+.tutor-page .tutor-context:empty {
+  display: none;
+}
+.tutor-page .tutor-composer textarea {
+  min-height: 56px;
+}
+@media (max-width: 640px) {
+  .talk-stage {
+    margin: 20px auto;
+  }
+  .talk-pippa {
+    width: 160px;
+    height: 160px;
+    margin-bottom: 8px;
+  }
+  .talk-pippa img {
+    width: 144px;
+    height: 144px;
+  }
+  .talk-stage h2 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  .talk-purpose {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .talk-latest {
+    padding: 16px;
+  }
+  .tutor-page .tutor-prompt {
+    width: auto;
+  }
+  .tutor-page .tutor-header {
+    flex-wrap: wrap;
+  }
+  .tutor-page .tutor-header-actions {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-pippa img {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+.talk-context-choice {
+  max-width: 360px;
+  margin: 20px auto 0;
+}
+.talk-context-choice label {
+  font-size: 14px;
+  margin: 0;
+}
+.talk-context-choice select {
+  width: 100%;
+  min-height: 48px;
+  margin: 8px 0 0;
+  font-size: 16px;
+}
+.talk-starters {
+  text-align: center;
+}
+.talk-starters > summary {
+  min-height: 48px;
+  padding: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.talk-voice-unavailable {
+  font-size: 12px;
+  color: var(--silver-muted);
+  margin: 0;
+}
+.talk-page {
+  display: flex;
+  flex-direction: column;
+}
+.talk-page > .tutor-conversation {
+  order: 2;
+}
+.talk-page > .tutor-composer-area {
+  width: 100%;
+}
+.talk-page .tutor-header-actions .silver-secondary {
+  padding: 8px;
+}
+@media (max-width: 640px) {
+  .talk-page .tutor-header-actions .silver-secondary {
+    font-size: 0;
+    min-width: 48px;
+  }
+  .talk-page .tutor-header-actions .silver-secondary svg {
+    width: 20px;
+    height: 20px;
+  }
+  .talk-stage {
+    margin: 16px auto;
+  }
+  .talk-purpose {
+    margin-bottom: 16px;
+  }
+}
+.talk-page .tutor-options-button {
+  min-width: 48px;
+}
+.talk-pippa img.talk-ack {
+  animation: talk-speaking 260ms steps(1, end) 1;
+}
+.talk-context-choice label {
+  gap: 0;
+}
+@media (max-width: 640px) {
+  .talk-stage {
+    margin: 12px auto;
+  }
+  .talk-pippa {
+    width: 144px;
+    height: 144px;
+  }
+  .talk-purpose {
+    margin-bottom: 12px;
+  }
+  .talk-playback {
+    margin-top: 8px;
+  }
+}

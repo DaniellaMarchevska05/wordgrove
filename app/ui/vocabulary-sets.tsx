@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { useProfileApi } from "./profile-context";
+import { profileKey, useProfileApi } from "./profile-context";
 import { type PanelProps, type Word } from "./types";
 import type {
   VocabularySetView,
@@ -513,22 +513,43 @@ export default function VocabularySets(props: PanelProps) {
                   </p>
                 </div>
                 {set.words.length > 0 && (
-                  <button
-                    className="primary"
-                    disabled={
-                      !selected.length ||
-                      selected.length > 20 ||
-                      selected.some(
-                        (id) => !set.words.some((word) => word.id === id),
-                      ) ||
-                      opening ||
-                      change.locked ||
-                      hasSpeech()
-                    }
-                    onClick={() => void learn()}
-                  >
-                    Learn {selected.length} words
-                  </button>
+                  <div className="row">
+                    <button
+                      className="primary"
+                      disabled={
+                        !selected.length ||
+                        selected.length > 20 ||
+                        selected.some(
+                          (id) => !set.words.some((word) => word.id === id),
+                        ) ||
+                        opening ||
+                        change.locked ||
+                        hasSpeech()
+                      }
+                      onClick={() => void learn()}
+                    >
+                      Learn {selected.length} words
+                    </button>
+                    <button
+                      className="secondary"
+                      disabled={opening || change.locked || hasSpeech()}
+                      onClick={() => {
+                        try {
+                          sessionStorage.setItem(
+                            profileKey("wordgrove-talk-set", profile),
+                            set.id,
+                          );
+                          props.go("Tutor");
+                        } catch {
+                          setMessage(
+                            "Could not open Talk with this set. Try again after allowing local storage.",
+                          );
+                        }
+                      }}
+                    >
+                      Talk with Pippa
+                    </button>
+                  </div>
                 )}
               </div>
               {set.words.length > 0 && (

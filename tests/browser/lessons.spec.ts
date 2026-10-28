@@ -227,7 +227,7 @@ test("free lesson covers every stage, one-tap reading, reload/pause/resume, loca
     .getByRole("button", { name: "Continue with the tutor", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Tutor", exact: true }),
+    page.getByRole("heading", { name: "Talk with Pippa", exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -502,7 +502,7 @@ test("tutor browser dictation is editable, permission fallback is honest, and no
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Tutor", exact: true })
+    .getByRole("button", { name: "Talk", exact: true })
     .click();
   await page
     .getByRole("button", { name: "Dictate message", exact: true })
@@ -648,7 +648,7 @@ test("tutor Stop waits for delayed final indexed results; cumulative non-iterabl
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Tutor", exact: true })
+    .getByRole("button", { name: "Talk", exact: true })
     .click();
   const field = page.getByRole("textbox");
   await field.fill("Today");

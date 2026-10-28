@@ -1,3 +1,4 @@
+import { openSentencePractice } from "./helpers/navigation";
 import {
   test,
   expect,
@@ -9,7 +10,10 @@ const origin = "http://127.0.0.1:3101",
 const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", {
+      name: name === "Tutor" ? "Talk" : name,
+      exact: true,
+    });
 const chip = (page: Page, learning: string, native: string) =>
   page
     .getByRole("group", { name: "Learning profiles", exact: true })
@@ -365,6 +369,9 @@ test("legacy pointers migrate only to their owner; delayed conversation creation
     active = route.request().postDataJSON().id === a.id ? a : b;
     return route.fulfill({ json: active });
   });
+  await page.route("**/api/vocabulary-sets", (route) =>
+    route.fulfill({ json: [] }),
+  );
   await page.route("**/api/conversation?*", (route) =>
     route.fulfill({
       json: {
@@ -524,7 +531,7 @@ test("monolingual review uses saved meanings; Czech recognition/playback uses cs
     page.getByText("Correct · saved", { exact: true }),
   ).toBeVisible();
   await chip(page, "Czech", "English").click();
-  await nav(page, "Speak").click();
+  await openSentencePractice(page);
   await page
     .getByRole("button", { name: "Hear an example", exact: true })
     .click();

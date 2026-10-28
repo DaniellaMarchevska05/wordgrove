@@ -201,7 +201,15 @@ export function useDictation(
 }
 export function useBrowserVoice(language: string) {
   const [available, setAvailable] = useState(false),
-    [note, setNote] = useState("");
+    [note, setNote] = useState(""),
+    [speaking, setSpeaking] = useState(false);
+  const playback = useRef(0);
+  function stop() {
+    playback.current++;
+    window.speechSynthesis?.cancel();
+    setSpeaking(false);
+    setNote("");
+  }
   const matching = () =>
     window.speechSynthesis
       ?.getVoices()
@@ -213,12 +221,15 @@ export function useBrowserVoice(language: string) {
       .sort((a, b) => Number(b.localService) - Number(a.localService)) || [];
   useEffect(() => {
     const synth = window.speechSynthesis;
+    setSpeaking(false);
+    setNote("");
     if (!synth) return;
     const update = () => setAvailable(matching().length > 0);
     update();
     synth.addEventListener("voiceschanged", update);
     return () => {
       synth.removeEventListener("voiceschanged", update);
+      playback.current++;
       synth.cancel();
     };
   }, [language]);
@@ -228,23 +239,46 @@ export function useBrowserVoice(language: string) {
       setNote("No matching browser voice is available. Read the text instead.");
       return;
     }
-    window.speechSynthesis.cancel();
+    stop();
+    const current = ++playback.current;
     const message = new SpeechSynthesisUtterance(text.slice(0, 4000));
     message.voice = voice;
     message.lang = voice.lang;
-    message.onerror = () =>
+    message.onstart = () => {
+      if (current === playback.current) {
+        setSpeaking(true);
+        setNote(
+          voice.localService
+            ? "Playing a local browser voice."
+            : "This browser voice may use its vendor’s servers.",
+        );
+      }
+    };
+    message.onend = () => {
+      if (current === playback.current) {
+        setSpeaking(false);
+        setNote("");
+      }
+    };
+    message.onerror = () => {
+      if (current === playback.current) {
+        setSpeaking(false);
+        setNote("Playback unavailable. Read the text instead.");
+      }
+    };
+    try {
+      window.speechSynthesis.speak(message);
+    } catch {
+      setSpeaking(false);
       setNote("Playback unavailable. Read the text instead.");
-    window.speechSynthesis.speak(message);
-    setNote(
-      voice.localService
-        ? "Playing a local browser voice."
-        : "This browser voice may use its vendor’s servers.",
-    );
+      return;
+    }
   }
   return {
     available,
     note,
     speak,
-    stop: () => window.speechSynthesis?.cancel(),
+    speaking,
+    stop,
   };
 }

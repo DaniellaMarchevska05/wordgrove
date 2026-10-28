@@ -98,6 +98,7 @@ export async function api<T = Record<string, unknown>>(
     throw new ApiError(
       result.error || "Something went wrong. Please retry.",
       response.status,
+      result.code,
     );
   return result as T;
 }
@@ -105,6 +106,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code?: string,
   ) {
     super(message);
   }
