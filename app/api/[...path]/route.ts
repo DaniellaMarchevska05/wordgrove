@@ -1,3 +1,5 @@
+import { generateVoice } from "@/lib/reply-voice";
+import { voiceOwner, voiceStatus, validAudio } from "@/lib/reply-voice-store";
 import { TalkContextError } from "@/lib/tutor-vocabulary";
 import {
   listVocabularySets,
@@ -121,6 +123,49 @@ async function handle(request: Request, mutation: boolean) {
       if (profileHeader && !exempt) assertProfile(db, id.parse(profileHeader));
     };
     assertAccepted();
+    if (["reply-voice", "reply-voice-audio"].includes(path || "")) {
+      if (!profileHeader)
+        throw new HttpError(400, "Choose a learning profile.");
+      const profile = id.parse(profileHeader);
+      if (mutation) {
+        if (path !== "reply-voice")
+          throw new HttpError(405, "Read audio only.");
+        const v = z
+          .object({
+            messageId: id,
+            voice: z.enum(["marin", "cedar"]),
+            consent: z.literal(true),
+          })
+          .strict()
+          .parse(await jsonBody(request));
+        assertAccepted();
+        return Response.json(
+          await generateVoice(profile, v.messageId, v.voice),
+          { headers: { "Cache-Control": "private, no-store" } },
+        );
+      }
+      const url = new URL(request.url);
+      const message = id.parse(url.searchParams.get("messageId")),
+        voice = z.enum(["marin", "cedar"]).parse(url.searchParams.get("voice"));
+      if (path === "reply-voice")
+        return Response.json(voiceStatus(db, profile, message, voice), {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      const owner = voiceOwner(db, profile, message, voice);
+      const status = voiceStatus(db, profile, message, voice);
+      if (!owner || !status.available || !validAudio(owner))
+        throw new HttpError(
+          409,
+          "Saved audio unavailable. No new request was sent.",
+        );
+      return new Response(new Uint8Array(owner.audio!), {
+        headers: {
+          "Content-Type": "audio/wav",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
     const requestLevel = captureLevel(db, requestPair);
     if (!mutation) {
       if (path === "vocabulary-sets")

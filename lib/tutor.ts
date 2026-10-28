@@ -210,7 +210,7 @@ export function conversationHistory(id: string, p = preferences()) {
   conversationOwner(db, id, p);
   return db
     .prepare(
-      "SELECT role,content FROM messages WHERE conversation_id=? ORDER BY created,rowid",
+      "SELECT id,role,content FROM messages WHERE conversation_id=? ORDER BY created,rowid",
     )
     .all(id);
 }
@@ -453,12 +453,13 @@ export async function tutorTurn(
       },
     );
     const reply = textContent(result.messages.at(-1)!);
+    const messageId = randomUUID();
     db.transaction(() => {
       const insert = db.prepare("INSERT INTO messages VALUES(?,?,?,?,?)");
       insert.run(randomUUID(), id, "user", text, Date.now());
-      insert.run(randomUUID(), id, "assistant", reply, Date.now());
+      insert.run(messageId, id, "assistant", reply, Date.now());
     })();
-    return { reply, mode: conversation.mode, levelContext };
+    return { reply, messageId, mode: conversation.mode, levelContext };
   } finally {
     busy.delete(id);
     await metadataSpan("tutor-run", start, {

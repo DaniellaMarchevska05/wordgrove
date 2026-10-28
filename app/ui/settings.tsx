@@ -5,6 +5,7 @@ import { cefrLevels, type LearningLevel } from "@/lib/learning-level";
 import { languages } from "@/lib/validation";
 import { type PanelProps } from "./types";
 import { MeaningSuggestionsSetting } from "./meaning-preferences";
+import RecordingHistory from "./recording-history";
 import { dictationPrivacy } from "./word-dictation";
 export default function Settings({
   state,
@@ -51,6 +52,7 @@ export default function Settings({
         <p>Languages, privacy and local AI usage.</p>
       </div>
       <MeaningSuggestionsSetting />
+      <RecordingHistory key={state.profile.id} />
       <section className="card">
         <h2>Your languages</h2>
         <div className="form-grid">
@@ -195,7 +197,10 @@ export default function Settings({
                         <small className="block quiet">{u.model}</small>
                       </td>
                       <td>
-                        {u.input_tokens} / {u.output_tokens}
+                        {u.operation === "tutor-voice" &&
+                        u.model === "gpt-4o-mini-tts"
+                          ? "Unavailable · audio"
+                          : `${u.input_tokens} / ${u.output_tokens}`}
                       </td>
                       <td>{u.latency} ms</td>
                       <td>{u.success ? "Complete" : "Failed"}</td>
@@ -213,8 +218,9 @@ export default function Settings({
           )}
           <p className="hint">
             Usage is local operational history, not a billing statement. Failed
-            calls may have provider charges. Transcription duration billing is
-            not represented by token counters.
+            calls may have provider charges. Audio generation and transcription
+            costs are not fully represented by token counters. Unavailable audio
+            token usage is unknown, not zero cost.
           </p>
         </details>
       </section>

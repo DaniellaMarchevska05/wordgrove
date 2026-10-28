@@ -1,3 +1,4 @@
+import { migrateReplyVoice } from "./reply-voice-store";
 import { migrateVocabularySets } from "./vocabulary-sets";
 import { migrateManualMeanings } from "./manual-meaning-store";
 import { migrateLevels } from "./level-store";
@@ -66,6 +67,7 @@ migrateProfiles(db);
 migrateLevels(db);
 migrateManualMeanings(db);
 migrateVocabularySets(db);
+migrateReplyVoice(db);
 export type Word = WordInput & {
   id: string;
   learning: string;

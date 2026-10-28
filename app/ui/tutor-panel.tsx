@@ -1,10 +1,11 @@
 "use client";
+import ReplyVoice, { useReplyVoice } from "./reply-voice";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Mic, Plus, Square, SlidersHorizontal } from "lucide-react";
-import { useDictation, useBrowserVoice } from "./browser-speech";
+import { useDictation } from "./browser-speech";
 import { ApiError, type PanelProps } from "./types";
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { id?: string; role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const api = useProfileApi();
   const scope =
@@ -76,8 +77,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     setsGeneration = useRef(0);
   const [setsLoading, setSetsLoading] = useState(false),
     [setsError, setSetsError] = useState("");
-  const [playReplies, setPlayReplies] = useState(false);
-  const playbackOptIn = useRef(false);
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [replyAcknowledged, setReplyAcknowledged] = useState(false);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -115,7 +114,19 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     );
     setTranscriptSource(true);
   });
-  const voice = useBrowserVoice(state.preferences.learning);
+  const latestMessage = [...messages]
+    .reverse()
+    .find((message) => message.role === "assistant");
+  const voice = useReplyVoice(
+    scope,
+    latestMessage?.id,
+    () =>
+      dictation.isActive() ||
+      loading.current ||
+      changingBlocked ||
+      contextBlocked ||
+      namedBlocked,
+  );
   const loading = useRef(false);
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false),
@@ -503,7 +514,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         setMode(created.mode);
         localStorage.setItem(conversationKey, activeId);
       }
-      const result = await api<{ reply: string }>("tutor", {
+      const result = await api<{ reply: string; messageId: string }>("tutor", {
         id: activeId,
         text,
         ...(focusWordId && !namedSet ? { focusWordId } : {}),
@@ -520,7 +531,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       setMessages((previous) => [
         ...previous,
         { role: "user", content: text },
-        { role: "assistant", content: result.reply },
+        { id: result.messageId, role: "assistant", content: result.reply },
       ]);
       setText("");
       setAnnouncement(`Pippa replied: ${result.reply}`);
@@ -529,7 +540,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       replyTimer.current = setTimeout(() => {
         if (mounted.current) setReplyAcknowledged(false);
       }, 260);
-      if (playbackOptIn.current) voice.speak(result.reply);
       void refresh().catch(() =>
         setError(
           "Your reply is saved. Reload to refresh the conversation list.",
@@ -608,16 +618,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             <span className="tutor-local-note">Saved on this device</span>
           </div>
 
-          <button
-            className="silver-link"
-            disabled={changingBlocked}
-            onClick={() => {
-              voice.stop();
-              go("Speaking");
-            }}
-          >
-            Sentence practice
-          </button>
           {!namedSet && !lessonSetId && (
             <label>
               Focus word (optional)
@@ -877,34 +877,20 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                   : "Type to Pippa"}
           </button>
         )}
-        <label className="talk-playback">
-          <input
-            type="checkbox"
-            checked={playReplies}
-            disabled={!voice.available}
-            onChange={(event) => {
-              playbackOptIn.current = event.target.checked;
-              setPlayReplies(event.target.checked);
-              if (!event.target.checked) voice.stop();
-            }}
-          />
-          Hear Pippa’s replies
-        </label>
-        {!voice.available && (
-          <p className="talk-voice-unavailable">
-            No matching browser voice · replies stay readable.
-          </p>
-        )}
-        {voice.speaking && (
-          <button className="silver-link" onClick={voice.stop}>
-            Stop playback
-          </button>
-        )}
       </div>
       {latestReply && (
         <article className="talk-latest" aria-label="Pippa’s latest reply">
           <span>Pippa</span>
-          <p>{latestReply}</p>
+          <p id="pippa-latest-reply" tabIndex={-1}>
+            {latestReply}
+          </p>
+          {latestMessage?.id && (
+            <ReplyVoice
+              controller={voice}
+              configured={state.liveConfigured}
+              blocked={changingBlocked || contextBlocked || namedBlocked}
+            />
+          )}
         </article>
       )}
       <div
@@ -1069,20 +1055,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             {dictation.error}
           </p>
         )}
-        {voice.available && messages.some((m) => m.role === "assistant") && (
-          <button
-            className="silver-link tutor-listen"
-            onClick={() =>
-              voice.speak(
-                [...messages].reverse().find((m) => m.role === "assistant")!
-                  .content,
-              )
-            }
-          >
-            Listen to reply
-          </button>
-        )}
-        {voice.note && <p role="status">{voice.note}</p>}
         <div ref={end} />
       </div>
     </section>
