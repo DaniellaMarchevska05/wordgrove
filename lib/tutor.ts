@@ -223,6 +223,11 @@ export async function conversationVocabulary(id: string, p = preferences()) {
     )
     .all();
   if (tables.length !== 2) return null;
+  // Older saver schemas are upgraded only by an explicit turn, never this read.
+  const writeColumns = saver.db.pragma("table_info(writes)") as {
+    name: string;
+  }[];
+  if (!writeColumns.some((column) => column.name === "task_path")) return null;
   const checkpoint = await saver.getTuple({ configurable: { thread_id: id } });
   conversationOwner(db, id, p);
   const messages = checkpoint?.checkpoint.channel_values.messages as

@@ -43,6 +43,48 @@ test("named Talk context is owned/revision guarded, complete and immutable befor
       .all(),
     beforeTables,
   );
+  const legacyDb = (
+    beforeSaver as unknown as { db: import("better-sqlite3").Database }
+  ).db;
+  legacyDb.exec(`CREATE TABLE checkpoints(thread_id TEXT NOT NULL,checkpoint_ns TEXT NOT NULL DEFAULT '',checkpoint_id TEXT NOT NULL,parent_checkpoint_id TEXT,type TEXT,checkpoint BLOB,metadata BLOB,PRIMARY KEY(thread_id,checkpoint_ns,checkpoint_id));
+    CREATE TABLE writes(thread_id TEXT NOT NULL,checkpoint_ns TEXT NOT NULL DEFAULT '',checkpoint_id TEXT NOT NULL,task_id TEXT NOT NULL,idx INTEGER NOT NULL,channel TEXT NOT NULL,type TEXT,value BLOB,PRIMARY KEY(thread_id,checkpoint_ns,checkpoint_id,task_id,idx));`);
+  legacyDb
+    .prepare(
+      "INSERT INTO checkpoints VALUES(?, '', 'legacy', NULL, 'json', ?, ?)",
+    )
+    .run(emptyConversation.id, Buffer.from("{}"), Buffer.from("{}"));
+  legacyDb
+    .prepare(
+      "INSERT INTO writes VALUES(?, '', 'legacy', 'task', 0, 'messages', 'json', ?)",
+    )
+    .run(emptyConversation.id, Buffer.from('{"legacy":true}'));
+  const legacySchema = legacyDb
+    .prepare(
+      "SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name",
+    )
+    .all();
+  const legacyRows = legacyDb.prepare("SELECT * FROM checkpoints").all(),
+    legacyWrites = legacyDb.prepare("SELECT * FROM writes").all();
+  assert.equal(
+    await tutor.conversationVocabulary(emptyConversation.id, pair),
+    null,
+  );
+  assert.deepEqual(
+    legacyDb
+      .prepare(
+        "SELECT name,sql FROM sqlite_master WHERE type='table' ORDER BY name",
+      )
+      .all(),
+    legacySchema,
+  );
+  assert.deepEqual(
+    legacyDb.prepare("SELECT * FROM checkpoints").all(),
+    legacyRows,
+  );
+  assert.deepEqual(
+    legacyDb.prepare("SELECT * FROM writes").all(),
+    legacyWrites,
+  );
   app.addWords(
     [
       {
