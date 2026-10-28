@@ -608,16 +608,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             <span className="tutor-local-note">Saved on this device</span>
           </div>
 
-          <button
-            className="silver-link"
-            disabled={changingBlocked}
-            onClick={() => {
-              voice.stop();
-              go("Speaking");
-            }}
-          >
-            Sentence practice
-          </button>
           {!namedSet && !lessonSetId && (
             <label>
               Focus word (optional)
