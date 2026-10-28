@@ -1,11 +1,11 @@
 "use client";
 import { profileKey, useProfileApi } from "./profile-context";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Mic, Plus, Square, SlidersHorizontal } from "lucide-react";
 import { useDictation, useBrowserVoice } from "./browser-speech";
 import { ApiError, type PanelProps } from "./types";
 type Message = { role: "user" | "assistant"; content: string };
-export default function TutorPanel({ state, refresh }: PanelProps) {
+export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const api = useProfileApi();
   const scope =
     state.profile?.id ??
@@ -14,7 +14,8 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     draftKey = profileKey("wordgrove-tutor-draft", scope),
     setKey = profileKey("wordgrove-set-focus", scope),
     focusKey = profileKey("wordgrove-lesson-focus", scope),
-    dismissKey = profileKey("wordgrove-set-dismissed", scope);
+    dismissKey = profileKey("wordgrove-set-dismissed", scope),
+    talkKey = profileKey("wordgrove-talk-set", scope);
   const mounted = useRef(true),
     operation = useRef(0),
     legacySet = useRef(false),
@@ -22,6 +23,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
 
   const [setPointer, setSetPointer] = useState(() => {
     if (typeof window === "undefined") return "";
+    if (sessionStorage.getItem(talkKey)) return "";
     const own = sessionStorage.getItem(setKey);
     if (own) return own;
     const old = sessionStorage.getItem("wordgrove-set-focus") || "";
@@ -44,6 +46,41 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       w.learning === state.preferences.learning &&
       w.native === state.preferences.native,
   );
+  const namedKey = talkKey;
+  const [namedSet, setNamedSet] = useState<{
+    id: string;
+    title: string;
+    revision: number;
+    words: { term: string }[];
+  } | null>(null);
+  const [namedPointer, setNamedPointer] = useState(() => {
+    if (typeof window === "undefined") return "";
+    return sessionStorage.getItem(namedKey) || "";
+  });
+  const [namedLoading, setNamedLoading] = useState(Boolean(namedPointer));
+  const [namedError, setNamedError] = useState("");
+  const [sets, setSets] = useState<
+    { id: string; title: string; revision: number; wordCount: number }[]
+  >([]);
+  const setChooser = useRef<HTMLSelectElement>(null),
+    setsRetry = useRef<HTMLButtonElement>(null),
+    contextRetry = useRef<HTMLButtonElement>(null);
+  const recoveryHeld = useRef(new Set<string>());
+  const recoveryIntent = useRef<{
+    kind: "sets" | "context";
+    generation: number;
+    operation: number;
+    initiator: Element | null;
+  } | null>(null);
+  const namedGeneration = useRef(0),
+    setsGeneration = useRef(0);
+  const [setsLoading, setSetsLoading] = useState(false),
+    [setsError, setSetsError] = useState("");
+  const [playReplies, setPlayReplies] = useState(false);
+  const playbackOptIn = useRef(false);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const [replyAcknowledged, setReplyAcknowledged] = useState(false);
+  const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [id, setId] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [mode, setMode] = useState<"demo" | "live">("demo");
@@ -62,6 +99,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       mounted.current = false;
       operation.current++;
       loading.current = false;
+      if (replyTimer.current) clearTimeout(replyTimer.current);
     };
   }, []);
   useEffect(() => {
@@ -90,7 +128,188 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     nearBottom = useRef(true),
     followNext = useRef(false);
   const dictating = dictation.listening || dictation.finalizing;
-  const changingBlocked = busy || dictating;
+  const finishIntent = useRef<{
+    epoch: number;
+    initiator: Element | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!dictating && finishIntent.current) {
+      const intent = finishIntent.current;
+      finishIntent.current = null;
+      if (
+        mounted.current &&
+        !busy &&
+        intent.epoch === operation.current &&
+        (document.activeElement === intent.initiator ||
+          document.activeElement === document.body)
+      )
+        composer.current?.focus();
+    }
+  }, [dictating, busy]);
+  useEffect(() => {
+    const moved = (event: Event) => {
+      if (
+        recoveryIntent.current &&
+        event.target !== recoveryIntent.current.initiator &&
+        (event.type === "pointerdown" || event.target !== document.body)
+      )
+        recoveryIntent.current = null;
+      if (
+        finishIntent.current &&
+        event.target !== finishIntent.current.initiator &&
+        event.target !== document.body
+      )
+        finishIntent.current = null;
+    };
+    window.addEventListener("pointerdown", moved);
+    window.addEventListener("focusin", moved);
+    return () => {
+      window.removeEventListener("pointerdown", moved);
+      window.removeEventListener("focusin", moved);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const intent = recoveryIntent.current;
+    if (!intent || (intent.kind === "sets" ? setsLoading : namedLoading))
+      return;
+    recoveryIntent.current = null;
+    if (
+      !mounted.current ||
+      intent.operation !== operation.current ||
+      intent.generation !==
+        (intent.kind === "sets"
+          ? setsGeneration.current
+          : namedGeneration.current) ||
+      (document.activeElement !== intent.initiator &&
+        document.activeElement !== document.body)
+    )
+      return;
+    if (intent.kind === "sets")
+      (setsError ? setsRetry.current : setChooser.current)?.focus();
+    else (namedError ? contextRetry.current : composer.current)?.focus();
+  }, [setsLoading, namedLoading, setsError, namedError]);
+  function recoveryKey(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    if (event.repeat || recoveryHeld.current.has(event.key))
+      event.preventDefault();
+    else {
+      recoveryHeld.current.add(event.key);
+      if (event.key === "Enter") heldEnter.current = true;
+    }
+  }
+  const changingBlocked = busy || dictating || namedLoading;
+  const namedBlocked = Boolean(
+    namedLoading || namedError || (namedPointer && !namedSet),
+  );
+  async function loadSets(explicit = false) {
+    const current = ++setsGeneration.current;
+    if (explicit)
+      recoveryIntent.current = {
+        kind: "sets",
+        generation: current,
+        operation: operation.current,
+        initiator: document.activeElement,
+      };
+    setSetsLoading(true);
+    setSetsError("");
+    try {
+      const value = await api<typeof sets>("vocabulary-sets");
+      if (mounted.current && current === setsGeneration.current) setSets(value);
+    } catch {
+      if (mounted.current && current === setsGeneration.current)
+        setSetsError(
+          "Your sets could not load. General conversation is still available.",
+        );
+    } finally {
+      if (mounted.current && current === setsGeneration.current)
+        setSetsLoading(false);
+    }
+  }
+  useEffect(() => {
+    void loadSets();
+    return () => {
+      setsGeneration.current++;
+    };
+  }, []);
+  async function chooseSet(value: string, preserveConversation = false) {
+    if (loading.current || dictation.isActive()) return;
+    voice.stop();
+    setReplyAcknowledged(false);
+    const current = ++namedGeneration.current;
+    if (preserveConversation)
+      recoveryIntent.current = {
+        kind: "context",
+        generation: current,
+        operation: operation.current,
+        initiator: document.activeElement,
+      };
+    setNamedPointer(value);
+    setNamedSet(null);
+    setNamedError("");
+    setNamedLoading(Boolean(value));
+    if (!value) {
+      sessionStorage.removeItem(namedKey);
+      clearSet();
+      setId("");
+      setMessages([]);
+      localStorage.removeItem(conversationKey);
+      return;
+    }
+    clearSet(true);
+    setFocusWordId("");
+    if (!preserveConversation) {
+      setId("");
+      setMessages([]);
+      setAnnouncement("");
+    }
+    try {
+      if (!preserveConversation) sessionStorage.setItem(namedKey, value);
+      const set = await api<typeof namedSet>(
+        `vocabulary-set?id=${encodeURIComponent(value)}`,
+      );
+      if (!mounted.current || current !== namedGeneration.current) return;
+      if (!set)
+        throw new Error("This set is no longer available. Choose another set.");
+      if (!set.words.length)
+        throw new Error("This set is empty. Add words in Words first.");
+      if (set.words.length > 20)
+        throw new Error("Talk supports up to 20 words. Choose a smaller set.");
+      clearSet();
+      if (!preserveConversation) localStorage.removeItem(conversationKey);
+      setNamedSet(set);
+      setError("");
+      if (sessionStorage.getItem(namedKey) === value)
+        sessionStorage.removeItem(namedKey);
+    } catch (e) {
+      if (mounted.current && current === namedGeneration.current)
+        setNamedError((e as Error).message);
+    } finally {
+      if (mounted.current && current === namedGeneration.current)
+        setNamedLoading(false);
+    }
+  }
+  useEffect(() => {
+    if (namedPointer) void chooseSet(namedPointer);
+    return () => {
+      namedGeneration.current++;
+    };
+  }, []);
+  const latestReply = [...messages]
+    .reverse()
+    .find((message) => message.role === "assistant")?.content;
+  const talkState = dictation.finalizing
+    ? "Finishing your words…"
+    : dictation.listening
+      ? "Listening to you"
+      : busy
+        ? loadingHistory
+          ? "Opening conversation…"
+          : "Pippa is thinking…"
+        : voice.speaking
+          ? "Pippa is speaking"
+          : text.trim()
+            ? "Your turn · edit, then send"
+            : "Ready when you are";
   useEffect(() => {
     const update = () => {
       nearBottom.current =
@@ -112,9 +331,11 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
   useEffect(() => {
     const release = (e: KeyboardEvent) => {
       if (e.key === "Enter") heldEnter.current = false;
+      recoveryHeld.current.delete(e.key);
     };
     const clear = () => {
       heldEnter.current = false;
+      recoveryHeld.current.clear();
     };
     window.addEventListener("keyup", release);
     window.addEventListener("blur", clear);
@@ -124,7 +345,9 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     };
   }, []);
   function newChat() {
-    if (loading.current || dictation.isActive()) return;
+    if (loading.current || dictation.isActive() || namedLoading) return;
+    voice.stop();
+    setReplyAcknowledged(false);
     setId("");
     setAnnouncement("");
     setMessages([]);
@@ -152,7 +375,11 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     const own = localStorage.getItem(conversationKey),
       old = localStorage.getItem("wordgrove-conversation"),
       stored = own || old;
-    if (stored && state.conversations.some((c) => c.id === stored))
+    if (
+      !namedPointer &&
+      stored &&
+      state.conversations.some((c) => c.id === stored)
+    )
       void load(stored);
     // The conversation ID is a local pointer; the server checks its durable record.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,17 +410,18 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     }
   }
   useEffect(() => {
-    if (setPointer) void loadContext(setPointer);
+    if (setPointer && !namedPointer) void loadContext(setPointer);
     return () => {
       contextGeneration.current++;
     };
   }, [setPointer]);
-  function clearSet() {
+  function clearSet(preservePointer = false) {
     contextGeneration.current++;
     setSetPointer("");
     setSetId("");
     setSetTerms([]);
     setContextState("none");
+    if (preservePointer) return;
     sessionStorage.removeItem(setKey);
     if (setPointer) sessionStorage.setItem(dismissKey, setPointer);
     if (
@@ -203,7 +431,11 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       sessionStorage.removeItem("wordgrove-set-focus");
   }
   async function load(value: string) {
-    if (loading.current || dictation.isActive()) return;
+    if (loading.current || dictation.isActive() || namedLoading) return;
+    namedGeneration.current++;
+    setNamedLoading(false);
+    voice.stop();
+    setReplyAcknowledged(false);
     const current = ++operation.current;
     loading.current = true;
     setBusy(true);
@@ -211,13 +443,24 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
     setAnnouncement("");
     setError("");
     try {
-      const history = await api<{ messages: Message[] }>(
-        `conversation?id=${encodeURIComponent(value)}`,
-      );
+      const history = await api<{
+        messages: Message[];
+        vocabularyContext?: typeof namedSet;
+      }>(`conversation?id=${encodeURIComponent(value)}`);
       if (!mounted.current || current !== operation.current) return;
       setId(value);
       followNext.current = true;
       setMessages(history.messages);
+      setNamedSet(null);
+      setNamedPointer("");
+      setNamedError("");
+      sessionStorage.removeItem(namedKey);
+      if (history.vocabularyContext) {
+        clearSet();
+        setFocusWordId("");
+        setNamedSet(history.vocabularyContext);
+        setNamedPointer(history.vocabularyContext.id);
+      }
       setMode(state.conversations.find((c) => c.id === value)?.mode || "demo");
       localStorage.setItem(conversationKey, value);
       if (localStorage.getItem("wordgrove-conversation") === value)
@@ -236,9 +479,12 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       !text.trim() ||
       loading.current ||
       dictation.isActive() ||
-      contextBlocked
+      contextBlocked ||
+      namedBlocked
     )
       return;
+    voice.stop();
+    setReplyAcknowledged(false);
     const current = ++operation.current;
     loading.current = true;
     setBusy(true);
@@ -260,8 +506,14 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       const result = await api<{ reply: string }>("tutor", {
         id: activeId,
         text,
-        ...(focusWordId ? { focusWordId } : {}),
+        ...(focusWordId && !namedSet ? { focusWordId } : {}),
         ...(lessonSetId ? { setId: lessonSetId } : {}),
+        ...(namedSet
+          ? {
+              vocabularySetId: namedSet.id,
+              expectedRevision: namedSet.revision,
+            }
+          : {}),
       });
       if (!mounted.current || current !== operation.current) return;
       followNext.current = nearBottom.current;
@@ -272,24 +524,37 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       ]);
       setText("");
       setAnnouncement(`Pippa replied: ${result.reply}`);
+      setReplyAcknowledged(true);
+      if (replyTimer.current) clearTimeout(replyTimer.current);
+      replyTimer.current = setTimeout(() => {
+        if (mounted.current) setReplyAcknowledged(false);
+      }, 260);
+      if (playbackOptIn.current) voice.speak(result.reply);
       void refresh().catch(() =>
         setError(
           "Your reply is saved. Reload to refresh the conversation list.",
         ),
       );
     } catch (e) {
-      if (mounted.current && current === operation.current)
-        setError((e as Error).message);
+      if (mounted.current && current === operation.current) {
+        if (
+          namedSet &&
+          e instanceof ApiError &&
+          e.code === "TALK_CONTEXT_INVALID"
+        )
+          setNamedError(e.message);
+        else setError((e as Error).message);
+      }
     } finally {
       if (current === operation.current) loading.current = false;
       if (mounted.current && current === operation.current) setBusy(false);
     }
   }
   return (
-    <section className="tutor-page" aria-labelledby="tutor-title">
+    <section className="tutor-page talk-page" aria-labelledby="tutor-title">
       <header className="tutor-header">
         <div className="tutor-title">
-          <h1 id="tutor-title">Tutor</h1>
+          <h1 id="tutor-title">Talk with Pippa</h1>
           <p>
             {state.preferences.learning} ·{" "}
             {mode === "demo" ? "Free scripted demo" : "Live AI · paid"}
@@ -298,6 +563,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         <div className="tutor-header-actions">
           <button
             className="silver-secondary"
+            aria-label="New chat"
             disabled={changingBlocked}
             onClick={newChat}
           >
@@ -342,23 +608,37 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             <span className="tutor-local-note">Saved on this device</span>
           </div>
 
-          <label>
-            Focus word (optional)
-            <select
-              value={focusWordId}
-              disabled={changingBlocked}
-              onChange={(e) => {
-                if (!changingBlocked) setFocusWordId(e.target.value);
-              }}
-            >
-              <option value="">Choose a saved word</option>
-              {focusWords.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.term}
-                </option>
-              ))}
-            </select>
-          </label>
+          <button
+            className="silver-link"
+            disabled={changingBlocked}
+            onClick={() => {
+              voice.stop();
+              go("Speaking");
+            }}
+          >
+            Sentence practice
+          </button>
+          {!namedSet && !lessonSetId && (
+            <label>
+              Focus word (optional)
+              <select
+                value={focusWordId}
+                disabled={
+                  changingBlocked || Boolean(namedSet) || Boolean(lessonSetId)
+                }
+                onChange={(e) => {
+                  if (!changingBlocked) setFocusWordId(e.target.value);
+                }}
+              >
+                <option value="">Choose a saved word</option>
+                {focusWords.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.term}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {state.conversations.length > 0 && (
             <label>
               Continue a conversation
@@ -385,6 +665,38 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
         </div>
       )}
       <div className="tutor-context">
+        {namedLoading && <p role="status">Loading your set words…</p>}
+        {namedError && (
+          <div role="alert">
+            <p>{namedError}</p>
+            <button
+              className="silver-secondary"
+              disabled={changingBlocked || namedLoading}
+              ref={contextRetry}
+              onKeyDown={recoveryKey}
+              onClick={(event) => {
+                if (event.detail <= 1) void chooseSet(namedPointer, true);
+              }}
+            >
+              Reload set
+            </button>
+            <button
+              className="silver-link"
+              disabled={changingBlocked}
+              onClick={() => void chooseSet("")}
+            >
+              Use general chat instead
+            </button>
+          </div>
+        )}
+        {namedSet && (
+          <details>
+            <summary>
+              {namedSet.title} · {namedSet.words.length} words
+            </summary>
+            <p>{namedSet.words.map((word) => word.term).join(" · ")}</p>
+          </details>
+        )}
         {contextState === "pending" && (
           <p role="status">Loading your complete vocabulary set…</p>
         )}
@@ -429,6 +741,172 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
           </p>
         )}
       </div>
+      <div className="talk-context-choice">
+        {setsError && (
+          <div>
+            <p className="tutor-voice-status" role="status">
+              {setsError}
+            </p>
+            <button
+              className="silver-link"
+              disabled={setsLoading}
+              ref={setsRetry}
+              onKeyDown={recoveryKey}
+              onClick={(event) => {
+                if (event.detail <= 1) void loadSets(true);
+              }}
+            >
+              Retry sets
+            </button>
+          </div>
+        )}{" "}
+        <label>
+          Practise a set
+          <select
+            ref={setChooser}
+            onKeyDown={(event) => {
+              if (
+                (event.key === "Enter" || event.key === " ") &&
+                (event.repeat || recoveryHeld.current.has(event.key))
+              )
+                event.preventDefault();
+            }}
+            value={namedPointer}
+            disabled={changingBlocked || namedLoading}
+            onChange={(event) => void chooseSet(event.target.value)}
+          >
+            <option value="">General conversation</option>
+            {namedSet && !sets.some((set) => set.id === namedSet.id) && (
+              <option value={namedSet.id}>
+                {namedSet.title} · {namedSet.words.length} words
+              </option>
+            )}
+            {sets.map((set) => (
+              <option key={set.id} value={set.id}>
+                {set.title} · {set.wordCount} words
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div
+        className="talk-stage"
+        data-state={
+          dictation.listening
+            ? "listening"
+            : voice.speaking
+              ? "speaking"
+              : busy
+                ? "thinking"
+                : "ready"
+        }
+      >
+        <div className="talk-pippa">
+          <img
+            src={`/illustrations/pippa-pixel/${state.companion.selected}.png`}
+            width={192}
+            height={192}
+            alt="Pippa"
+            className={replyAcknowledged ? "talk-ack" : ""}
+            draggable={false}
+          />
+        </div>
+        <p className="talk-state" role="status">
+          {talkState}
+        </p>
+        {!latestReply && (
+          <p className="talk-purpose">
+            {!state.progress.total
+              ? "Add a few words, then practise them in a conversation."
+              : "Practise your words, one question at a time."}
+          </p>
+        )}
+        {!state.progress.total && (
+          <button className="silver-primary" onClick={() => go("Library")}>
+            Add words
+          </button>
+        )}
+        {(state.progress.total > 0 || namedSet || lessonSetId) && (
+          <button
+            className="silver-primary talk-voice"
+            aria-label={
+              dictation.finalizing
+                ? "Finishing dictation…"
+                : dictation.listening
+                  ? "Stop dictation"
+                  : dictation.supported
+                    ? "Dictate message"
+                    : "Type to Pippa"
+            }
+            aria-pressed={dictation.listening}
+            aria-describedby="tutor-mic-privacy"
+            disabled={
+              busy || dictation.finalizing || contextBlocked || namedBlocked
+            }
+            onClick={() => {
+              voice.stop();
+              if (!dictation.supported) {
+                composer.current?.focus();
+                return;
+              }
+              if (dictation.listening) {
+                finishIntent.current = {
+                  epoch: operation.current,
+                  initiator: document.activeElement,
+                };
+                dictation.stop();
+              } else {
+                finishIntent.current = null;
+                dictation.start();
+              }
+            }}
+          >
+            {!dictation.supported ? (
+              <ArrowUp size={22} aria-hidden="true" />
+            ) : dictation.listening ? (
+              <Square size={22} aria-hidden="true" />
+            ) : (
+              <Mic size={22} aria-hidden="true" />
+            )}
+            {dictation.finalizing
+              ? "Finishing…"
+              : dictation.listening
+                ? "Done speaking"
+                : dictation.supported
+                  ? "Talk to Pippa"
+                  : "Type to Pippa"}
+          </button>
+        )}
+        <label className="talk-playback">
+          <input
+            type="checkbox"
+            checked={playReplies}
+            disabled={!voice.available}
+            onChange={(event) => {
+              playbackOptIn.current = event.target.checked;
+              setPlayReplies(event.target.checked);
+              if (!event.target.checked) voice.stop();
+            }}
+          />
+          Hear Pippa’s replies
+        </label>
+        {!voice.available && (
+          <p className="talk-voice-unavailable">
+            No matching browser voice · replies stay readable.
+          </p>
+        )}
+        {voice.speaking && (
+          <button className="silver-link" onClick={voice.stop}>
+            Stop playback
+          </button>
+        )}
+      </div>
+      {latestReply && (
+        <article className="talk-latest" aria-label="Pippa’s latest reply">
+          <span>Pippa</span>
+          <p>{latestReply}</p>
+        </article>
+      )}
       <div
         className="tutor-conversation"
         aria-label="Conversation"
@@ -436,13 +914,6 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
       >
         {!messages.length ? (
           <div className="tutor-empty">
-            <img
-              src={`/illustrations/pippa-pixel/${state.companion.selected}.png`}
-              width={48}
-              height={48}
-              alt="Pippa"
-              draggable={false}
-            />
             <div>
               <h2>What would you like to practise?</h2>
               <p>
@@ -451,43 +922,53 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
                   : "Try a short conversation with your saved words."}
               </p>
             </div>
-            <div className="tutor-prompts">
-              {[
-                "Help me practise my saved words.",
-                "Ask me about my day.",
-                "Help me write a sentence.",
-              ].map((prompt) => (
-                <button
-                  key={prompt}
-                  className="tutor-prompt"
-                  disabled={changingBlocked}
-                  onClick={() => usePrompt(prompt)}
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
+            <details className="talk-starters">
+              <summary>Try a prompt</summary>
+              <div className="tutor-prompts">
+                {[
+                  "Help me practise my saved words.",
+                  "Ask me about my day.",
+                  "Help me write a sentence.",
+                ].map((prompt) => (
+                  <button
+                    key={prompt}
+                    className="tutor-prompt"
+                    disabled={changingBlocked}
+                    onClick={() => usePrompt(prompt)}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </details>
           </div>
         ) : (
-          <div
-            className="tutor-transcript"
-            role="log"
-            aria-live="off"
-            aria-label="Saved messages"
+          <details
+            className="talk-transcript"
+            open={transcriptOpen}
+            onToggle={(event) => setTranscriptOpen(event.currentTarget.open)}
           >
-            {messages.map((message, i) => (
-              <article
-                className={`message ${message.role}`}
-                key={i}
-                aria-label={
-                  message.role === "user" ? "Your message" : "Pippa’s reply"
-                }
-              >
-                <span>{message.role === "user" ? "You" : "Pippa"}</span>
-                <p>{message.content}</p>
-              </article>
-            ))}
-          </div>
+            <summary>Conversation transcript ({messages.length})</summary>
+            <div
+              className="tutor-transcript"
+              role="log"
+              aria-live="off"
+              aria-label="Saved messages"
+            >
+              {messages.map((message, i) => (
+                <article
+                  className={`message ${message.role}`}
+                  key={i}
+                  aria-label={
+                    message.role === "user" ? "Your message" : "Pippa’s reply"
+                  }
+                >
+                  <span>{message.role === "user" ? "You" : "Pippa"}</span>
+                  <p>{message.content}</p>
+                </article>
+              ))}
+            </div>
+          </details>
         )}
         {busy && (
           <p className="tutor-pending" role="status">
@@ -541,7 +1022,7 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
               setText(e.target.value);
               setTranscriptSource(false);
             }}
-            placeholder="Write a message…"
+            placeholder="Or type to Pippa…"
             onKeyDown={(e) => {
               if (
                 e.key !== "Enter" ||
@@ -557,43 +1038,19 @@ export default function TutorPanel({ state, refresh }: PanelProps) {
             }}
           />
           <div className="tutor-composer-actions">
-            <button
-              type="button"
-              className="tutor-mic"
-              aria-label={
-                dictation.finalizing
-                  ? "Finishing dictation…"
-                  : dictation.listening
-                    ? "Stop dictation"
-                    : "Dictate message"
-              }
-              aria-describedby="tutor-mic-privacy"
-              aria-pressed={dictation.listening}
-              disabled={busy || !dictation.supported || dictation.finalizing}
-              onClick={() =>
-                dictation.listening ? dictation.stop() : dictation.start()
-              }
-            >
-              {dictation.listening ? (
-                <Square size={18} aria-hidden="true" />
-              ) : (
-                <Mic size={18} aria-hidden="true" />
-              )}
-              <span>
-                {dictation.finalizing
-                  ? "Finishing…"
-                  : dictation.listening
-                    ? "Stop"
-                    : "Dictate"}
-              </span>
-            </button>
             <span className="tutor-key-hint">
               Enter to send · Shift+Enter for a new line
             </span>
             <button
               className="silver-primary tutor-send"
               aria-label="Send message"
-              disabled={busy || dictating || !text.trim() || contextBlocked}
+              disabled={
+                busy ||
+                dictating ||
+                !text.trim() ||
+                contextBlocked ||
+                namedBlocked
+              }
             >
               <span>Send</span>
               <ArrowUp size={18} aria-hidden="true" />

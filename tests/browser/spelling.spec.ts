@@ -10,7 +10,10 @@ const origin = "http://127.0.0.1:3101",
 const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", {
+      name: name === "Tutor" ? "Talk" : name,
+      exact: true,
+    });
 async function prepare(page: Page, request: APIRequestContext) {
   await request.post("/api/profile-create", {
     headers,

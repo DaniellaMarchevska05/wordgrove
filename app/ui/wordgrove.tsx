@@ -26,8 +26,7 @@ import { api, type AppState, type Preferences, type Tab } from "./types";
 const navigation = [
   { tab: "Review", label: "Practice", icon: BookOpen },
   { tab: "Library", label: "Words", icon: LibraryBig },
-  { tab: "Speaking", label: "Speak", icon: Mic },
-  { tab: "Tutor", label: "Tutor", icon: MessagesSquare },
+  { tab: "Tutor", label: "Talk", icon: MessagesSquare },
   { tab: "Garden", label: "Progress", icon: ChartNoAxesColumn },
 ] as const;
 
@@ -285,7 +284,8 @@ export default function Wordgrove() {
               aria-current={
                 tab === destination ||
                 (destination === "Review" && practice) ||
-                (destination === "Library" && tab === "Import")
+                (destination === "Library" && tab === "Import") ||
+                (destination === "Tutor" && tab === "Speaking")
                   ? "page"
                   : undefined
               }

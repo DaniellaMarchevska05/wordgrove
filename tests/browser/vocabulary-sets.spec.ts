@@ -9,7 +9,10 @@ const p = { learning: "English", native: "Ukrainian" };
 const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", {
+      name: name === "Tutor" ? "Talk" : name,
+      exact: true,
+    });
 async function mutation(request: APIRequestContext, body: any) {
   const r = await request.post("/api/vocabulary-set-mutate", {
     headers,

@@ -1,3 +1,4 @@
+import { openSentencePractice } from "./helpers/navigation";
 import {
   test,
   expect,
@@ -7,7 +8,10 @@ import {
 const main = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name, exact: true });
+    .getByRole("button", {
+      name: name === "Tutor" ? "Talk" : name,
+      exact: true,
+    });
 async function fixture(page: Page, request: APIRequestContext, live = false) {
   const state = await (await request.get("/api/state")).json();
   const word = {
@@ -333,7 +337,7 @@ test("Speak keeps both mobile actions visible and cancels old playback; confirme
     });
   });
   await page.goto("/");
-  await main(page, "Speak").click();
+  await openSentencePractice(page);
   const mic = page.getByRole("button", { name: "Use microphone", exact: true }),
     save = page.getByRole("button", {
       name: "Check & save sentence",

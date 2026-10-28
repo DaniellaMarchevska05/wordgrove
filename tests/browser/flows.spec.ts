@@ -1,3 +1,4 @@
+import { openSentencePractice } from "./helpers/navigation";
 import { demoWords } from "../../lib/demo";
 import { test, expect, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3101";
@@ -12,10 +13,11 @@ test.beforeEach(async ({ page, request }) => {
 });
 test.afterEach(() => expect(pageErrors).toEqual([]));
 async function go(page: Page, name: string) {
+  if (name === "Speak") return openSentencePractice(page);
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name,
+      name: name === "Tutor" ? "Talk" : name,
       exact: true,
     })
     .click();

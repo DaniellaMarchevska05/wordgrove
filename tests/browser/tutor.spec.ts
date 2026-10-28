@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 const nav = (page: Page) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Tutor", exact: true });
+    .getByRole("button", { name: "Talk", exact: true });
 const options = (page: Page) =>
   page.getByRole("button", { name: "Chat options and history", exact: true });
 async function stateWithHistory(page: Page) {
@@ -70,6 +70,7 @@ test("compact mobile Tutor has draft-only prompts, explicit paid mode, multiline
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
+  await page.getByText("Try a prompt", { exact: true }).click();
   await page
     .getByRole("button", { name: "Ask me about my day.", exact: true })
     .click();
@@ -155,14 +156,10 @@ test("saved history opens at newest message; reading older messages is not scrol
     .getByRole("combobox", { name: "Continue a conversation", exact: true })
     .selectOption("11111111-1111-4111-8111-111111111111");
   await expect(page.locator(".message")).toHaveCount(40);
-  await expect
-    .poll(() =>
-      page
-        .locator(".message")
-        .last()
-        .evaluate((el) => el.getBoundingClientRect().top < window.innerHeight),
-    )
-    .toBe(true);
+  await expect(page.locator(".talk-latest")).toContainText("Saved message 40");
+  await expect(page.locator(".talk-transcript")).not.toHaveAttribute("open");
+  await page.getByText("Conversation transcript (40)", { exact: true }).click();
+  await page.locator(".message").last().scrollIntoViewIfNeeded();
   expect(
     await page
       .locator(".tutor-transcript")

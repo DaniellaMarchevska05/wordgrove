@@ -1,3 +1,4 @@
+import { TalkContextError } from "@/lib/tutor-vocabulary";
 import {
   listVocabularySets,
   readVocabularySet,
@@ -86,6 +87,7 @@ import { extractWords } from "@/lib/ai";
 import { validateMedia } from "@/lib/media";
 import {
   conversationHistory,
+  conversationVocabulary,
   conversations,
   newConversation,
   tutorTurn,
@@ -183,13 +185,18 @@ async function handle(request: Request, mutation: boolean) {
           usage: usageList(),
           conversations: conversations(requestPair),
         });
-      if (path === "conversation")
+      if (path === "conversation") {
+        const conversationId = id.parse(
+          new URL(request.url).searchParams.get("id"),
+        );
         return reply({
-          messages: conversationHistory(
-            id.parse(new URL(request.url).searchParams.get("id")),
+          messages: conversationHistory(conversationId, requestPair),
+          vocabularyContext: await conversationVocabulary(
+            conversationId,
             requestPair,
           ),
         });
+      }
       throw new HttpError(404, "Route not found.");
     }
     if (path === "audio-coach") {
@@ -741,9 +748,16 @@ async function handle(request: Request, mutation: boolean) {
           text: z.string().trim().min(1).max(2000),
           focusWordId: id.optional(),
           setId: id.optional(),
+          vocabularySetId: id.optional(),
+          expectedRevision: z.number().int().positive().optional(),
         })
         .strict()
         .parse(body);
+      if (
+        Boolean(v.vocabularySetId) !== Boolean(v.expectedRevision) ||
+        (v.setId && v.vocabularySetId)
+      )
+        throw new HttpError(400, "Choose one complete vocabulary context.");
       return reply(
         await tutorTurn(
           v.id,
@@ -752,11 +766,19 @@ async function handle(request: Request, mutation: boolean) {
           v.setId,
           requestPair,
           requestLevel,
+          v.vocabularySetId
+            ? {
+                vocabularySetId: v.vocabularySetId,
+                expectedRevision: v.expectedRevision!,
+              }
+            : undefined,
         ),
       );
     }
     throw new HttpError(404, "Route not found.");
   } catch (error) {
+    if (error instanceof TalkContextError)
+      return reply({ error: error.message, code: error.code }, error.status);
     if (error instanceof ProfileChangedError)
       return reply(
         { error: error.message, code: "PROFILE_CHANGED" },
