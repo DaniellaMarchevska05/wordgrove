@@ -253,6 +253,7 @@ export default function Pippa({
         >
           {wardrobe.map((outfit) => {
             const unlocked = state.companion.available.includes(outfit.id);
+            if (outfit.id === "flower" && !unlocked) return null;
             return (
               <button
                 key={outfit.id}

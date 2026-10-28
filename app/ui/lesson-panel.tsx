@@ -553,14 +553,6 @@ export default function LessonPanel(props: PanelProps) {
                       {speechNote && <p role="status">{speechNote}</p>}
                     </>
                   )}
-                  {step.kind === "shadow" && (
-                    <button
-                      className="silver-link"
-                      onClick={() => go("Speaking")}
-                    >
-                      Open Speak for a browser transcript · lesson stays saved
-                    </button>
-                  )}
                   {step.kind === "order" && (
                     <>
                       <p className="lesson-assembled" aria-live="polite">
