@@ -197,7 +197,10 @@ export default function Settings({
                         <small className="block quiet">{u.model}</small>
                       </td>
                       <td>
-                        {u.input_tokens} / {u.output_tokens}
+                        {u.operation === "tutor-voice" &&
+                        u.model === "gpt-4o-mini-tts"
+                          ? "Unavailable · audio"
+                          : `${u.input_tokens} / ${u.output_tokens}`}
                       </td>
                       <td>{u.latency} ms</td>
                       <td>{u.success ? "Complete" : "Failed"}</td>
@@ -215,8 +218,9 @@ export default function Settings({
           )}
           <p className="hint">
             Usage is local operational history, not a billing statement. Failed
-            calls may have provider charges. Transcription duration billing is
-            not represented by token counters.
+            calls may have provider charges. Audio generation and transcription
+            costs are not fully represented by token counters. Unavailable audio
+            token usage is unknown, not zero cost.
           </p>
         </details>
       </section>

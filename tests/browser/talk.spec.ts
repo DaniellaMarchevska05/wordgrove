@@ -82,7 +82,7 @@ for (const width of [320, 390, 1440])
     ).toBe(width);
   });
 
-test("voice stays explicit, finalization hands draft to typing; playback follows actual events and cancels without replay", async ({
+test("browser dictation remains explicit and hands finalized draft to typing", async ({
   page,
 }) => {
   await voices(page);
@@ -133,45 +133,10 @@ test("voice stays explicit, finalization hands draft to typing; playback follows
         (window as unknown as Record<string, any>).voiceEvents.spoken.length,
     ),
   ).toBe(0);
-  await page.getByLabel("Hear Pippa’s replies", { exact: true }).check();
-  await page
-    .getByLabel("Message tutor", { exact: true })
-    .fill("Another question.");
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          (window as unknown as Record<string, any>).voiceEvents.spoken.length,
-      ),
-    )
-    .toBe(1);
-  await expect(page.locator(".talk-stage")).toHaveAttribute(
-    "data-state",
-    "ready",
-  );
-  await page.evaluate(() =>
-    (window as unknown as Record<string, any>).voiceEvents.spoken[0].onstart(),
-  );
-  await expect(page.locator(".talk-stage")).toHaveAttribute(
-    "data-state",
-    "speaking",
-  );
-  await page
-    .getByRole("button", { name: "Dictate message", exact: true })
-    .click();
-  await expect(page.locator(".talk-stage")).toHaveAttribute(
-    "data-state",
-    "listening",
-  );
-  await page.evaluate(() =>
-    (window as unknown as Record<string, any>).voiceEvents.spoken[0].onstart(),
-  );
-  await expect(page.locator(".talk-stage")).toHaveAttribute(
-    "data-state",
-    "listening",
-  );
-  expect(posts).toBe(2);
+  await expect(
+    page.getByLabel("Hear Pippa’s replies", { exact: true }),
+  ).toHaveCount(0);
+  expect(posts).toBe(1);
 });
 
 test("Words opens Talk with the exact named set; returning restores its checkpoint context and conversation", async ({
