@@ -138,17 +138,16 @@ export default function Settings({
         <span className="icon-box sage">
           <LockKeyhole />
         </span>
-        <h2>Local data & live AI</h2>
+        <h2>AI usage and privacy</h2>
         <p>Your words and progress stay on this device.</p>
         <p>
           <strong>
-            {state.liveConfigured
-              ? "Server API key configured"
-              : "No API key configured"}
+            {state.liveConfigured ? "AI configured" : "AI not configured"}
           </strong>{" "}
-          · Manual entry, review, quizzes and labeled demos are free and local.
-          Live extraction, uploaded media and live tutor messages go to OpenAI
-          and incur API charges.
+          · Conversations, voice creation, file import, generated lessons and
+          examples send the selected content to OpenAI and incur API charges.
+          Saved content, manual practice and cached playback stay available
+          without a new AI request.
         </p>
         <p className="hint">{dictationPrivacy}</p>
         <details className="settings-details">
@@ -158,10 +157,10 @@ export default function Settings({
             conversations are stored in local SQLite files.
           </p>
           <p className="hint">
-            Set OPENAI_API_KEY in .env.local on the server to enable live AI.
-            The key is never sent to the browser. Optional Langfuse exports
-            operational metadata only. Local conversation/source content is
-            private data; protect your device and backups.
+            Set OPENAI_API_KEY in .env.local on the server to enable AI
+            features. The key is never sent to the browser. Optional Langfuse
+            exports operational metadata only. Local conversation/source content
+            is private data; protect your device and backups.
           </p>
         </details>
       </section>
@@ -211,9 +210,7 @@ export default function Settings({
             </div>
           ) : (
             <div className="empty compact">
-              <p>
-                No paid API calls recorded. Demo practice never calls a model.
-              </p>
+              <p>No AI requests recorded.</p>
             </div>
           )}
           <p className="hint">

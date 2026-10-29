@@ -33,6 +33,10 @@ test("compact mobile Tutor has draft-only prompts, explicit paid mode, multiline
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/state", async (route) => {
+    const state = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...state, liveConfigured: true } });
+  });
   let creations = 0;
   const turns: { text: string }[] = [];
   await page.route("**/api/new-conversation", async (route) => {
@@ -83,10 +87,10 @@ test("compact mobile Tutor has draft-only prompts, explicit paid mode, multiline
     .getByRole("combobox", { name: "Mode", exact: true })
     .selectOption("live");
   await options(page).click();
-  await expect(
-    page.getByText("English · Live AI · paid", { exact: true }),
-  ).toBeVisible();
-  await expect(page.locator(".tutor-paid-note")).toContainText("paid OpenAI");
+  await expect(page.locator(".tutor-title p")).toBeVisible();
+  await expect(page.locator(".tutor-paid-note")).toContainText(
+    "OpenAI. API charges apply.",
+  );
   expect(creations).toBe(0);
   expect(turns).toHaveLength(0);
   await field.fill("First line");

@@ -310,10 +310,13 @@ export default function ReplyVoice({
           <option value="cedar">Cedar</option>
         </select>
       </label>
-      <p className="hint">
-        AI-generated · sends this reply to OpenAI for paid generation. Free
-        replays.
-      </p>
+      {v.status &&
+        ["missing", "reserved"].includes(v.status.state) &&
+        v.status.resumable !== false && (
+          <p className="hint">
+            Create voice sends this reply to OpenAI. API charges apply.
+          </p>
+        )}
       {v.status &&
         v.status.resumable !== false &&
         ["missing", "reserved"].includes(v.status.state) && (
@@ -324,9 +327,18 @@ export default function ReplyVoice({
             onClick={(e) => action(e, v.generate)}
           >
             {v.status.state === "reserved"
-              ? "Resume unsent voice · paid"
-              : "Generate AI voice · paid"}
+              ? "Continue voice creation"
+              : "Create voice"}
           </button>
+        )}
+      {!configured &&
+        v.status &&
+        ["missing", "reserved"].includes(v.status.state) &&
+        v.status.resumable !== false && (
+          <p className="hint">
+            Voice creation is unavailable. Configure AI in Settings; saved audio
+            can still play.
+          </p>
         )}
       {v.status?.available && (
         <button
@@ -335,7 +347,7 @@ export default function ReplyVoice({
           disabled={v.busy || blocked}
           onClick={(e) => action(e, v.play)}
         >
-          Play saved voice · free
+          Play
         </button>
       )}
       {(v.speaking || v.playLoading) && (
@@ -362,7 +374,7 @@ export default function ReplyVoice({
             disabled={v.busy || blocked}
             onClick={(e) => action(e, v.read)}
           >
-            Read voice status · free
+            Check status
           </button>
         </>
       )}
@@ -382,9 +394,7 @@ export default function ReplyVoice({
         </>
       )}
       {v.status?.state === "succeeded" && !v.status.available && (
-        <p role="status">
-          Saved audio unavailable. No new request will be sent.
-        </p>
+        <p role="status">Saved audio unavailable.</p>
       )}
       {v.note && <p role="status">{v.note}</p>}
     </div>

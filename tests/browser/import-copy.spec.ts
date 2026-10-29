@@ -269,7 +269,7 @@ test("file limits/privacy stay in native details; provider cost is visible once 
     page.getByText("One file · up to 5 MB", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".import-card").getByText(/OpenAI/)).toHaveCount(1);
-  await expect(page.getByText(/No server key configured/)).toBeVisible();
+  await expect(page.getByText(/File import is unavailable/)).toBeVisible();
   await expect(details.getByText(/12,000 text characters/)).not.toBeVisible();
   await details.locator("summary").press("Enter");
   await expect(details.getByText(/12,000 text characters/)).toBeVisible();

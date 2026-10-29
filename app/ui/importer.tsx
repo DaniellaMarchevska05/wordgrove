@@ -610,7 +610,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   save it.
                 </p>
               )}
-              <p className="hint full-width">Free and saved on this device.</p>
+              <p className="hint full-width">Saved on this device.</p>
             </div>
           )}
           {tab === "file" && (
@@ -620,7 +620,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               </p>
               {!state.liveConfigured && (
                 <p className="hint">
-                  No server key configured. Add words manually instead.
+                  File import is unavailable. Add words manually or configure AI
+                  in Settings.
                 </p>
               )}
             </>

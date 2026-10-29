@@ -76,13 +76,13 @@ for (const width of [320, 390, 1440])
     );
     await setup(page);
     const generate = page.getByRole("button", {
-      name: "Generate AI voice · paid",
+      name: "Create voice",
       exact: true,
     });
     await expect(generate).toBeVisible();
     expect(paid).toBe(0);
     await expect(
-      page.getByRole("button", { name: "Read voice status · free" }),
+      page.getByRole("button", { name: "Check status" }),
     ).toHaveCount(0);
     await generate.focus();
     await page.keyboard.down("Enter");
@@ -94,7 +94,7 @@ for (const width of [320, 390, 1440])
     ).toHaveCount(0);
     release();
     const play = page.getByRole("button", {
-      name: "Play saved voice · free",
+      name: "Play",
       exact: true,
     });
     await expect(play).toBeFocused();
@@ -149,32 +149,28 @@ test("unknown readback restores cached play and unsent owner resumes explicitly"
   });
   await setup(page);
   const read = page.getByRole("button", {
-    name: "Read voice status · free",
+    name: "Check status",
     exact: true,
   });
   await expect(read).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Generate AI voice · paid" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create voice" })).toHaveCount(
+    0,
+  );
   state = "succeeded";
   await read.focus();
   await page.keyboard.press("Space");
-  await expect(
-    page.getByRole("button", { name: "Play saved voice · free" }),
-  ).toBeFocused();
+  await expect(page.getByRole("button", { name: "Play" })).toBeFocused();
   expect(paid).toBe(0);
   state = "reserved";
   await page.getByLabel("AI voice", { exact: true }).selectOption("cedar");
   const resume = page.getByRole("button", {
-    name: "Resume unsent voice · paid",
+    name: "Continue voice creation",
     exact: true,
   });
   await expect(resume).toBeVisible();
   expect(paid).toBe(0);
   await resume.click();
-  await expect(
-    page.getByRole("button", { name: "Play saved voice · free" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
   expect(paid).toBe(1);
 });
 
@@ -198,7 +194,7 @@ test("delayed initial status remains actionable after microphone cancellation wi
     .click();
   release();
   await expect(
-    page.getByRole("button", { name: "Generate AI voice · paid", exact: true }),
+    page.getByRole("button", { name: "Create voice", exact: true }),
   ).toBeVisible();
   expect(paid).toBe(0);
 });
@@ -211,7 +207,7 @@ test("microphone excludes cached playback and generation until finalization ends
   );
   await setup(page);
   const play = page.getByRole("button", {
-    name: "Play saved voice · free",
+    name: "Play",
     exact: true,
   });
   await expect(play).toBeEnabled();
@@ -246,12 +242,12 @@ test("overlong reply offers reading without paid or recovery loop", async ({
     return route.fulfill({ json: { state: "unknown" } });
   });
   await setup(page);
-  await expect(
-    page.getByRole("button", { name: "Generate AI voice · paid" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Read voice status · free" }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create voice" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("button", { name: "Check status" })).toHaveCount(
+    0,
+  );
   await page.getByRole("button", { name: "Read reply", exact: true }).click();
   await expect(page.locator("#pippa-latest-reply")).toBeFocused();
   expect(paid).toBe(0);
@@ -283,7 +279,7 @@ test("unsupported reserved voice stays read-only without resume or status loop",
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: /Generate AI voice|Resume unsent voice|Read voice status/,
+      name: /Create voice|Continue voice creation|Check status/,
     }),
   ).toHaveCount(0);
   expect(paid).toBe(0);

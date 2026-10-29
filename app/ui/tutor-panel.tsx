@@ -65,10 +65,11 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   >([]);
   const setChooser = useRef<HTMLSelectElement>(null),
     setsRetry = useRef<HTMLButtonElement>(null),
-    contextRetry = useRef<HTMLButtonElement>(null);
+    contextRetry = useRef<HTMLButtonElement>(null),
+    historyRetry = useRef<HTMLButtonElement>(null);
   const recoveryHeld = useRef(new Set<string>());
   const recoveryIntent = useRef<{
-    kind: "sets" | "context";
+    kind: "sets" | "context" | "history";
     generation: number;
     operation: number;
     initiator: Element | null;
@@ -81,8 +82,13 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const [replyAcknowledged, setReplyAcknowledged] = useState(false);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [id, setId] = useState("");
+  const historyPending = useRef(false),
+    historyIntent = useRef("");
+  const [historyBlocked, setHistoryBlocked] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [mode, setMode] = useState<"demo" | "live">(
+    state.liveConfigured ? "live" : "demo",
+  );
   const [text, setText] = useState(() => {
     if (typeof window === "undefined") return "";
     try {
@@ -181,24 +187,35 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   }, []);
   useLayoutEffect(() => {
     const intent = recoveryIntent.current;
-    if (!intent || (intent.kind === "sets" ? setsLoading : namedLoading))
+    if (
+      !intent ||
+      (intent.kind === "history"
+        ? busy
+        : intent.kind === "sets"
+          ? setsLoading
+          : namedLoading)
+    )
       return;
     recoveryIntent.current = null;
     if (
       !mounted.current ||
       intent.operation !== operation.current ||
       intent.generation !==
-        (intent.kind === "sets"
-          ? setsGeneration.current
-          : namedGeneration.current) ||
+        (intent.kind === "history"
+          ? operation.current
+          : intent.kind === "sets"
+            ? setsGeneration.current
+            : namedGeneration.current) ||
       (document.activeElement !== intent.initiator &&
         document.activeElement !== document.body)
     )
       return;
-    if (intent.kind === "sets")
+    if (intent.kind === "history")
+      (historyBlocked ? historyRetry.current : composer.current)?.focus();
+    else if (intent.kind === "sets")
       (setsError ? setsRetry.current : setChooser.current)?.focus();
     else (namedError ? contextRetry.current : composer.current)?.focus();
-  }, [setsLoading, namedLoading, setsError, namedError]);
+  }, [setsLoading, namedLoading, setsError, namedError, busy, historyBlocked]);
   function recoveryKey(event: React.KeyboardEvent<HTMLButtonElement>) {
     if (event.key !== "Enter" && event.key !== " ") return;
     if (event.repeat || recoveryHeld.current.has(event.key))
@@ -254,11 +271,17 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         operation: operation.current,
         initiator: document.activeElement,
       };
+    if (!preserveConversation) {
+      historyPending.current = false;
+      historyIntent.current = "";
+      setHistoryBlocked(false);
+    }
     setNamedPointer(value);
     setNamedSet(null);
     setNamedError("");
     setNamedLoading(Boolean(value));
     if (!value) {
+      setMode(state.liveConfigured ? "live" : "demo");
       sessionStorage.removeItem(namedKey);
       clearSet();
       setId("");
@@ -269,6 +292,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     clearSet(true);
     setFocusWordId("");
     if (!preserveConversation) {
+      setMode(state.liveConfigured ? "live" : "demo");
       setId("");
       setMessages([]);
       setAnnouncement("");
@@ -359,6 +383,10 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     if (loading.current || dictation.isActive() || namedLoading) return;
     voice.stop();
     setReplyAcknowledged(false);
+    historyPending.current = false;
+    historyIntent.current = "";
+    setHistoryBlocked(false);
+    setMode(state.liveConfigured ? "live" : "demo");
     setId("");
     setAnnouncement("");
     setMessages([]);
@@ -441,13 +469,23 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     )
       sessionStorage.removeItem("wordgrove-set-focus");
   }
-  async function load(value: string) {
+  async function load(value: string, explicit = false) {
     if (loading.current || dictation.isActive() || namedLoading) return;
+    historyPending.current = true;
+    historyIntent.current = value;
+    setHistoryBlocked(true);
     namedGeneration.current++;
     setNamedLoading(false);
     voice.stop();
     setReplyAcknowledged(false);
     const current = ++operation.current;
+    if (explicit)
+      recoveryIntent.current = {
+        kind: "history",
+        generation: current,
+        operation: current,
+        initiator: document.activeElement,
+      };
     loading.current = true;
     setBusy(true);
     setLoadingHistory(true);
@@ -459,6 +497,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         vocabularyContext?: typeof namedSet;
       }>(`conversation?id=${encodeURIComponent(value)}`);
       if (!mounted.current || current !== operation.current) return;
+      historyPending.current = false;
+      setHistoryBlocked(false);
       setId(value);
       followNext.current = true;
       setMessages(history.messages);
@@ -488,6 +528,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   async function send() {
     if (
       !text.trim() ||
+      historyPending.current ||
+      (mode === "live" && !state.liveConfigured) ||
       loading.current ||
       dictation.isActive() ||
       contextBlocked ||
@@ -566,8 +608,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         <div className="tutor-title">
           <h1 id="tutor-title">Talk with Pippa</h1>
           <p>
-            {state.preferences.learning} ·{" "}
-            {mode === "demo" ? "Free scripted demo" : "Live AI · paid"}
+            {state.preferences.learning}
+            {mode === "demo" ? " · Sample conversation" : ""}
           </p>
         </div>
         <div className="tutor-header-actions">
@@ -605,14 +647,16 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                       setMode(e.target.value as typeof mode);
                   }}
                 >
-                  <option value="demo">Free scripted demo</option>
-                  <option value="live">Live AI · paid</option>
+                  <option value="demo">Sample conversation</option>
+                  <option value="live" disabled={!state.liveConfigured}>
+                    AI conversation
+                  </option>
                 </select>
               </label>
             )}
             {id && (
               <span>
-                {mode === "demo" ? "No AI calls" : "OpenAI conversation"}
+                {mode === "demo" ? "Sample conversation" : "AI conversation"}
               </span>
             )}
             <span className="tutor-local-note">Saved on this device</span>
@@ -651,16 +695,16 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 <option value="">Choose a saved conversation</option>
                 {state.conversations.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {new Date(c.created).toLocaleString()} · {c.mode}
+                    {new Date(c.created).toLocaleString()} ·{" "}
+                    {c.mode === "live" ? "AI" : "Sample"}
                   </option>
                 ))}
               </select>
             </label>
           )}
-          <p>
-            Live grammar and pronunciation guidance is approximate model advice,
-            not a verified score. Demo replies are scripted. Live failures never
-            use a demo substitute.
+          <p className="hint">
+            AI guidance can be inaccurate. Sample conversations use scripted
+            replies.
           </p>
         </div>
       )}
@@ -971,14 +1015,29 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         {announcement}
       </p>
       <div className="tutor-composer-area">
-        {mode === "live" && (
+        {mode === "live" && !id && (
           <p className="tutor-paid-note">
-            {id
-              ? "Live AI · paid"
-              : "Sending starts a paid OpenAI conversation."}{" "}
-            Your message, relevant saved words and conversation are sent to
-            OpenAI.
+            Send shares your message and selected context with OpenAI. API
+            charges apply.
           </p>
+        )}
+        {!state.liveConfigured && (!id || mode === "live") && (
+          <p className="hint">
+            AI conversation is unavailable. Configure AI in Settings or start a
+            new sample conversation.
+          </p>
+        )}
+        {historyBlocked && !busy && (
+          <button
+            className="silver-link"
+            ref={historyRetry}
+            onKeyDown={recoveryKey}
+            onClick={(event) => {
+              if (event.detail <= 1) void load(historyIntent.current, true);
+            }}
+          >
+            Check conversation
+          </button>
         )}
         {error && (
           <p className="error tutor-error" role="alert">
@@ -1034,6 +1093,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 busy ||
                 dictating ||
                 !text.trim() ||
+                historyBlocked ||
+                (mode === "live" && !state.liveConfigured) ||
                 contextBlocked ||
                 namedBlocked
               }

@@ -224,9 +224,7 @@ export default function Practice(
       await api("demo", {});
       try {
         await refresh();
-        notify(
-          "6 English → Ukrainian sample words are ready. Free demo, no AI call.",
-        );
+        notify("6 sample words are ready.");
       } catch {
         notify("Sample words saved. Reload to update your word count.");
       }
@@ -296,7 +294,7 @@ export default function Practice(
                           ? "Try 6 sample words"
                           : "Switch to sample languages"}
                     </button>
-                    <span>English → Ukrainian · free demo</span>
+                    <span>English → Ukrainian samples</span>
                   </div>
                 </>
               ) : available > 0 ? (

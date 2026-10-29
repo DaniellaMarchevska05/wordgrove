@@ -269,11 +269,12 @@ export default function WordExample({
               disabled={busy || disabled || dirty || !liveConfigured}
               onChange={(e) => setConsent(e.target.checked)}
             />
-            I agree to send this word to OpenAI for one paid example.
+            Send this word to OpenAI to create an example. API charges apply.
           </label>
           {!liveConfigured && (
             <p className="hint">
-              Server key missing. You can write your own example above.
+              Example creation is unavailable. Write your own example or
+              configure AI in Settings.
             </p>
           )}
           <button
@@ -391,8 +392,8 @@ export default function WordExample({
         preview &&
         (preview.state === "unknown" || preview.state === "dispatched") && (
           <p className="hint">
-            Discarding does not cancel or refund a sent request. A new request
-            is paid.
+            Discarding does not cancel or refund a sent request. Another
+            creation request uses API credits.
           </p>
         )}
       {applyUncertain && (

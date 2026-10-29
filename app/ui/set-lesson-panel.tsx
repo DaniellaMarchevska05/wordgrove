@@ -59,7 +59,9 @@ export default function SetLessonPanel(props: PanelProps) {
     ),
     [name, setName] = useState(handoff?.name ?? ""),
     [nameOpen, setNameOpen] = useState(Boolean(handoff?.name)),
-    [mode, setMode] = useState<"free" | "live">("free");
+    [mode, setMode] = useState<"free" | "live">(
+      state.liveConfigured ? "live" : "free",
+    );
   // A named-set handoff is an explicit frozen option bank, not a library filter.
   // Keep its original options even when the learner deselects an item.
   const handoffMissing = !!handoff?.wordIds.some(
@@ -677,19 +679,34 @@ export default function SetLessonPanel(props: PanelProps) {
               Add words
             </button>
           )}
-          <label>
-            Content
-            <select
-              value={mode}
-              disabled={busy}
-              onChange={(e) => setMode(e.target.value as "free" | "live")}
-            >
-              <option value="free">
-                Free · learning-language definitions and examples
-              </option>
-              <option value="live">Live AI · one paid content request</option>
-            </select>
-          </label>
+          <details className="settings-details">
+            <summary>Options</summary>
+            <label>
+              Content
+              <select
+                value={mode}
+                disabled={busy}
+                onChange={(e) => setMode(e.target.value as "free" | "live")}
+              >
+                <option value="free">Saved content</option>
+                <option value="live" disabled={!state.liveConfigured}>
+                  AI content
+                </option>
+              </select>
+            </label>
+          </details>
+          {mode === "live" && (
+            <p className="hint">
+              Start lesson sends the selected words to OpenAI to prepare
+              content. API charges apply.
+            </p>
+          )}
+          {!state.liveConfigured && (
+            <p className="hint">
+              AI content is unavailable. Use saved content or configure AI in
+              Settings.
+            </p>
+          )}
           <details
             className="lesson-name-options"
             open={nameOpen}
@@ -748,9 +765,9 @@ export default function SetLessonPanel(props: PanelProps) {
             {mode === "free" &&
               definitionPreview.some((d) => !d.definition) && (
                 <p>
-                  Supply a short definition without the answer word, or
-                  explicitly choose Live AI. Manual and model definitions are
-                  not dictionary-verified.
+                  Supply a short definition without the answer word, or choose
+                  AI content. Manual and model definitions are not
+                  dictionary-verified.
                 </p>
               )}
           </div>
@@ -802,10 +819,8 @@ export default function SetLessonPanel(props: PanelProps) {
         <>
           <div className="lesson-status">
             <span>
-              {lesson.mode === "free"
-                ? "Free practice"
-                : "Live AI · model content"}{" "}
-              · {lesson.targets.length} words · stage{" "}
+              {lesson.mode === "free" ? "Saved content" : "AI content"} ·{" "}
+              {lesson.targets.length} words · stage{" "}
               {Math.min(lesson.cursor + 1, 6)}/6
             </span>
             {lesson.status === "active" && (
@@ -848,6 +863,7 @@ export default function SetLessonPanel(props: PanelProps) {
               <button
                 className="silver-primary"
                 onClick={() => {
+                  setMode(state.liveConfigured ? "live" : "free");
                   setLesson(null);
                   setOpen(false);
                   request.current = null;
@@ -860,7 +876,7 @@ export default function SetLessonPanel(props: PanelProps) {
             <>
               <h2>
                 {lesson.status === "unknown"
-                  ? "Paid outcome unknown"
+                  ? "Preparation not confirmed"
                   : "Set preparation saved"}
               </h2>
               <p>Sent requests are never automatically billed again.</p>
@@ -918,6 +934,7 @@ export default function SetLessonPanel(props: PanelProps) {
               <button
                 className="silver-link"
                 onClick={() => {
+                  setMode(state.liveConfigured ? "live" : "free");
                   setLesson(null);
                   setOpen(false);
                   request.current = null;
