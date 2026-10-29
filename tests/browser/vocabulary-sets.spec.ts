@@ -738,6 +738,10 @@ test("a ten-word named handoff stays compact inside a hundred-word journey, reta
   await expect(
     page.getByRole("textbox", { name: "Lesson name (optional)", exact: true }),
   ).toHaveValue(set.title);
+  await page.getByText("Options", { exact: true }).click();
+  await page
+    .getByRole("combobox", { name: "Content", exact: true })
+    .selectOption("free");
   const definitions = page.locator(".set-definitions input");
   await expect(definitions).toHaveCount(10);
   await definitions

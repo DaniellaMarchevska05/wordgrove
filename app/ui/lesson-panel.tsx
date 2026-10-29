@@ -23,7 +23,9 @@ export default function LessonPanel(props: PanelProps) {
   const [lesson, setLesson] = useState<Lesson | null>(null),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
-    [mode, setMode] = useState<"free" | "live">("free");
+    [mode, setMode] = useState<"free" | "live">(
+      state.liveConfigured ? "live" : "free",
+    );
   const [answer, setAnswer] = useState(""),
     [result, setResult] = useState<LessonReceipt | null>(null),
     [error, setError] = useState(""),
@@ -333,20 +335,35 @@ export default function LessonPanel(props: PanelProps) {
                 </>
               ) : (
                 <>
-                  <label htmlFor="lesson-mode">Lesson content</label>
-                  <select
-                    id="lesson-mode"
-                    value={mode}
-                    disabled={busy}
-                    onChange={(e) => setMode(e.target.value as "free" | "live")}
-                  >
-                    <option value="free">Free practice · saved examples</option>
-                    <option value="live">Live AI · paid API request</option>
-                  </select>
-                  <p className="hint">
-                    Free practice uses authored samples or your saved examples.
-                    Live AI makes one paid, bounded content request.
-                  </p>
+                  <details className="settings-details">
+                    <summary>Options</summary>
+                    <label htmlFor="lesson-mode">Lesson content</label>
+                    <select
+                      id="lesson-mode"
+                      value={mode}
+                      disabled={busy}
+                      onChange={(e) =>
+                        setMode(e.target.value as "free" | "live")
+                      }
+                    >
+                      <option value="free">Saved content</option>
+                      <option value="live" disabled={!state.liveConfigured}>
+                        AI content
+                      </option>
+                    </select>
+                  </details>
+                  {mode === "live" && (
+                    <p className="hint">
+                      Start lesson sends the selected words to OpenAI. API
+                      charges apply.
+                    </p>
+                  )}
+                  {!state.liveConfigured && (
+                    <p className="hint">
+                      AI content is unavailable. Use saved content or configure
+                      AI in Settings.
+                    </p>
+                  )}
                   <button
                     className="silver-primary"
                     disabled={busy}
@@ -361,10 +378,8 @@ export default function LessonPanel(props: PanelProps) {
             <>
               <div className="lesson-status">
                 <span>
-                  {lesson.mode === "free"
-                    ? "Free practice"
-                    : "Live AI · model advice"}{" "}
-                  · {Math.min(lesson.cursor + 1, lesson.total)}/{lesson.total}{" "}
+                  {lesson.mode === "free" ? "Saved content" : "AI content"} ·{" "}
+                  {Math.min(lesson.cursor + 1, lesson.total)}/{lesson.total}{" "}
                   steps
                 </span>
                 {lesson.status === "active" && !result && (
@@ -387,6 +402,7 @@ export default function LessonPanel(props: PanelProps) {
                   <button
                     className="silver-primary"
                     onClick={() => {
+                      setMode(state.liveConfigured ? "live" : "free");
                       setLesson(null);
                       requestId.current = null;
                       setResult(null);
@@ -426,12 +442,12 @@ export default function LessonPanel(props: PanelProps) {
                 <>
                   <h2>
                     {lesson.status === "unknown"
-                      ? "Paid request outcome unknown"
+                      ? "Preparation not confirmed"
                       : "Preparing your lesson"}
                   </h2>
                   <p>
-                    No automatic paid retry will be made. Refresh to read its
-                    saved status.
+                    This request will not be sent again automatically. Refresh
+                    to read its saved status.
                   </p>
                   {lesson.preparation === "resume" && (
                     <>
@@ -478,6 +494,7 @@ export default function LessonPanel(props: PanelProps) {
                   <button
                     className="silver-primary"
                     onClick={() => {
+                      setMode(state.liveConfigured ? "live" : "free");
                       setLesson(null);
                       requestId.current = null;
                     }}
@@ -552,14 +569,6 @@ export default function LessonPanel(props: PanelProps) {
                       )}
                       {speechNote && <p role="status">{speechNote}</p>}
                     </>
-                  )}
-                  {step.kind === "shadow" && (
-                    <button
-                      className="silver-link"
-                      onClick={() => go("Speaking")}
-                    >
-                      Open Speak for a browser transcript · lesson stays saved
-                    </button>
                   )}
                   {step.kind === "order" && (
                     <>

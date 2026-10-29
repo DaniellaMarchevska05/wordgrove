@@ -5,6 +5,7 @@ import { cefrLevels, type LearningLevel } from "@/lib/learning-level";
 import { languages } from "@/lib/validation";
 import { type PanelProps } from "./types";
 import { MeaningSuggestionsSetting } from "./meaning-preferences";
+import RecordingHistory from "./recording-history";
 import { dictationPrivacy } from "./word-dictation";
 export default function Settings({
   state,
@@ -51,6 +52,7 @@ export default function Settings({
         <p>Languages, privacy and local AI usage.</p>
       </div>
       <MeaningSuggestionsSetting />
+      <RecordingHistory key={state.profile.id} />
       <section className="card">
         <h2>Your languages</h2>
         <div className="form-grid">
@@ -136,17 +138,16 @@ export default function Settings({
         <span className="icon-box sage">
           <LockKeyhole />
         </span>
-        <h2>Local data & live AI</h2>
+        <h2>AI usage and privacy</h2>
         <p>Your words and progress stay on this device.</p>
         <p>
           <strong>
-            {state.liveConfigured
-              ? "Server API key configured"
-              : "No API key configured"}
+            {state.liveConfigured ? "AI configured" : "AI not configured"}
           </strong>{" "}
-          · Manual entry, review, quizzes and labeled demos are free and local.
-          Live extraction, uploaded media and live tutor messages go to OpenAI
-          and incur API charges.
+          · Conversations, voice creation, file import, generated lessons and
+          examples send the selected content to OpenAI and incur API charges.
+          Saved content, manual practice and cached playback stay available
+          without a new AI request.
         </p>
         <p className="hint">{dictationPrivacy}</p>
         <details className="settings-details">
@@ -156,10 +157,10 @@ export default function Settings({
             conversations are stored in local SQLite files.
           </p>
           <p className="hint">
-            Set OPENAI_API_KEY in .env.local on the server to enable live AI.
-            The key is never sent to the browser. Optional Langfuse exports
-            operational metadata only. Local conversation/source content is
-            private data; protect your device and backups.
+            Set OPENAI_API_KEY in .env.local on the server to enable AI
+            features. The key is never sent to the browser. Optional Langfuse
+            exports operational metadata only. Local conversation/source content
+            is private data; protect your device and backups.
           </p>
         </details>
       </section>
@@ -195,7 +196,10 @@ export default function Settings({
                         <small className="block quiet">{u.model}</small>
                       </td>
                       <td>
-                        {u.input_tokens} / {u.output_tokens}
+                        {u.operation === "tutor-voice" &&
+                        u.model === "gpt-4o-mini-tts"
+                          ? "Unavailable · audio"
+                          : `${u.input_tokens} / ${u.output_tokens}`}
                       </td>
                       <td>{u.latency} ms</td>
                       <td>{u.success ? "Complete" : "Failed"}</td>
@@ -206,15 +210,14 @@ export default function Settings({
             </div>
           ) : (
             <div className="empty compact">
-              <p>
-                No paid API calls recorded. Demo practice never calls a model.
-              </p>
+              <p>No AI requests recorded.</p>
             </div>
           )}
           <p className="hint">
             Usage is local operational history, not a billing statement. Failed
-            calls may have provider charges. Transcription duration billing is
-            not represented by token counters.
+            calls may have provider charges. Audio generation and transcription
+            costs are not fully represented by token counters. Unavailable audio
+            token usage is unknown, not zero cost.
           </p>
         </details>
       </section>

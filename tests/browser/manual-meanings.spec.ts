@@ -865,7 +865,9 @@ test("restoring a hundred rows, IME and setting changes never arm paid lookup; f
   });
   await expect(toggle).not.toBeChecked();
   await expect(
-    page.getByText(/New lookups are paid; saved suggestions are reused/),
+    page.getByText(
+      /API charges apply to new lookups; saved suggestions are reused/,
+    ),
   ).toHaveCount(1);
   await toggle.check();
   await page.waitForTimeout(1100);

@@ -244,7 +244,7 @@ export function buildSteps(
     wordId: first.id,
     title: "Try the sentence aloud",
     prompt:
-      "Say the sentence aloud, then type it here or open Speak for a browser transcript. This is practice, not pronunciation grading.",
+      "Say the sentence aloud, then type it here. This is practice, not pronunciation grading.",
     text: card.example,
   });
   steps.push({
