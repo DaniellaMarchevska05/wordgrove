@@ -330,7 +330,7 @@ export default function LessonPanel(props: PanelProps) {
               </p>
               {!state.progress.total ? (
                 <>
-                  <h3>Add a word to begin</h3>
+                  <h3>Create a set to begin</h3>
                   <QuickAdd {...props} />
                 </>
               ) : (

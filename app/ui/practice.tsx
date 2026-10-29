@@ -6,7 +6,7 @@ import { ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import type { Rating } from "@/lib/validation";
 import { type PanelProps } from "./types";
 import Pippa, { wardrobe } from "./pippa";
-import QuickAdd from "./quick-add";
+import QuickAdd, { createSet } from "./quick-add";
 
 type Session = {
   id: string;
@@ -221,13 +221,7 @@ export default function Practice(
         });
         return;
       }
-      await api("demo", {});
-      try {
-        await refresh();
-        notify("6 sample words are ready.");
-      } catch {
-        notify("Sample words saved. Reload to update your word count.");
-      }
+      createSet(props, "sample");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -272,9 +266,9 @@ export default function Practice(
             <div className="practice-ready">
               {noWords ? (
                 <>
-                  <h2>Add a word to begin</h2>
+                  <h2>Create a set to begin</h2>
                   <p>
-                    Save a word and its{" "}
+                    Add words and their{" "}
                     {state.preferences.learning === state.preferences.native
                       ? "meaning"
                       : "translation"}
@@ -291,7 +285,7 @@ export default function Practice(
                         ? "Adding samples…"
                         : state.preferences.learning === "English" &&
                             state.preferences.native === "Ukrainian"
-                          ? "Try 6 sample words"
+                          ? "Create sample set"
                           : "Switch to sample languages"}
                     </button>
                     <span>English → Ukrainian samples</span>
@@ -342,9 +336,9 @@ export default function Practice(
                   </button>
                   <button
                     className="silver-link ready-add"
-                    onClick={() => go("Import")}
+                    onClick={() => createSet(props)}
                   >
-                    Add more words
+                    Create set
                   </button>
                 </>
               )}

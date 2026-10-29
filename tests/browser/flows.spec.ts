@@ -1,3 +1,4 @@
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import { demoWords } from "../../lib/demo";
 import { test, expect, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3101";
@@ -15,7 +16,7 @@ async function go(page: Page, name: string) {
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     })
     .click();
@@ -37,8 +38,7 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     page.getByRole("heading", { name: "Practice", exact: true }),
   ).toBeVisible();
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  const importedTitle = await openImport(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -56,11 +56,14 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
   ).toBeEnabled();
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Save 6 selected words" }).click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await expect(page.locator(".word-card")).toHaveCount(6);
+  await expect(
+    page.getByRole("heading", { name: importedTitle, exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".set-member-list > li")).toHaveCount(6);
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Import image or PDF to set", exact: true })
+    .click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -73,8 +76,10 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     page.getByRole("button", { name: "Save 0 selected words" }),
   ).toBeDisabled();
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Edit nurture", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Open ${importedTitle}`, exact: true })
+    .click();
+  await editSharedWord(page, "nurture");
   const edit = page.getByRole("dialog", { name: "Edit word" });
   await expect(edit).toBeVisible();
   await edit
@@ -82,11 +87,13 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     .fill("Nurture your new language habit.");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).not.toBeVisible();
+  await editSharedWord(page, "nurture");
   await expect(
-    page
-      .locator(".word-card .example")
-      .filter({ hasText: "Nurture your new language habit." }),
-  ).toBeVisible();
+    edit.getByRole("textbox", { name: "Example", exact: true }),
+  ).toHaveValue("Nurture your new language habit.");
+  await edit
+    .getByRole("button", { name: "Close edit dialog", exact: true })
+    .click();
   await go(page, "Practice");
   await page
     .getByRole("button", { name: "Start practice", exact: true })
@@ -135,25 +142,28 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     "I love peaceful gardens.",
   );
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await expect(page.locator(".word-card")).toHaveCount(6);
   await page
-    .getByRole("button", { name: "Delete glimpse", exact: true })
+    .getByRole("button", { name: `Open ${importedTitle}`, exact: true })
     .click();
+  await expect(page.locator(".set-member-list > li")).toHaveCount(6);
+  await editSharedWord(page, "glimpse");
+  const deleteWord = page.getByRole("button", {
+    name: "Delete shared word",
+    exact: true,
+  });
+  await deleteWord.click();
   const deletion = page.getByRole("dialog", { name: "Remove “glimpse”?" });
   await expect(deletion).toBeVisible();
-  await deletion.getByRole("button", { name: "Keep word" }).press("Escape");
+  await deletion
+    .getByRole("button", { name: "Keep word", exact: true })
+    .press("Escape");
   await expect(deletion).not.toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Delete glimpse", exact: true }),
-  ).toBeFocused();
-  await page
-    .getByRole("button", { name: "Delete glimpse", exact: true })
-    .click();
+  await expect(deleteWord).toBeFocused();
+  await deleteWord.click();
   await deletion
     .getByRole("button", { name: "Remove word", exact: true })
     .click();
-  await expect(page.locator(".word-card")).toHaveCount(5);
+  await expect(page.locator(".set-member-list > li")).toHaveCount(5);
   await page.screenshot({
     path: "test-artifacts/pippa-words-desktop.png",
     fullPage: true,
@@ -249,15 +259,14 @@ test("mobile navigation, manual entry, keyboard dialogs", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await page.getByRole("button", { name: "Add manually" }).click();
   await page.getByLabel("Word", { exact: true }).fill("art");
   await page.getByLabel("Translation", { exact: true }).fill("мистецтво");
   await page.getByRole("button", { name: "Save word", exact: true }).click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
+  await openSavedWords(page);
   await expect(
-    page.getByRole("heading", { name: "art", exact: true }),
+    page.locator(".set-member-list").getByText("art", { exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -578,7 +587,7 @@ test("language save blocks all learning until authoritative synchronization, inc
       lost ? "German" : "Spanish",
     );
     await expect(
-      page.getByRole("heading", { name: "Add a word to begin" }),
+      page.getByRole("heading", { name: "Create a set to begin" }),
     ).toBeVisible();
     await page.unroute("**/api/preferences");
   }

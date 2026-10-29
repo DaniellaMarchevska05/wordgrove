@@ -1,3 +1,4 @@
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import { automaticMeaningId } from "../../lib/manual-meaning-key";
 import {
   test,
@@ -10,7 +11,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function setup(
@@ -61,13 +62,8 @@ function view(
 }
 async function open(page: Page, quick = false) {
   await page.goto("/");
-  if (quick) {
-    await page.getByRole("button", { name: "Add a word", exact: true }).click();
-    return page.getByRole("dialog", { name: "Add a word", exact: true });
-  }
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   return page.locator(".import-card");
 }
 test.beforeEach(async ({ request, baseURL }) => {
@@ -88,7 +84,7 @@ test.afterEach(async ({ page, request }) => {
 async function intent(form: any, quick = false) {
   await form
     .getByRole("textbox", {
-      name: quick ? "Translation in English" : /^(Translation|Meaning)$/,
+      name: /^(Translation|Meaning)$/,
       exact: true,
     })
     .click();
@@ -184,9 +180,9 @@ test("typing a meaning during lookup wins with no per-key reads; clearing can re
     await r.fulfill({ json: result });
   });
   const form = await open(page, true),
-    word = form.getByRole("textbox", { name: "Word in Czech", exact: true }),
+    word = form.getByRole("textbox", { name: "Word", exact: true }),
     meaning = form.getByRole("textbox", {
-      name: "Translation in English",
+      name: "Translation",
       exact: true,
     });
   try {
@@ -238,7 +234,7 @@ test("Word away/back and close/reopen reject old response adoption; fresh focus 
     await r.fulfill({ json: result });
   });
   const form = await open(page, true),
-    word = form.getByRole("textbox", { name: "Word in Czech", exact: true });
+    word = form.getByRole("textbox", { name: "Word", exact: true });
   try {
     await word.fill("cily");
     await intent(form, true);
@@ -247,8 +243,12 @@ test("Word away/back and close/reopen reject old response adoption; fresh focus 
     await word.fill("cily");
     release();
     await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Add a word", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Image or PDF", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Add manually", exact: true })
+      .click();
     await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
     await intent(form, true);
     await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
@@ -272,12 +272,12 @@ test("held Enter never auto-Uses arriving choices; a fresh choice press and coor
   });
   await page.route("**/api/save", async (r) => {
     saves++;
-    await r.fulfill({ json: { added: 1 } });
+    await r.continue();
   });
   const form = await open(page, true),
-    word = form.getByRole("textbox", { name: "Word in Czech", exact: true }),
+    word = form.getByRole("textbox", { name: "Word", exact: true }),
     meaning = form.getByRole("textbox", {
-      name: "Translation in English",
+      name: "Translation",
       exact: true,
     });
   await word.fill("cily");
@@ -361,8 +361,7 @@ test("same-language empty results are terminal, unknown lookup never auto-resend
   ).toHaveCount(0);
   await page.reload();
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await word.fill("bank");
   await intent(form);
   await expect(
@@ -391,8 +390,7 @@ test("same-language empty results are terminal, unknown lookup never auto-resend
   await setup(page, request, false);
   await page.reload();
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await word.fill("free typing");
   await intent(form);
   await page.waitForTimeout(1100);
@@ -519,12 +517,10 @@ test("Use plus same-turn explicit submit reads current candidate atomically; rea
   );
   await page.route("**/api/save", async (r) => {
     saved = r.request().postDataJSON();
-    await r.fulfill({ json: { added: 1 } });
+    await r.continue();
   });
   const form = await open(page, true);
-  await form
-    .getByRole("textbox", { name: "Word in Czech", exact: true })
-    .fill("cily");
+  await form.getByRole("textbox", { name: "Word", exact: true }).fill("cily");
   await intent(form, true);
   await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(2);
   const native = await form.evaluate((el) => {
@@ -589,9 +585,9 @@ test("explicit Read/Retry recover focus only after commit, preserve exact payloa
     await r.fulfill({ status: 503, json: { error: "unavailable" } });
   });
   const form = await open(page, true),
-    word = form.getByRole("textbox", { name: "Word in Czech", exact: true }),
+    word = form.getByRole("textbox", { name: "Word", exact: true }),
     meaning = form.getByRole("textbox", {
-      name: "Translation in English",
+      name: "Translation",
       exact: true,
     });
   try {
@@ -638,12 +634,11 @@ test("explicit Read/Retry recover focus only after commit, preserve exact payloa
     await expect(read).toBeDisabled();
     await page.keyboard.press("Escape");
     await nav(page, "Words").click();
-    await page.getByRole("button", { name: "All words", exact: true }).click();
-    const search = page.getByRole("textbox", {
-      name: "Search words",
+    const search = page.getByRole("button", {
+      name: "Create set",
       exact: true,
     });
-    await search.fill("reading");
+    await search.focus();
     const finished = page.waitForResponse((r) =>
       r.url().includes("/api/manual-meaning?"),
     );
@@ -696,7 +691,7 @@ test("observed unknown/succeeded owners remain durably read-only after GET-null,
     });
   });
   const form = await open(page, true),
-    word = form.getByRole("textbox", { name: "Word in Czech", exact: true });
+    word = form.getByRole("textbox", { name: "Word", exact: true });
   await word.fill("observed");
   await expect(
     form.getByText("Lookup unconfirmed; no automatic resend.", { exact: true }),
@@ -719,8 +714,8 @@ test("observed unknown/succeeded owners remain durably read-only after GET-null,
   await expect(
     form.getByRole("button", { name: "Retry same lookup", exact: true }),
   ).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Add a word", exact: true }).click();
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
+  await page.getByRole("button", { name: "Add manually", exact: true }).click();
   await intent(form, true);
   await expect.poll(() => reads).toBe(3);
   expect(posts).toBe(0);
@@ -770,7 +765,7 @@ test("observed unknown/succeeded owners remain durably read-only after GET-null,
       });
       const f = await open(isolated, true);
       await f
-        .getByRole("textbox", { name: "Word in Czech", exact: true })
+        .getByRole("textbox", { name: "Word", exact: true })
         .fill("broken");
       await intent(f, true);
       await expect(f.locator(".manual-meaning .error")).toBeVisible();
@@ -781,7 +776,7 @@ test("observed unknown/succeeded owners remain durably read-only after GET-null,
       ).toHaveCount(0);
       expect(calls).toBe(0);
       await f
-        .getByRole("textbox", { name: "Translation in English", exact: true })
+        .getByRole("textbox", { name: "Translation", exact: true })
         .fill("typed fallback");
       await expect(
         f.getByRole("button", { name: "Save word", exact: true }),
@@ -917,7 +912,7 @@ test("two tabs reuse one deterministic request and observed in-flight owner; GET
   await attach(page);
   const first = await open(page, true);
   await first
-    .getByRole("textbox", { name: "Word in Czech", exact: true })
+    .getByRole("textbox", { name: "Word", exact: true })
     .fill("shared");
   await intent(first, true);
   await expect.poll(() => posts).toBe(1);
@@ -926,7 +921,7 @@ test("two tabs reuse one deterministic request and observed in-flight owner; GET
     await attach(other);
     const second = await open(other, true);
     await second
-      .getByRole("textbox", { name: "Word in Czech", exact: true })
+      .getByRole("textbox", { name: "Word", exact: true })
       .fill("shared");
     await intent(second, true);
     await expect(
@@ -937,15 +932,13 @@ test("two tabs reuse one deterministic request and observed in-flight owner; GET
     expect(posts).toBe(1);
     release();
     await expect(first.getByRole("button", { name: /^Use / })).toHaveCount(2);
-    await second
-      .getByRole("textbox", { name: "Word in Czech", exact: true })
-      .click();
+    await second.getByRole("textbox", { name: "Word", exact: true }).click();
     await intent(second, true);
     await expect(second.getByRole("button", { name: /^Use / })).toHaveCount(2);
     expect(posts).toBe(1);
     await expect(
       second.getByRole("textbox", {
-        name: "Translation in English",
+        name: "Translation",
         exact: true,
       }),
     ).toHaveValue("");
@@ -1127,9 +1120,7 @@ test("legacy success with no v2 cache stays quiet on Word pause; only fresh Mean
     return r.fulfill({ json: view(s, b, shortV2) });
   });
   const form = await open(page, true);
-  await form
-    .getByRole("textbox", { name: "Word in Czech", exact: true })
-    .fill("ahoy");
+  await form.getByRole("textbox", { name: "Word", exact: true }).fill("ahoy");
   await expect.poll(() => reads).toEqual([oldId, v2]);
   await expect(form.getByText("Looking up…", { exact: true })).toHaveCount(0);
   await expect(form.locator(".meaning-choice")).toHaveCount(0);
@@ -1148,7 +1139,7 @@ test("legacy success with no v2 cache stays quiet on Word pause; only fresh Mean
   ]);
   expect(posts).toEqual([{ requestId: v2, term: "ahoy", consent: true }]);
   await expect(
-    form.getByRole("textbox", { name: "Translation in English", exact: true }),
+    form.getByRole("textbox", { name: "Translation", exact: true }),
   ).toHaveValue("");
 });
 test("explicit Read of resolved legacy uncertainty chains only the free v2 cache; unresolved/null/reserved/failed/error legacy reads still block", async ({
@@ -1197,7 +1188,7 @@ test("explicit Read of resolved legacy uncertainty chains only the free v2 cache
     }
   });
   const form = await open(page, true),
-    word = form.getByRole("textbox", { name: "Word in Czech", exact: true });
+    word = form.getByRole("textbox", { name: "Word", exact: true });
   try {
     await word.fill("ahoy");
     const read = form.getByRole("button", {
@@ -1276,7 +1267,7 @@ test("explicit Read of resolved legacy uncertainty chains only the free v2 cache
     await expect(status).toBeFocused();
     await expect(
       form.getByRole("textbox", {
-        name: "Translation in English",
+        name: "Translation",
         exact: true,
       }),
     ).toHaveValue("");

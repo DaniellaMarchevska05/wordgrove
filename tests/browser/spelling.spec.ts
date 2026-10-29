@@ -1,3 +1,4 @@
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import {
   test,
   expect,
@@ -11,7 +12,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function prepare(page: Page, request: APIRequestContext) {
@@ -29,8 +30,7 @@ async function prepare(page: Page, request: APIRequestContext) {
 async function upload(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -90,9 +90,7 @@ test("image preview retains source/correction and feminine forms; one Save sends
   await page
     .getByRole("button", { name: "Save 4 selected words", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Words", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".set-detail")).toBeVisible();
   expect(extracts).toBe(1);
   expect(saves).toHaveLength(1);
   const body = saves[0] as { words: Record<string, string>[] };
@@ -250,8 +248,8 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
   });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Edit čilý", exact: true }).click();
+  await openSavedWords(page);
+  await editSharedWord(page, "čilý");
   let dialog = page.getByRole("dialog", { name: "Edit word", exact: true });
   await dialog.getByRole("checkbox").check();
   await dialog
@@ -270,8 +268,8 @@ test("saved spelling advisory is restored without resend or Apply; discard is ex
   ).toBeFocused();
   await page.reload();
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Edit čilý", exact: true }).click();
+  await openSavedWords(page);
+  await editSharedWord(page, "čilý");
   dialog = page.getByRole("dialog", { name: "Edit word", exact: true });
   await expect(
     dialog.getByText("Suggested spelling: cílý → čilý", {

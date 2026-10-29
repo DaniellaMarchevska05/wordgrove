@@ -1,4 +1,5 @@
 "use client";
+import { createSet } from "./quick-add";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import type { readSet } from "@/lib/set-store";
@@ -675,8 +676,11 @@ export default function SetLessonPanel(props: PanelProps) {
             </div>
           </details>
           {!words.length && (
-            <button className="silver-primary" onClick={() => go("Library")}>
-              Add words
+            <button
+              className="silver-primary"
+              onClick={() => createSet({ state, go })}
+            >
+              Create set
             </button>
           )}
           <details className="settings-details">

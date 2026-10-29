@@ -24,7 +24,7 @@ import { api, type AppState, type Preferences, type Tab } from "./types";
 
 const navigation = [
   { tab: "Review", label: "Practice", icon: BookOpen },
-  { tab: "Library", label: "Words", icon: LibraryBig },
+  { tab: "Library", label: "Sets", icon: LibraryBig },
   { tab: "Tutor", label: "Talk", icon: MessagesSquare },
   { tab: "Garden", label: "Progress", icon: ChartNoAxesColumn },
 ] as const;

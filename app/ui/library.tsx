@@ -3,18 +3,22 @@ import { meaningLabel } from "./types";
 import WordExample from "./word-example";
 import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
-import { Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { type PanelProps, type Word } from "./types";
 export default function Library({
   state,
   refresh,
   notify,
-  go,
   acceptWord,
   editRequested,
-}: PanelProps & { editRequested?: string | null }) {
+  initialWord,
+  onClosed,
+}: PanelProps & {
+  editRequested: string;
+  initialWord: Word;
+  onClosed: () => void;
+}) {
   const api = useProfileApi();
-  const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Word | null>(null);
   const [deleting, setDeleting] = useState<Word | null>(null);
   const inFlight = useRef(false);
@@ -22,7 +26,13 @@ export default function Library({
   const [exampleBusy, setExampleBusy] = useState(false);
   const [error, setError] = useState("");
   const firstField = useRef<HTMLInputElement>(null);
-  const searchField = useRef<HTMLInputElement>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     if (editing) firstField.current?.focus();
   }, [editing?.id]);
@@ -30,7 +40,7 @@ export default function Library({
   const deletion = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!editRequested) return;
-    const word = state.words.find(
+    const word = [initialWord].find(
       (w) =>
         w.id === editRequested &&
         w.learning === state.preferences.learning &&
@@ -42,16 +52,6 @@ export default function Library({
       dialog.current?.showModal();
     }
   }, [editRequested]);
-  const current = state.words.filter(
-    (w) =>
-      w.learning === state.preferences.learning &&
-      w.native === state.preferences.native,
-  );
-  const filtered = current.filter((w) =>
-    `${w.term} ${w.translation}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
   async function save() {
     if (!editing || inFlight.current || exampleBusy) return;
     inFlight.current = true;
@@ -65,16 +65,19 @@ export default function Library({
         example: editing.example,
         part: editing.part,
       });
+      if (!mounted.current) return;
       dialog.current?.close();
       notify("Word updated.");
-      void refresh().catch(() =>
-        notify("Word updated. Reload to refresh your collection."),
+      void refresh().catch(
+        () =>
+          mounted.current &&
+          notify("Word updated. Reload to refresh your collection."),
       );
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   async function remove() {
@@ -85,111 +88,29 @@ export default function Library({
     try {
       await api("delete", { id: deleting.id });
       deletion.current?.close();
-      searchField.current?.focus();
+      if (!mounted.current) return;
+      dialog.current?.close();
       notify("Word removed. Your practice history is kept.");
-      void refresh().catch(() =>
-        notify("Word removed. Reload to refresh your collection."),
+      void refresh().catch(
+        () =>
+          mounted.current &&
+          notify("Word removed. Reload to refresh your collection."),
       );
     } catch (e) {
-      setError((e as Error).message);
+      if (mounted.current) setError((e as Error).message);
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   }
   return (
     <>
-      <div className="page-heading row spread wrap">
-        <div>
-          <h1>Words</h1>
-          <p>
-            {current.length} words · {state.preferences.learning} →{" "}
-            {state.preferences.native}
-          </p>
-        </div>
-        <button className="primary" onClick={() => go("Import")}>
-          <Plus size={18} /> Add words
-        </button>
-      </div>
-      <label className="search">
-        <Search size={19} />
-        <input
-          ref={searchField}
-          aria-label="Search words"
-          placeholder="Search your words…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </label>
-      {!filtered.length ? (
-        <div className="card empty">
-          <h2>{query ? "No matching words yet" : "No words yet"}</h2>
-          <p>
-            {query
-              ? "Try a different search."
-              : "Save your first word to start practicing."}
-          </p>
-          <button
-            className="secondary"
-            onClick={() => (query ? setQuery("") : go("Import"))}
-          >
-            {query ? "Clear search" : "Add your first words"}
-          </button>
-        </div>
-      ) : (
-        <div className="word-grid">
-          {filtered.map((w) => (
-            <article className="card word-card" key={w.id}>
-              <div className="row spread">
-                <span className={`pill ${w.due <= Date.now() ? "due" : ""}`}>
-                  {w.due <= Date.now()
-                    ? "Ready to review"
-                    : w.interval >= 7
-                      ? "7+ day interval"
-                      : "Learning"}
-                </span>
-                <span className="word-actions">
-                  <button
-                    disabled={busy || exampleBusy}
-                    aria-label={`Edit ${w.term}`}
-                    onClick={() => {
-                      setEditing({ ...w });
-                      setError("");
-                      dialog.current?.showModal();
-                    }}
-                  >
-                    <Pencil size={16} />
-                  </button>
-                  <button
-                    disabled={busy || exampleBusy}
-                    aria-label={`Delete ${w.term}`}
-                    onClick={() => {
-                      setDeleting(w);
-                      setError("");
-                      deletion.current?.showModal();
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </span>
-              </div>
-              <h2>{w.term}</h2>
-              <span className="word-part">{w.part}</span>
-              <h3>{w.translation}</h3>
-              <p className="example">
-                {w.example || "Add an example to make this word your own."}
-              </p>
-              <div className="word-footer">
-                {w.reviews} review{w.reviews === 1 ? "" : "s"}
-                {w.source === "demo" && <span>Sample word</span>}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
       <dialog
         aria-labelledby="edit-title"
         ref={dialog}
+        onClose={() => {
+          if (mounted.current) onClosed();
+        }}
         onCancel={(e) => {
           if (inFlight.current || exampleBusy) e.preventDefault();
           else setError("");
@@ -257,7 +178,7 @@ export default function Library({
               currentLevel={state.profile.level}
               disabled={busy}
               dirty={
-                !current.some(
+                ![initialWord].some(
                   (w) =>
                     w.id === editing.id &&
                     w.term === editing.term &&
@@ -268,6 +189,7 @@ export default function Library({
               }
               onBusy={setExampleBusy}
               onApplied={(word) => {
+                if (!mounted.current) return;
                 acceptWord?.(editing.id, word);
                 dialog.current?.close();
                 setEditing(null);
@@ -282,6 +204,17 @@ export default function Library({
                 {error}
               </p>
             )}
+            <button
+              type="button"
+              className="text-link"
+              disabled={busy || exampleBusy}
+              onClick={() => {
+                setDeleting(editing);
+                deletion.current?.showModal();
+              }}
+            >
+              Delete shared word
+            </button>
             <button className="primary" disabled={busy || exampleBusy}>
               {busy ? "Saving…" : "Save changes"}
             </button>

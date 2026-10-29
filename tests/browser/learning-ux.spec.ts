@@ -45,7 +45,7 @@ for (const width of [320, 390, 1440]) {
     await expect(
       page.getByRole("heading", { name: "Practice", exact: true }),
     ).toBeVisible();
-    for (const name of ["Words", "Talk", "Progress"]) {
+    for (const name of ["Sets", "Talk", "Progress"]) {
       await nav(page, name).click();
       await expect(
         page

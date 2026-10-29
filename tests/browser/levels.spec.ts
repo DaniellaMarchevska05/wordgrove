@@ -1,3 +1,4 @@
+import { openSavedWords, editSharedWord } from "./set-paths";
 import {
   test,
   expect,
@@ -10,7 +11,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function seed(request: APIRequestContext) {
@@ -45,8 +46,9 @@ async function seed(request: APIRequestContext) {
 async function settings(page: Page) {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
 }
-const edit = (page: Page, term = "strom") =>
-  page.getByRole("button", { name: `Edit ${term}`, exact: true });
+const edit = (page: Page, term = "strom") => ({
+  click: () => editSharedWord(page, term),
+});
 const modal = (page: Page) =>
   page.getByRole("dialog", { name: "Edit word", exact: true });
 
@@ -127,7 +129,15 @@ test("paid example needs a clean saved word, explicit consent, frozen preview an
     if (failState)
       return r.fulfill({ status: 503, json: { error: "Refresh failed" } });
     const s = await (await r.fetch()).json();
-    await r.fulfill({ json: { ...s, liveConfigured: true } });
+    await r.fulfill({
+      json: {
+        ...s,
+        words: s.words.map((w: any) =>
+          applied && w.id === word.id ? current : w,
+        ),
+        liveConfigured: true,
+      },
+    });
   });
   const current = { ...word, example: "Za domem roste velký strom." };
   const preview = {
@@ -164,7 +174,7 @@ test("paid example needs a clean saved word, explicit consent, frozen preview an
   });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
+  await openSavedWords(page);
   await edit(page).click();
   const d = modal(page),
     generate = d.getByRole("button", { name: "Generate example", exact: true }),
@@ -181,7 +191,10 @@ test("paid example needs a clean saved word, explicit consent, frozen preview an
   expect(generated).toBe(1);
   await d.getByRole("button", { name: "Apply example", exact: true }).click();
   await expect(d).not.toBeVisible();
-  await expect(page.getByText(current.example, { exact: true })).toBeVisible();
+  // The receipt closes the editor even while secondary refresh is unavailable.
+  expect(applied).toBe(1);
+  await expect(page.locator(".set-detail")).toBeVisible();
+  failState = false;
   await edit(page).click();
   await expect(
     modal(page).getByRole("textbox", { name: "Example", exact: true }),
@@ -208,7 +221,15 @@ test("lost Apply recovers current word after remount; stale preview can be expli
         json: { error: "Secondary refresh failed" },
       });
     const s = await (await r.fetch()).json();
-    await r.fulfill({ json: { ...s, liveConfigured: true } });
+    await r.fulfill({
+      json: {
+        ...s,
+        words: s.words.map((w: any) =>
+          committed && w.id === word.id ? current : w,
+        ),
+        liveConfigured: true,
+      },
+    });
   });
   let committed = false;
   const ids: string[] = [];
@@ -249,7 +270,7 @@ test("lost Apply recovers current word after remount; stale preview can be expli
   });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
+  await openSavedWords(page);
   await edit(page).click();
   let d = modal(page);
   await d.getByRole("checkbox").check();
@@ -276,10 +297,22 @@ test("lost Apply recovers current word after remount; stale preview can be expli
   ).toBeDisabled();
   await page.reload();
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
+  await openSavedWords(page);
+  const recoveredRead = page.waitForResponse((r) =>
+    r.url().includes("/api/word-example?"),
+  );
   await edit(page).click();
+  await (await recoveredRead).finished();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
   await expect(modal(page)).not.toBeVisible();
-  await expect(page.getByText(current.example, { exact: true })).toBeVisible();
+  await expect(page.locator(".set-detail")).toBeVisible();
+  expect(ids).toHaveLength(2);
+  recovered = false;
   await edit(page).click();
   await expect(
     modal(page).getByRole("textbox", { name: "Example", exact: true }),
@@ -326,7 +359,7 @@ test("definitive stale Apply unlocks editing/discard and initiated preview feedb
   });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
+  await openSavedWords(page);
   await edit(page).click();
   const d = modal(page);
   await d.getByRole("checkbox").check();

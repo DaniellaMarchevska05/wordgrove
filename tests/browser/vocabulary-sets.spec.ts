@@ -10,7 +10,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function mutation(request: APIRequestContext, body: any) {
@@ -50,7 +50,6 @@ async function save(request: APIRequestContext, set: any, terms: string[]) {
 async function enter(page: Page, title?: string) {
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "Sets", exact: true }).click();
   if (title)
     await page
       .getByRole("button", { name: `Open ${title}`, exact: true })
@@ -81,7 +80,7 @@ test("Sets-first create/edit batch preserves stable numbered drafts on reload, f
   await enter(page);
   await expect(
     page.getByRole("button", { name: "Sets", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  ).toHaveAttribute("aria-current", "page");
   const title = `New rows ${crypto.randomUUID()}`;
   await page.getByRole("button", { name: "Create set", exact: true }).click();
   await page
@@ -369,16 +368,13 @@ test("restored large valid pending body survives StrictMode GET failure with no 
       `wordgrove-set-pending:${state.profile.id}`,
     ),
   ).toBe(raw);
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  const search = page.getByRole("textbox", {
-    name: "Search words",
-    exact: true,
-  });
-  await search.fill("reading");
-  await expect(search).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "All words", exact: true }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Create set", exact: true }),
-  ).toHaveCount(0);
+  ).toBeDisabled();
+
   expect(posts).toBe(0);
 });
 
@@ -468,7 +464,7 @@ test("stable row UUIDs isolate late meaning suggestions after removal; quiet who
   expect(calls).toBe(2);
 });
 
-test("destination import links saved nonmembers, disables members, keeps canonical meaning/SRS and leaves no-set duplicate UX unchanged", async ({
+test("destination import links saved nonmembers, disables members, keeps canonical meaning/SRS with named destinations only", async ({
   page,
   request,
 }) => {
@@ -543,16 +539,11 @@ test("destination import links saved nonmembers, disables members, keeps canonic
   ).toHaveAttribute("readonly", "");
   await expect(rows.nth(1).getByRole("checkbox")).toBeDisabled();
   await expect(rows.nth(1)).toContainText("Already in this set");
-  await page
-    .getByRole("combobox", { name: "Destination set", exact: true })
-    .selectOption("");
-  await expect(rows.nth(0).getByRole("checkbox")).toBeDisabled();
-  await expect(rows.nth(0)).toContainText("Already saved");
-  await page
-    .getByRole("combobox", { name: "Destination set", exact: true })
-    .selectOption(s.id);
-  await expect(page.getByText("Reading destination set…")).toHaveCount(0);
-  await rows.nth(0).getByRole("checkbox").check();
+  await expect(
+    page
+      .getByRole("combobox", { name: "Destination set", exact: true })
+      .locator('option[value=""]'),
+  ).toHaveAttribute("disabled", "");
   const bodies: any[] = [];
   page.on("request", (r) => {
     if (r.url().endsWith("/api/save")) bodies.push(r.postDataJSON());
@@ -639,7 +630,7 @@ test("native keyboard Save failure focuses recovery after busy, held keys do not
   expect(bodies[1]).toBe(bodies[0]);
 });
 
-test("confirmed save remains saved when secondary list/state refresh fails; set deletion leaves the words visible in All words", async ({
+test("confirmed save remains saved when secondary list/state refresh fails; set deletion retains words for explicit linking", async ({
   page,
   request,
 }) => {

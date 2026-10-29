@@ -1,4 +1,5 @@
 "use client";
+import { createSet } from "./quick-add";
 import ReplyVoice, { useReplyVoice } from "./reply-voice";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -306,7 +307,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       if (!set)
         throw new Error("This set is no longer available. Choose another set.");
       if (!set.words.length)
-        throw new Error("This set is empty. Add words in Words first.");
+        throw new Error("This set is empty. Add words in Sets first.");
       if (set.words.length > 20)
         throw new Error("Talk supports up to 20 words. Choose a smaller set.");
       clearSet();
@@ -866,8 +867,11 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           </p>
         )}
         {!state.progress.total && (
-          <button className="silver-primary" onClick={() => go("Library")}>
-            Add words
+          <button
+            className="silver-primary"
+            onClick={() => createSet({ state, go })}
+          >
+            Create set
           </button>
         )}
         {(state.progress.total > 0 || namedSet || lessonSetId) && (

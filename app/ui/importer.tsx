@@ -1,4 +1,5 @@
 "use client";
+import { createSet } from "./quick-add";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
 import { useMeaningIntent } from "./meaning-preferences";
 import { useSetMutation, SetChangeStatus } from "./use-set-mutation";
@@ -44,6 +45,33 @@ const blank: WordInput = {
 };
 export default function Importer({ state, refresh, notify, go }: PanelProps) {
   const api = useProfileApi();
+  const draftKey = `wordgrove-import-draft:${state.profile.id}`;
+  const [restored] = useState<{
+    tab: "file" | "manual";
+    manual: WordInput;
+    preview: ImportPreviewWord[];
+    selected: number[];
+    source: "demo" | "live" | "manual";
+    pair: Preferences;
+    destinationId: string;
+  } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(draftKey);
+      if (!raw || raw.length > 500000) return null;
+      const value = JSON.parse(raw);
+      return value.pair?.learning === state.preferences.learning &&
+        value.pair?.native === state.preferences.native &&
+        ["manual", "file"].includes(value.tab) &&
+        Array.isArray(value.preview) &&
+        value.preview.length <= 100 &&
+        Array.isArray(value.selected) &&
+        value.manual
+        ? value
+        : null;
+    } catch {
+      return null;
+    }
+  });
   const exampleHintId = useId();
   const wordId = useId();
   const previewHeading = useRef<HTMLHeadingElement>(null);
@@ -55,13 +83,21 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       mounted.current = false;
     };
   }, []);
-  const [tab, setTab] = useState<"file" | "manual">("manual");
+  const [tab, setTab] = useState<"file" | "manual">(restored?.tab ?? "manual");
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<ImportPreviewWord[]>([]);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [source, setSource] = useState<"demo" | "live" | "manual">("manual");
-  const [pair, setPair] = useState<Preferences>(state.preferences);
-  const [manual, setManual] = useState<WordInput>(blank);
+  const [preview, setPreview] = useState<ImportPreviewWord[]>(
+    restored?.preview ?? [],
+  );
+  const [selected, setSelected] = useState<Set<number>>(
+    new Set(restored?.selected ?? []),
+  );
+  const [source, setSource] = useState<"demo" | "live" | "manual">(
+    restored?.source ?? "manual",
+  );
+  const [pair, setPair] = useState<Preferences>(
+    restored?.pair ?? state.preferences,
+  );
+  const [manual, setManual] = useState<WordInput>(restored?.manual ?? blank);
   const [error, setError] = useState("");
   const [clearedExamples, setClearedExamples] = useState<Set<number>>(
     new Set(),
@@ -77,7 +113,9 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             sessionStorage.getItem(
               `wordgrove-import-set:${state.profile.id}`,
             ) || "null",
-          )?.id || ""
+          )?.id ||
+          restored?.destinationId ||
+          ""
         );
       } catch {
         return "";
@@ -113,7 +151,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         setDestination(value);
         if (!value)
           setDestinationError(
-            "This destination set was removed. Choose another set or All words.",
+            "This destination set was removed. Choose another set or create one.",
           );
       }
     } catch (e) {
@@ -139,9 +177,10 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     (result, payload) => {
       notify("Saved set change confirmed.");
       void refresh().catch(() =>
-        notify("Change saved. Reload to refresh All words."),
+        notify("Change saved. Reload to refresh your sets."),
       );
       if (payload.scope !== "import") return;
+      sessionStorage.removeItem(draftKey);
       if (result.current)
         sessionStorage.setItem(
           `wordgrove-open-set:${state.profile.id}`,
@@ -232,31 +271,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     if (!word.term.trim() || word.term.length > 100 || !word.translation.trim())
       return;
     suggestions.invalidate();
-    if (destinationId) {
-      if (!destination || destinationLoading) return;
-      saveIntoSet([word], "manual", state.preferences);
-      return;
-    }
-    inFlight.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await api<{ added: number }>("save", {
-        words: [word],
-        source: "manual",
-        preferences: state.preferences,
-      });
-      notify(result.added ? "Word saved." : "This word is already saved.");
-      void refresh().catch(() =>
-        notify("Word saved. Reload to refresh your collection."),
-      );
-      if (mounted.current) go("Library");
-    } catch (e) {
-      if (mounted.current) setError((e as Error).message);
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setBusy(false);
-    }
+    if (!destination || destinationLoading) return;
+    saveIntoSet([word], "manual", state.preferences);
   }
 
   const norm = (s: string) =>
@@ -323,7 +339,14 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     );
   }
   async function extract() {
-    if (inFlight.current || change.isLocked() || speech.isActive()) return;
+    if (
+      inFlight.current ||
+      change.isLocked() ||
+      speech.isActive() ||
+      !destination ||
+      destinationLoading
+    )
+      return;
     inFlight.current = true;
     setBusy(true);
     setError("");
@@ -353,36 +376,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       !selected.size
     )
       return;
-    if (destinationId) {
-      if (!destination || destinationLoading) return;
-      const words = preview
-        .filter((_, i) => selected.has(i))
-        .map((w) => savedWordFields(savedWord(w, pair) ?? w));
-      saveIntoSet(words, source, pair);
-      return;
-    }
-    inFlight.current = true;
-    setBusy(true);
-    setError("");
-    try {
-      const result = await api<{ added: number; duplicates: number }>("save", {
-        words: preview.filter((_, i) => selected.has(i)).map(savedWordFields),
-        source,
-        preferences: pair,
-      });
-      void refresh().catch(() =>
-        notify("Words saved. Reload to refresh your collection."),
-      );
-      notify(
-        `${result.added} word${result.added === 1 ? "" : "s"} saved${result.duplicates ? ` · ${result.duplicates} duplicates skipped` : ""}`,
-      );
-      if (mounted.current) go("Library");
-    } catch (e) {
-      if (mounted.current) setError((e as Error).message);
-    } finally {
-      inFlight.current = false;
-      if (mounted.current) setBusy(false);
-    }
+    if (!destination || destinationLoading) return;
+    const words = preview
+      .filter((_, i) => selected.has(i))
+      .map((w) => savedWordFields(savedWord(w, pair) ?? w));
+    saveIntoSet(words, source, pair);
   }
   function edit(index: number, key: keyof WordInput, value: string) {
     if (
@@ -449,9 +447,22 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             <select
               value={destinationId}
               disabled={busy || change.locked}
-              onChange={(e) => setDestinationId(e.target.value)}
+              onChange={(e) => {
+                suggestions.invalidate();
+                speech.cancel();
+                viewRef.current++;
+                setDestinationId(e.target.value);
+              }}
             >
-              <option value="">All words · no set</option>
+              <option value="" disabled>
+                Choose a set
+              </option>
+              {destinationId &&
+                !destinations.some((s) => s.id === destinationId) && (
+                  <option value={destinationId}>
+                    Selected set unavailable
+                  </option>
+                )}
               {destinations.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.title}
@@ -459,6 +470,33 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               ))}
             </select>
           </label>
+          {!destinationId && (
+            <p role="status">Choose a destination set before adding words.</p>
+          )}
+          <button
+            className="text-link"
+            disabled={busy || change.locked}
+            onClick={() => {
+              suggestions.invalidate();
+              speech.cancel();
+              viewRef.current++;
+              sessionStorage.setItem(
+                draftKey,
+                JSON.stringify({
+                  tab,
+                  manual: manualDraft.current,
+                  preview,
+                  selected: [...selected],
+                  source,
+                  pair,
+                  destinationId,
+                }),
+              );
+              createSet({ state, go });
+            }}
+          >
+            Create set
+          </button>
           {destinationLoading && <p role="status">Reading destination set…</p>}
           {destinationError && (
             <div>
@@ -631,8 +669,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             disabled={
               busy ||
               change.locked ||
-              (Boolean(destinationId) &&
-                (!destination || destinationLoading)) ||
+              !destination ||
+              destinationLoading ||
               dictating ||
               (tab === "file"
                 ? !file
@@ -811,8 +849,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               disabled={
                 busy ||
                 change.locked ||
-                (Boolean(destinationId) &&
-                  (!destination || destinationLoading)) ||
+                !destination ||
+                destinationLoading ||
                 !selected.size
               }
               onClick={save}

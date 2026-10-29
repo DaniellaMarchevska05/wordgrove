@@ -203,7 +203,7 @@ test("Words opens Talk with the exact named set; returning restores its checkpoi
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Words", exact: true })
+    .getByRole("button", { name: "Sets", exact: true })
     .click();
   await page
     .getByRole("button", { name: `Open Talk garden ${suffix}`, exact: true })
@@ -233,7 +233,7 @@ test("Words opens Talk with the exact named set; returning restores its checkpoi
   expect(legacyReads).toBe(0);
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
-    .getByRole("button", { name: "Words", exact: true })
+    .getByRole("button", { name: "Sets", exact: true })
     .click();
   await talk(page).click();
   await expect(page.locator(".talk-latest")).toContainText(terms[0]);

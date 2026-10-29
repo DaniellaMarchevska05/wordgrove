@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { profileKey, useProfileApi } from "./profile-context";
-import { type PanelProps, type Word } from "./types";
+import { type PanelProps, type Word, type AppState } from "./types";
 import type {
   VocabularySetView,
   VocabularySet,
@@ -14,6 +14,8 @@ import {
 } from "./use-set-mutation";
 import SetWordRow, { type SetDraftRow } from "./set-word-row";
 import Library from "./library";
+import { demoWords } from "@/lib/demo";
+import type { SetCreation } from "./quick-add";
 type Summary = VocabularySet & { wordCount: number };
 const blankRow = (): SetDraftRow => ({
   rowId: crypto.randomUUID(),
@@ -22,16 +24,33 @@ const blankRow = (): SetDraftRow => ({
   example: "",
   part: "word",
 });
+function localValue(key: string): unknown {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "null");
+  } catch {
+    return null;
+  }
+}
+function creationOwner(profile: string, requestId: unknown): SetCreation {
+  const value = localValue(`wordgrove-set-create-owner:${profile}`) as {
+    requestId?: unknown;
+    kind?: unknown;
+  } | null;
+  return value?.requestId === requestId &&
+    ["blank", "link", "sample"].includes(String(value?.kind))
+    ? (value!.kind as SetCreation)
+    : "blank";
+}
 export default function VocabularySets(props: PanelProps) {
   const api = useProfileApi(),
     profile = props.state.profile.id;
-  const [view, setView] = useState<"sets" | "all">("sets"),
-    [list, setList] = useState<Summary[]>([]),
+  const [list, setList] = useState<Summary[]>([]),
     [loading, setLoading] = useState(true),
     [loadError, setLoadError] = useState(""),
     [set, setSet] = useState<VocabularySetView | null>(null),
     [opening, setOpening] = useState(false),
     [create, setCreate] = useState(false),
+    [createKind, setCreateKind] = useState<SetCreation>("blank"),
     [title, setTitle] = useState(""),
     [rename, setRename] = useState(""),
     [rows, setRows] = useState<SetDraftRow[]>([]),
@@ -40,11 +59,10 @@ export default function VocabularySets(props: PanelProps) {
     [addingRows, setAddingRows] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
     [message, setMessage] = useState(""),
-    [editWord, setEditWord] = useState<string | null>(null),
+    [editWord, setEditWord] = useState<Word | null>(null),
     [, setActivity] = useState(0);
   const current = useRef(set),
     rowsRef = useRef(rows),
-    viewRef = useRef(view),
     mounted = useRef(true),
     generation = useRef(0),
     activeSpeech = useRef(new Map<string, () => boolean>()),
@@ -53,7 +71,8 @@ export default function VocabularySets(props: PanelProps) {
     createField = useRef<HTMLInputElement>(null),
     held = useRef(new Set<string>());
   current.current = set;
-  viewRef.current = view;
+  const editInitiator = useRef<HTMLElement | null>(null),
+    linking = useRef<HTMLDetailsElement>(null);
   const draftKey = (id: string) => `wordgrove-set-draft:${profile}:${id}`;
   const hasSpeech = () => [...activeSpeech.current.values()].some((fn) => fn());
   async function reloadList() {
@@ -134,25 +153,58 @@ export default function VocabularySets(props: PanelProps) {
   function saved(value: SetMutationResult, payload: PendingSetChange) {
     const wasCurrent = current.current?.id === value.receipt.setId,
       wasCreate =
-        payload.body.operation === "create" &&
-        create &&
-        viewRef.current === "sets" &&
-        !current.current;
+        payload.body.operation === "create" && create && !current.current;
     if (wasCurrent || wasCreate) {
       adopt(value.current);
+      if (wasCreate && !value.current) {
+        setCreate(false);
+        sessionStorage.removeItem(`wordgrove-set-create-kind:${profile}`);
+        sessionStorage.removeItem(`wordgrove-set-title:${profile}`);
+      }
       if (wasCreate && value.current) {
         restoreRows(value.current.id);
-        if (!rowsRef.current.length) writeRows([blankRow()]);
-        setAddingRows(true);
+        const kind = creationOwner(profile, payload.body.requestId);
+        if (kind === "sample") {
+          const seeded = `wordgrove-sample-seeded:${profile}:${value.current.id}`;
+          if (!sessionStorage.getItem(seeded)) {
+            if (!rowsRef.current.length)
+              writeRows(
+                demoWords.map((word) => ({
+                  ...word,
+                  rowId: crypto.randomUUID(),
+                })),
+              );
+            sessionStorage.setItem(
+              `wordgrove-set-draft-source:${profile}:${value.current.id}`,
+              "demo",
+            );
+            sessionStorage.setItem(seeded, "1");
+          }
+        } else if (kind !== "link" && !rowsRef.current.length)
+          writeRows([blankRow()]);
+        setAddingRows(kind !== "link");
+        setAddingExisting(kind === "link");
         setCreate(false);
+        sessionStorage.removeItem(`wordgrove-set-create-kind:${profile}`);
         sessionStorage.removeItem(`wordgrove-set-title:${profile}`);
         requestAnimationFrame(() =>
-          firstNew.current?.querySelector<HTMLInputElement>("input")?.focus(),
+          kind === "link"
+            ? linking.current?.querySelector<HTMLElement>("summary")?.focus()
+            : firstNew.current
+                ?.querySelector<HTMLInputElement>("input")
+                ?.focus(),
         );
       }
     }
+    if (wasCreate) {
+      sessionStorage.removeItem(`wordgrove-set-create-owner:${profile}`);
+      sessionStorage.removeItem(`wordgrove-create-set:${profile}`);
+    }
     if (payload.route === "save") {
       sessionStorage.removeItem(draftKey(value.receipt.setId));
+      sessionStorage.removeItem(
+        `wordgrove-set-draft-source:${profile}:${value.receipt.setId}`,
+      );
       if (wasCurrent) {
         rowsRef.current = [];
         setRows([]);
@@ -167,12 +219,12 @@ export default function VocabularySets(props: PanelProps) {
       setMessage(
         value.current
           ? "Set saved."
-          : "Set deleted. Your words are still in All words.",
+          : "Set deleted. Your saved words can be linked to another set.",
       );
     void reloadList();
     void props
       .refresh()
-      .catch(() => props.notify("Change saved. Reload to refresh All words."));
+      .catch(() => props.notify("Change saved. Reload to refresh your sets."));
   }
   const change = useSetMutation(profile, saved, () => {
     if (current.current) void openSet(current.current.id, false);
@@ -198,7 +250,9 @@ export default function VocabularySets(props: PanelProps) {
       setAddingExisting(false);
       if (value && restore) restoreRows(id);
       if (!value)
-        setMessage("This set was deleted. Your words remain in All words.");
+        setMessage(
+          "This set was deleted. Create or open a set and choose Link saved words.",
+        );
     } catch (e) {
       if (mounted.current && op === generation.current)
         setLoadError((e as Error).message);
@@ -211,9 +265,38 @@ export default function VocabularySets(props: PanelProps) {
     void reloadList();
     try {
       setTitle(sessionStorage.getItem(`wordgrove-set-title:${profile}`) || "");
-      const id = sessionStorage.getItem(`wordgrove-open-set:${profile}`);
-      if (id) {
-        void openSet(id, true, true);
+      const intentKey = `wordgrove-create-set:${profile}`,
+        intent = sessionStorage.getItem(intentKey),
+        savedKind = sessionStorage.getItem(
+          `wordgrove-set-create-kind:${profile}`,
+        );
+      const pending = localValue(`wordgrove-set-pending:${profile}`) as {
+          body?: { operation?: string; requestId?: string };
+        } | null,
+        pendingKind =
+          pending?.body?.operation === "create" && pending.body.requestId
+            ? creationOwner(profile, pending.body.requestId)
+            : null,
+        chosenKind = pendingKind || intent || savedKind;
+      if (["blank", "link", "sample"].includes(chosenKind || "")) {
+        const kind = chosenKind as SetCreation;
+        setCreateKind(kind);
+        setCreate(true);
+        sessionStorage.setItem(`wordgrove-set-create-kind:${profile}`, kind);
+        if (
+          kind === "sample" &&
+          !sessionStorage.getItem(`wordgrove-set-title:${profile}`)
+        )
+          setTitle("Everyday words");
+        if (!pendingKind) sessionStorage.removeItem(intentKey);
+        if (intent && !pendingKind) setFocusCreate(true);
+        if (intent && pendingKind)
+          setMessage(
+            "Check the previous set creation before starting another set.",
+          );
+      } else {
+        const id = sessionStorage.getItem(`wordgrove-open-set:${profile}`);
+        if (id) void openSet(id, true, true);
       }
     } catch {}
     const release = (e: KeyboardEvent) => held.current.delete(e.key),
@@ -227,6 +310,20 @@ export default function VocabularySets(props: PanelProps) {
       window.removeEventListener("blur", clear);
     };
   }, [profile]);
+  const [focusCreate, setFocusCreate] = useState(false);
+  useLayoutEffect(() => {
+    if (focusCreate && create) {
+      setFocusCreate(false);
+      createField.current?.focus();
+    }
+  }, [focusCreate, create]);
+  function beginCreate(kind: SetCreation = "blank") {
+    if (change.isLocked() || hasSpeech()) return;
+    setCreateKind(kind);
+    sessionStorage.setItem(`wordgrove-set-create-kind:${profile}`, kind);
+    setCreate(true);
+    setFocusCreate(true);
+  }
   const currentWords = props.state.words.filter(
     (w) =>
       w.learning === props.state.preferences.learning &&
@@ -234,7 +331,29 @@ export default function VocabularySets(props: PanelProps) {
   );
   function mutate(body: Record<string, unknown>) {
     if (change.isLocked() || hasSpeech()) return;
+    if (
+      body.operation === "create" &&
+      createKind === "sample" &&
+      (props.state.preferences.learning !== "English" ||
+        props.state.preferences.native !== "Ukrainian")
+    ) {
+      setMessage("Choose English → Ukrainian before creating the sample set.");
+      return;
+    }
     change.start("vocabulary-set-mutate", body);
+    if (body.operation === "create") {
+      const pending = localValue(`wordgrove-set-pending:${profile}`) as {
+        body?: { operation?: string; requestId?: string };
+      } | null;
+      if (pending?.body?.operation === "create")
+        sessionStorage.setItem(
+          `wordgrove-set-create-owner:${profile}`,
+          JSON.stringify({
+            requestId: pending.body.requestId,
+            kind: createKind,
+          }),
+        );
+    }
   }
   function focusRow(id: string | null, setId: string) {
     requestAnimationFrame(() => {
@@ -279,9 +398,50 @@ export default function VocabularySets(props: PanelProps) {
       setId: current.current.id,
       setRevision: current.current.revision,
       words: value.map(({ rowId, ...word }) => word),
-      source: "manual",
+      source:
+        sessionStorage.getItem(
+          `wordgrove-set-draft-source:${profile}:${current.current.id}`,
+        ) === "demo"
+          ? "demo"
+          : "manual",
       preferences: props.state.preferences,
     });
+  }
+  async function editShared(id: string) {
+    if (!current.current || opening || change.isLocked()) return;
+    const setId = current.current.id,
+      op = ++generation.current;
+    editInitiator.current = document.activeElement as HTMLElement;
+    setOpening(true);
+    try {
+      const latest = await api<AppState>("state");
+      if (
+        !mounted.current ||
+        generation.current !== op ||
+        current.current?.id !== setId
+      )
+        return;
+      const word =
+        latest.profile.id === profile
+          ? latest.words.find(
+              (w) =>
+                w.id === id &&
+                w.learning === props.state.preferences.learning &&
+                w.native === props.state.preferences.native,
+            )
+          : undefined;
+      if (!word) {
+        setMessage("This word is no longer available. Read the set again.");
+        return;
+      }
+      props.acceptWord?.(id, word);
+      setEditWord(word);
+    } catch (e) {
+      if (mounted.current && generation.current === op)
+        setMessage((e as Error).message);
+    } finally {
+      if (mounted.current && generation.current === op) setOpening(false);
+    }
   }
   async function learn() {
     if (!set || !selected.length || selected.length > 20 || hasSpeech()) return;
@@ -338,534 +498,528 @@ export default function VocabularySets(props: PanelProps) {
   };
   return (
     <div className="vocabulary-sets" {...guards}>
-      <nav className="segmented" aria-label="Words view">
-        <button
-          aria-pressed={view === "sets"}
-          onClick={() => {
-            setView("sets");
-            setEditWord(null);
-          }}
-        >
-          Sets
-        </button>
-        <button
-          aria-pressed={view === "all"}
-          onClick={() => {
-            change.invalidateFocus();
-            setView("all");
-          }}
-        >
-          All words
-        </button>
-      </nav>
       <SetChangeStatus change={change} />
-      {view === "all" ? (
-        <Library {...props} editRequested={editWord} />
-      ) : (
-        <>
-          {!set && (
-            <div className="page-heading row spread wrap">
-              <div>
-                <h1>Words</h1>
-                <p>
-                  Sets · {props.state.preferences.learning} →{" "}
-                  {props.state.preferences.native}
-                </p>
-              </div>
-              <div className="row wrap">
-                <button
-                  className="primary"
-                  disabled={change.locked || hasSpeech()}
-                  onClick={() => {
-                    setCreate(true);
-                    requestAnimationFrame(() => createField.current?.focus());
-                  }}
-                >
-                  Create set
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => props.go("Import")}
-                >
-                  Add words
-                </button>
-              </div>
+      <>
+        {!set && (
+          <div className="page-heading row spread wrap">
+            <div>
+              <h1>Sets</h1>
+              <p>
+                Sets · {props.state.preferences.learning} →{" "}
+                {props.state.preferences.native}
+              </p>
             </div>
-          )}
-          {loadError && (
-            <div className="error" role="alert">
-              {loadError}
+            <div className="row wrap">
               <button
-                className="secondary"
-                onClick={() =>
-                  current.current
-                    ? void openSet(current.current.id)
-                    : void reloadList()
-                }
+                className="primary"
+                disabled={change.locked || hasSpeech()}
+                onClick={() => {
+                  beginCreate();
+                }}
               >
-                Retry sets
+                Create set
               </button>
             </div>
-          )}
-          {message && <p role="status">{message}</p>}
-          {(loading || opening) && <p role="status">Loading sets…</p>}
-          {create && !set && (
-            <form
-              className="card"
-              onSubmit={(e) => {
-                e.preventDefault();
-                mutate({ operation: "create", title });
+          </div>
+        )}
+        {loadError && (
+          <div className="error" role="alert">
+            {loadError}
+            <button
+              className="secondary"
+              onClick={() =>
+                current.current
+                  ? void openSet(current.current.id)
+                  : void reloadList()
+              }
+            >
+              Retry sets
+            </button>
+          </div>
+        )}
+        {message && <p role="status">{message}</p>}
+        {(loading || opening) && <p role="status">Loading sets…</p>}
+        {create && !set && (
+          <form
+            className="card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              mutate({ operation: "create", title });
+            }}
+          >
+            <label>
+              Set title
+              <input
+                ref={createField}
+                maxLength={80}
+                value={title}
+                readOnly={change.locked}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  sessionStorage.setItem(
+                    `wordgrove-set-title:${profile}`,
+                    e.target.value,
+                  );
+                }}
+              />
+            </label>
+            <div className="row wrap">
+              <button
+                className="primary"
+                disabled={change.locked || !title.trim()}
+              >
+                Create
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setCreate(false);
+                  sessionStorage.removeItem(
+                    `wordgrove-set-create-kind:${profile}`,
+                  );
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+        {!set && !create && !opening && (
+          <>
+            <div className="set-card-grid">
+              {list.map((s) => (
+                <article className="card" key={s.id}>
+                  <h2>{s.title}</h2>
+                  <p>
+                    {s.wordCount} word{s.wordCount === 1 ? "" : "s"}
+                  </p>
+                  <button
+                    className="secondary"
+                    onClick={() => void openSet(s.id)}
+                  >
+                    Open {s.title}
+                  </button>
+                </article>
+              ))}
+            </div>
+            {currentWords.length > 0 && (
+              <div className="card">
+                <p>
+                  {currentWords.length} saved{" "}
+                  {currentWords.length === 1 ? "word is" : "words are"}{" "}
+                  available to link, including words kept after removing a set.
+                </p>
+                <button
+                  className="secondary"
+                  disabled={change.locked}
+                  onClick={() => beginCreate("link")}
+                >
+                  Link saved words
+                </button>
+                <p>Open a set to link them there, or create a new set.</p>
+              </div>
+            )}
+            {!list.length && !loading && !loadError && (
+              <div className="card empty">
+                <h2>Create your first set</h2>
+                <p>Group words you want to learn together.</p>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    beginCreate();
+                  }}
+                >
+                  Create a set
+                </button>
+              </div>
+            )}
+          </>
+        )}
+        {set && (
+          <section className="set-detail" aria-label={`Set ${set.title}`}>
+            <button
+              className="text-link"
+              onClick={() => {
+                change.invalidateFocus();
+                generation.current++;
+                setOpening(false);
+                setEditWord(null);
+                adopt(null);
+                writeRows([]);
+                setAddingRows(false);
               }}
             >
+              Back to sets
+            </button>
+            <div className="page-heading row spread wrap">
+              <div>
+                <h1>{set.title}</h1>
+                <p>
+                  {props.state.preferences.learning} →{" "}
+                  {props.state.preferences.native} ·{" "}
+                  {set.words.length
+                    ? `${selected.length} of ${set.words.length} selected`
+                    : "Add your first words below."}
+                </p>
+              </div>
+              {set.words.length > 0 && (
+                <div className="row">
+                  <button
+                    className="primary"
+                    disabled={
+                      !selected.length ||
+                      selected.length > 20 ||
+                      selected.some(
+                        (id) => !set.words.some((word) => word.id === id),
+                      ) ||
+                      opening ||
+                      change.locked ||
+                      hasSpeech()
+                    }
+                    onClick={() => void learn()}
+                  >
+                    Learn {selected.length} words
+                  </button>
+                  <button
+                    className="secondary"
+                    disabled={opening || change.locked || hasSpeech()}
+                    onClick={() => {
+                      try {
+                        sessionStorage.setItem(
+                          profileKey("wordgrove-talk-set", profile),
+                          set.id,
+                        );
+                        props.go("Tutor");
+                      } catch {
+                        setMessage(
+                          "Could not open Talk with this set. Try again after allowing local storage.",
+                        );
+                      }
+                    }}
+                  >
+                    Talk with Pippa
+                  </button>
+                </div>
+              )}
+            </div>
+            {set.words.length > 0 && (
+              <details className="set-selection-details">
+                <summary>
+                  Choose lesson words ({selected.length} of {set.words.length})
+                </summary>
+                <p>
+                  Default up to 10. Choose 1–20 for this lesson; every selected
+                  word stays included.
+                </p>
+                <div className="set-selection">
+                  {set.words.map((w) => (
+                    <label className="checkbox" key={w.id}>
+                      <input
+                        type="checkbox"
+                        value={w.id}
+                        checked={selected.includes(w.id)}
+                        onChange={(e) =>
+                          setSelected((ids) =>
+                            e.target.checked
+                              ? [...ids, w.id]
+                              : ids.filter((id) => id !== w.id),
+                          )
+                        }
+                      />
+                      {w.term}
+                    </label>
+                  ))}
+                </div>
+                {selected.some((id) => !set.words.some((w) => w.id === id)) && (
+                  <p role="alert">
+                    A selected word was removed. Review your selection; no words
+                    will be dropped automatically.
+                  </p>
+                )}
+                <button
+                  className="text-link"
+                  onClick={() =>
+                    setSelected(set.words.slice(0, 10).map((w) => w.id))
+                  }
+                >
+                  Use first {Math.min(10, set.words.length)} words
+                </button>
+                {selected.length > 20 && (
+                  <p role="alert">
+                    Choose at most 20; none will be dropped automatically.
+                  </p>
+                )}
+              </details>
+            )}
+            <details className="set-options">
+              <summary>Set options</summary>
               <label>
                 Set title
                 <input
-                  ref={createField}
                   maxLength={80}
-                  value={title}
+                  value={rename}
                   readOnly={change.locked}
-                  onChange={(e) => {
-                    setTitle(e.target.value);
-                    sessionStorage.setItem(
-                      `wordgrove-set-title:${profile}`,
-                      e.target.value,
-                    );
-                  }}
+                  onChange={(e) => setRename(e.target.value)}
                 />
               </label>
               <div className="row wrap">
                 <button
-                  className="primary"
-                  disabled={change.locked || !title.trim()}
+                  className="secondary"
+                  disabled={
+                    change.locked || !rename.trim() || rename === set.title
+                  }
+                  onClick={() =>
+                    mutate({
+                      operation: "rename",
+                      setId: set.id,
+                      expectedRevision: set.revision,
+                      title: rename,
+                    })
+                  }
                 >
-                  Create
+                  Save title
                 </button>
                 <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setCreate(false)}
+                  className="text-link"
+                  disabled={change.locked || hasSpeech()}
+                  onClick={() =>
+                    mutate({
+                      operation: "delete",
+                      setId: set.id,
+                      expectedRevision: set.revision,
+                    })
+                  }
                 >
-                  Cancel
+                  Delete set · keep words
                 </button>
               </div>
-            </form>
-          )}
-          {!set && !create && !opening && (
-            <>
-              <div className="set-card-grid">
-                {list.map((s) => (
-                  <article className="card" key={s.id}>
-                    <h2>{s.title}</h2>
-                    <p>
-                      {s.wordCount} word{s.wordCount === 1 ? "" : "s"}
-                    </p>
-                    <button
-                      className="secondary"
-                      onClick={() => void openSet(s.id)}
-                    >
-                      Open {s.title}
-                    </button>
-                  </article>
-                ))}
-              </div>
-              {!list.length && !loading && !loadError && (
-                <div className="card empty">
-                  <h2>Create your first set</h2>
-                  <p>
-                    Group words you want to learn together. Existing words stay
-                    in All words.
-                  </p>
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setCreate(true);
-                      requestAnimationFrame(() => createField.current?.focus());
-                    }}
-                  >
-                    Create a set
-                  </button>
-                </div>
+            </details>
+            <div className="card">
+              <h2>Words in this set</h2>
+              {!set.words.length && (
+                <p>No words yet. Add a word below or link an existing word.</p>
               )}
-            </>
-          )}
-          {set && (
-            <section className="set-detail" aria-label={`Set ${set.title}`}>
-              <button
-                className="text-link"
-                onClick={() => {
-                  change.invalidateFocus();
-                  adopt(null);
-                  writeRows([]);
-                  setAddingRows(false);
-                }}
-              >
-                Back to sets
-              </button>
-              <div className="page-heading row spread wrap">
-                <div>
-                  <h1>{set.title}</h1>
-                  <p>
-                    {props.state.preferences.learning} →{" "}
-                    {props.state.preferences.native} ·{" "}
-                    {set.words.length
-                      ? `${selected.length} of ${set.words.length} selected`
-                      : "Add your first words below."}
-                  </p>
-                </div>
-                {set.words.length > 0 && (
-                  <div className="row">
-                    <button
-                      className="primary"
-                      disabled={
-                        !selected.length ||
-                        selected.length > 20 ||
-                        selected.some(
-                          (id) => !set.words.some((word) => word.id === id),
-                        ) ||
-                        opening ||
-                        change.locked ||
-                        hasSpeech()
-                      }
-                      onClick={() => void learn()}
-                    >
-                      Learn {selected.length} words
-                    </button>
-                    <button
-                      className="secondary"
-                      disabled={opening || change.locked || hasSpeech()}
-                      onClick={() => {
-                        try {
-                          sessionStorage.setItem(
-                            profileKey("wordgrove-talk-set", profile),
-                            set.id,
-                          );
-                          props.go("Tutor");
-                        } catch {
-                          setMessage(
-                            "Could not open Talk with this set. Try again after allowing local storage.",
-                          );
-                        }
-                      }}
-                    >
-                      Talk with Pippa
-                    </button>
-                  </div>
-                )}
-              </div>
-              {set.words.length > 0 && (
-                <details className="set-selection-details">
-                  <summary>
-                    Choose lesson words ({selected.length} of {set.words.length}
-                    )
-                  </summary>
-                  <p>
-                    Default up to 10. Choose 1–20 for this lesson; every
-                    selected word stays included.
-                  </p>
-                  <div className="set-selection">
-                    {set.words.map((w) => (
-                      <label className="checkbox" key={w.id}>
-                        <input
-                          type="checkbox"
-                          value={w.id}
-                          checked={selected.includes(w.id)}
-                          onChange={(e) =>
-                            setSelected((ids) =>
-                              e.target.checked
-                                ? [...ids, w.id]
-                                : ids.filter((id) => id !== w.id),
-                            )
+              <ol className="set-member-list">
+                {set.words.map((w, i) => (
+                  <li key={w.id}>
+                    <div className="set-member-text">
+                      <strong>{w.term}</strong>
+                      <span>{w.translation}</span>
+                    </div>
+                    <details>
+                      <summary aria-label={`Options for ${w.term}`}>
+                        Options
+                      </summary>
+                      <div className="row wrap">
+                        <button
+                          className="text-link"
+                          disabled={change.locked}
+                          onClick={() =>
+                            mutate({
+                              operation: "members",
+                              setId: set.id,
+                              expectedRevision: set.revision,
+                              wordIds: set.words
+                                .filter((v) => v.id !== w.id)
+                                .map((v) => v.id),
+                            })
                           }
-                        />
-                        {w.term}
-                      </label>
-                    ))}
-                  </div>
-                  {selected.some(
-                    (id) => !set.words.some((w) => w.id === id),
-                  ) && (
-                    <p role="alert">
-                      A selected word was removed. Review your selection; no
-                      words will be dropped automatically.
-                    </p>
-                  )}
-                  <button
-                    className="text-link"
-                    onClick={() =>
-                      setSelected(set.words.slice(0, 10).map((w) => w.id))
-                    }
-                  >
-                    Use first {Math.min(10, set.words.length)} words
-                  </button>
-                  {selected.length > 20 && (
-                    <p role="alert">
-                      Choose at most 20; none will be dropped automatically.
-                    </p>
-                  )}
-                </details>
-              )}
-              <details className="set-options">
-                <summary>Set options</summary>
-                <label>
-                  Set title
-                  <input
-                    maxLength={80}
-                    value={rename}
-                    readOnly={change.locked}
-                    onChange={(e) => setRename(e.target.value)}
-                  />
-                </label>
-                <div className="row wrap">
-                  <button
-                    className="secondary"
-                    disabled={
-                      change.locked || !rename.trim() || rename === set.title
-                    }
-                    onClick={() =>
-                      mutate({
-                        operation: "rename",
-                        setId: set.id,
-                        expectedRevision: set.revision,
-                        title: rename,
-                      })
-                    }
-                  >
-                    Save title
-                  </button>
-                  <button
-                    className="text-link"
-                    disabled={change.locked || hasSpeech()}
-                    onClick={() =>
-                      mutate({
-                        operation: "delete",
-                        setId: set.id,
-                        expectedRevision: set.revision,
-                      })
-                    }
-                  >
-                    Delete set · keep words
-                  </button>
-                </div>
-              </details>
-              <div className="card">
-                <h2>Words in this set</h2>
-                {!set.words.length && (
-                  <p>
-                    No words yet. Add a word below or link an existing word.
-                  </p>
-                )}
-                <ol className="set-member-list">
-                  {set.words.map((w, i) => (
-                    <li key={w.id}>
-                      <div className="set-member-text">
-                        <strong>{w.term}</strong>
-                        <span>{w.translation}</span>
-                      </div>
-                      <details>
-                        <summary aria-label={`Options for ${w.term}`}>
-                          Options
-                        </summary>
-                        <div className="row wrap">
+                          aria-label={`Remove ${w.term} from set`}
+                        >
+                          Remove from set
+                        </button>
+                        <button
+                          className="text-link"
+                          disabled={opening || change.locked}
+                          onClick={() => {
+                            void editShared(w.id);
+                          }}
+                        >
+                          Edit shared word {w.term}
+                        </button>
+                        {i > 0 && (
                           <button
                             className="text-link"
                             disabled={change.locked}
-                            onClick={() =>
+                            aria-label={`Move ${w.term} up`}
+                            onClick={() => {
+                              const ids = set.words.map((v) => v.id);
+                              [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
                               mutate({
                                 operation: "members",
                                 setId: set.id,
                                 expectedRevision: set.revision,
-                                wordIds: set.words
-                                  .filter((v) => v.id !== w.id)
-                                  .map((v) => v.id),
-                              })
-                            }
-                            aria-label={`Remove ${w.term} from set`}
-                          >
-                            Remove from set
-                          </button>
-                          <button
-                            className="text-link"
-                            onClick={() => {
-                              void props
-                                .refresh()
-                                .then(() => {
-                                  setEditWord(w.id);
-                                  setView("all");
-                                })
-                                .catch(() =>
-                                  setMessage(
-                                    "Could not refresh the shared word. Try again.",
-                                  ),
-                                );
+                                wordIds: ids,
+                              });
                             }}
                           >
-                            Edit shared word {w.term}
+                            Move up
                           </button>
-                          {i > 0 && (
-                            <button
-                              className="text-link"
-                              disabled={change.locked}
-                              aria-label={`Move ${w.term} up`}
-                              onClick={() => {
-                                const ids = set.words.map((v) => v.id);
-                                [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
-                                mutate({
-                                  operation: "members",
-                                  setId: set.id,
-                                  expectedRevision: set.revision,
-                                  wordIds: ids,
-                                });
-                              }}
-                            >
-                              Move up
-                            </button>
-                          )}
-                        </div>
-                      </details>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-              <details
-                className="card set-add"
-                open={addingRows}
-                onToggle={(e) => {
-                  if (e.currentTarget.open !== addingRows)
-                    setAddingRows(e.currentTarget.open);
-                }}
-              >
-                <summary>Add words</summary>
-                {addingRows && (
-                  <div ref={firstNew}>
-                    {rows.map((row, i) => (
-                      <SetWordRow
-                        key={row.rowId}
-                        row={row}
-                        index={i}
-                        props={props}
-                        locked={change.locked}
-                        isLocked={change.isLocked}
-                        onActivity={() => setActivity((v) => v + 1)}
-                        register={(id, active) => {
-                          active
-                            ? activeSpeech.current.set(id, active)
-                            : activeSpeech.current.delete(id);
-                          if (mounted.current) setActivity((v) => v + 1);
-                        }}
-                        onChange={(next) =>
-                          writeRows(
-                            rowsRef.current.map((v) =>
-                              v.rowId === next.rowId ? next : v,
-                            ),
-                          )
-                        }
-                        onRemove={() => removeRow(row.rowId)}
-                      />
-                    ))}
-                    <div className="row wrap">
-                      <button
-                        className="secondary"
-                        ref={addRowButton}
-                        disabled={change.locked || rows.length >= 100}
-                        onClick={addRow}
-                      >
-                        Add another word
-                      </button>
-                      <button
-                        className="primary"
-                        disabled={
-                          change.locked ||
-                          hasSpeech() ||
-                          !rows.length ||
-                          rows.some(
-                            (r) =>
-                              !r.term.trim() ||
-                              r.term.length > 100 ||
-                              !r.translation.trim(),
-                          )
-                        }
-                        onClick={saveRows}
-                      >
-                        Save words
-                      </button>
-                      <button
-                        className="text-link"
-                        disabled={change.locked || hasSpeech()}
-                        onClick={() => writeRows([])}
-                      >
-                        Clear new rows
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </details>
-              <details
-                className="card set-existing"
-                onToggle={(e) => {
-                  if (e.currentTarget.open)
-                    setLinks(set.words.map((w) => w.id));
-                }}
-              >
-                <summary>Add existing words</summary>
-                <p>
-                  Shared words keep one meaning and review schedule. Editing one
-                  affects every set.
-                </p>
-                {currentWords.map((w) => (
-                  <label className="checkbox" key={w.id}>
-                    <input
-                      type="checkbox"
-                      checked={links.includes(w.id)}
-                      disabled={change.locked}
-                      onChange={(e) =>
-                        setLinks((ids) =>
-                          e.target.checked
-                            ? [...ids, w.id]
-                            : ids.filter((id) => id !== w.id),
+                        )}
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <details
+              className="card set-add"
+              open={addingRows}
+              onToggle={(e) => {
+                if (e.currentTarget.open !== addingRows)
+                  setAddingRows(e.currentTarget.open);
+              }}
+            >
+              <summary>Add words</summary>
+              {addingRows && (
+                <div ref={firstNew}>
+                  {rows.map((row, i) => (
+                    <SetWordRow
+                      key={row.rowId}
+                      row={row}
+                      index={i}
+                      props={props}
+                      locked={change.locked}
+                      isLocked={change.isLocked}
+                      onActivity={() => setActivity((v) => v + 1)}
+                      register={(id, active) => {
+                        active
+                          ? activeSpeech.current.set(id, active)
+                          : activeSpeech.current.delete(id);
+                        if (mounted.current) setActivity((v) => v + 1);
+                      }}
+                      onChange={(next) =>
+                        writeRows(
+                          rowsRef.current.map((v) =>
+                            v.rowId === next.rowId ? next : v,
+                          ),
                         )
                       }
+                      onRemove={() => removeRow(row.rowId)}
                     />
-                    {w.term} — {w.translation}
-                  </label>
-                ))}
-                {links.length > 100 && (
-                  <p role="alert">Choose at most 100 words.</p>
-                )}
-                <button
-                  className="secondary"
-                  disabled={change.locked || links.length > 100}
-                  onClick={() =>
-                    mutate({
-                      operation: "members",
-                      setId: set.id,
-                      expectedRevision: set.revision,
-                      wordIds: links,
-                    })
-                  }
-                >
-                  Save membership ({links.length})
-                </button>
-              </details>
+                  ))}
+                  <div className="row wrap">
+                    <button
+                      className="secondary"
+                      ref={addRowButton}
+                      disabled={change.locked || rows.length >= 100}
+                      onClick={addRow}
+                    >
+                      Add another word
+                    </button>
+                    <button
+                      className="primary"
+                      disabled={
+                        change.locked ||
+                        hasSpeech() ||
+                        !rows.length ||
+                        rows.some(
+                          (r) =>
+                            !r.term.trim() ||
+                            r.term.length > 100 ||
+                            !r.translation.trim(),
+                        )
+                      }
+                      onClick={saveRows}
+                    >
+                      Save words
+                    </button>
+                    <button
+                      className="text-link"
+                      disabled={change.locked || hasSpeech()}
+                      onClick={() => writeRows([])}
+                    >
+                      Clear new rows
+                    </button>
+                  </div>
+                </div>
+              )}
+            </details>
+            <details
+              className="card set-existing"
+              ref={linking}
+              open={addingExisting}
+              onToggle={(e) => {
+                setAddingExisting(e.currentTarget.open);
+                if (e.currentTarget.open) setLinks(set.words.map((w) => w.id));
+              }}
+            >
+              <summary>Link saved words</summary>
+              <p>
+                Shared words keep one meaning and review schedule. Editing one
+                affects every set.
+              </p>
+              {currentWords.map((w) => (
+                <label className="checkbox" key={w.id}>
+                  <input
+                    type="checkbox"
+                    checked={links.includes(w.id)}
+                    disabled={change.locked}
+                    onChange={(e) =>
+                      setLinks((ids) =>
+                        e.target.checked
+                          ? [...ids, w.id]
+                          : ids.filter((id) => id !== w.id),
+                      )
+                    }
+                  />
+                  {w.term} — {w.translation}
+                </label>
+              ))}
+              {links.length > 100 && (
+                <p role="alert">Choose at most 100 words.</p>
+              )}
               <button
-                className="text-link"
-                disabled={change.locked || hasSpeech()}
-                onClick={() => {
-                  sessionStorage.setItem(
-                    `wordgrove-import-set:${profile}`,
-                    JSON.stringify({
-                      id: set.id,
-                      revision: set.revision,
-                      title: set.title,
-                    }),
-                  );
-                  props.go("Import");
-                }}
+                className="secondary"
+                disabled={change.locked || links.length > 100}
+                onClick={() =>
+                  mutate({
+                    operation: "members",
+                    setId: set.id,
+                    expectedRevision: set.revision,
+                    wordIds: links,
+                  })
+                }
               >
-                Import image or PDF to set
+                Save membership ({links.length})
               </button>
-            </section>
-          )}
-        </>
+            </details>
+            <button
+              className="text-link"
+              disabled={change.locked || hasSpeech()}
+              onClick={() => {
+                sessionStorage.setItem(
+                  `wordgrove-import-set:${profile}`,
+                  JSON.stringify({
+                    id: set.id,
+                    revision: set.revision,
+                    title: set.title,
+                  }),
+                );
+                props.go("Import");
+              }}
+            >
+              Import image or PDF to set
+            </button>
+          </section>
+        )}
+      </>
+      {editWord && set && (
+        <Library
+          key={`${profile}:${set.id}:${editWord.id}`}
+          {...props}
+          editRequested={editWord.id}
+          initialWord={editWord}
+          onClosed={() => {
+            const setId = set.id;
+            setEditWord(null);
+            if (mounted.current && current.current?.id === setId)
+              void openSet(setId, false);
+            if (editInitiator.current?.isConnected)
+              editInitiator.current.focus();
+          }}
+        />
       )}
     </div>
   );
