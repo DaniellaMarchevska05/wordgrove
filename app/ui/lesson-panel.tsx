@@ -1,4 +1,11 @@
 "use client";
+import {
+  lessonKindMessage,
+  message,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
@@ -18,6 +25,8 @@ const languages: Record<string, string> = {
   Czech: "cs",
 };
 export default function LessonPanel(props: PanelProps) {
+  const { t, present, date, number, language } = useI18n();
+
   const api = useProfileApi();
   const { state, go } = props;
   const [lesson, setLesson] = useState<Lesson | null>(null),
@@ -28,12 +37,12 @@ export default function LessonPanel(props: PanelProps) {
     );
   const [answer, setAnswer] = useState(""),
     [result, setResult] = useState<LessonReceipt | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState<MessageValue>(""),
     [revealed, setRevealed] = useState(""),
     [hint, setHint] = useState("");
   const [order, setOrder] = useState<number[]>([]),
     [voiceAvailable, setVoiceAvailable] = useState(false),
-    [speechNote, setSpeechNote] = useState("");
+    [speechNote, setSpeechNote] = useState<MessageValue>("");
   const pending = useRef(false),
     retry = useRef<{ lessonId: string; stepId: string; answer: string } | null>(
       null,
@@ -59,7 +68,7 @@ export default function LessonPanel(props: PanelProps) {
         if (active) setLesson(v);
       })
       .catch((e) => {
-        if (active) setError(e.message);
+        if (active) setError(e);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -132,7 +141,7 @@ export default function LessonPanel(props: PanelProps) {
         }),
       );
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
       await load().catch(() => {});
     } finally {
       pending.current = false;
@@ -148,9 +157,7 @@ export default function LessonPanel(props: PanelProps) {
         setResult(null);
         setError("");
       } catch {
-        setError(
-          "Practice saved. Continue to load the next step; your answer will not be sent again.",
-        );
+        setError(message("legacyLesson.practiceSavedContinueToLoadTheNext"));
       }
     }
   }
@@ -178,9 +185,9 @@ export default function LessonPanel(props: PanelProps) {
         const receipt = saved.history.find((r) => r.stepId === payload.stepId);
         if (receipt) {
           await acceptReceipt(receipt, lesson.id);
-        } else setError((e as Error).message);
+        } else setError(e as Error);
       } catch {
-        setError((e as Error).message);
+        setError(e as Error);
       }
     } finally {
       pending.current = false;
@@ -196,7 +203,7 @@ export default function LessonPanel(props: PanelProps) {
       setResult(null);
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -218,7 +225,7 @@ export default function LessonPanel(props: PanelProps) {
         setError("");
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -232,7 +239,7 @@ export default function LessonPanel(props: PanelProps) {
     try {
       setLesson(await api<Lesson>("lesson-prepare", { lessonId: lesson.id }));
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
       await load().catch(() => {});
     } finally {
       pending.current = false;
@@ -252,7 +259,7 @@ export default function LessonPanel(props: PanelProps) {
       if (kind === "hint") setHint(value.text);
       else setRevealed(value.text);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -270,9 +277,7 @@ export default function LessonPanel(props: PanelProps) {
       )
       .sort((a, b) => Number(b.localService) - Number(a.localService));
     if (!voices.length) {
-      setSpeechNote(
-        "No matching voice is available. Read the sentence instead.",
-      );
+      setSpeechNote(message("legacyLesson.noMatchingVoiceIsAvailableReadThe"));
       return;
     }
     synth.cancel();
@@ -282,13 +287,13 @@ export default function LessonPanel(props: PanelProps) {
     speech.rate = 0.9;
     speech.onerror = () =>
       setSpeechNote(
-        "Speech playback was unavailable. Read the sentence instead.",
+        message("legacyLesson.speechPlaybackWasUnavailableReadTheSentence"),
       );
     synth.speak(speech);
     setSpeechNote(
       voices[0].localService
-        ? "Playing a local browser voice."
-        : "This browser voice may use its vendor’s servers.",
+        ? message("speech.playingALocalBrowserVoice")
+        : message("speech.thisBrowserVoiceMayUseItsVendor"),
     );
   }
   const reactionStep =
@@ -304,40 +309,44 @@ export default function LessonPanel(props: PanelProps) {
       aria-labelledby="lesson-title"
     >
       <header className="practice-heading">
-        <h1 id="lesson-title">Practice</h1>
+        <h1 id="lesson-title">{t("nav.practice")}</h1>
         <p>
-          {state.preferences.learning} → {state.preferences.native}
+          {language(state.preferences.learning)} →{" "}
+          {language(state.preferences.native)}
         </p>
       </header>
       <div className="practice-mode-row">
-        <nav className="practice-modes" aria-label="Practice mode">
-          <button onClick={() => go("Review")}>Review</button>
-          <button onClick={() => go("Quiz")}>Quiz</button>
-          <button aria-current="page">Lesson</button>
+        <nav
+          className="practice-modes"
+          aria-label={t("legacyLesson.practiceMode")}
+        >
+          <button onClick={() => go("Review")}>
+            {t("legacyLesson.review")}
+          </button>
+          <button onClick={() => go("Quiz")}>{t("legacyLesson.quiz")}</button>
+          <button aria-current="page">{t("legacyLesson.lesson")}</button>
         </nav>
       </div>
       <div className="practice-layout">
         <div className="practice-work lesson-work" data-step-id={step?.id}>
           {loading ? (
-            <p role="status">Loading your saved lesson…</p>
+            <p role="status">{t("legacyLesson.loadingYourSavedLesson")}</p>
           ) : !lesson ? (
             <>
-              <h2>A little context, then practice</h2>
-              <p>
-                Work with up to three words, revisit the weakest skills, and
-                stop whenever you need to. Your place saves automatically. About
-                5–10 minutes.
-              </p>
+              <h2>{t("legacyLesson.aLittleContextThenPractice")}</h2>
+              <p>{t("legacyLesson.workWithUpToThreeWordsRevisit")}</p>
               {!state.progress.total ? (
                 <>
-                  <h3>Create a set to begin</h3>
+                  <h3>{t("legacyLesson.createASetToBegin")}</h3>
                   <QuickAdd {...props} />
                 </>
               ) : (
                 <>
                   <details className="settings-details">
-                    <summary>Options</summary>
-                    <label htmlFor="lesson-mode">Lesson content</label>
+                    <summary>{t("legacyLesson.options")}</summary>
+                    <label htmlFor="lesson-mode">
+                      {t("legacyLesson.lessonContent")}
+                    </label>
                     <select
                       id="lesson-mode"
                       value={mode}
@@ -346,22 +355,22 @@ export default function LessonPanel(props: PanelProps) {
                         setMode(e.target.value as "free" | "live")
                       }
                     >
-                      <option value="free">Saved content</option>
+                      <option value="free">
+                        {t("legacyLesson.savedContent")}
+                      </option>
                       <option value="live" disabled={!state.liveConfigured}>
-                        AI content
+                        {t("legacyLesson.aiContent")}
                       </option>
                     </select>
                   </details>
                   {mode === "live" && (
                     <p className="hint">
-                      Start lesson sends the selected words to OpenAI. API
-                      charges apply.
+                      {t("legacyLesson.startLessonSendsTheSelectedWordsTo")}
                     </p>
                   )}
                   {!state.liveConfigured && (
                     <p className="hint">
-                      AI content is unavailable. Use saved content or configure
-                      AI in Settings.
+                      {t("legacyLesson.aiContentIsUnavailableUseSavedContent")}
                     </p>
                   )}
                   <button
@@ -369,7 +378,9 @@ export default function LessonPanel(props: PanelProps) {
                     disabled={busy}
                     onClick={() => void start()}
                   >
-                    {busy ? "Preparing…" : "Start lesson"}
+                    {busy
+                      ? t("legacyLesson.preparing")
+                      : t("legacyLesson.startLesson")}
                   </button>
                 </>
               )}
@@ -378,9 +389,11 @@ export default function LessonPanel(props: PanelProps) {
             <>
               <div className="lesson-status">
                 <span>
-                  {lesson.mode === "free" ? "Saved content" : "AI content"} ·{" "}
-                  {Math.min(lesson.cursor + 1, lesson.total)}/{lesson.total}{" "}
-                  steps
+                  {lesson.mode === "free"
+                    ? t("legacyLesson.savedContent")
+                    : t("legacyLesson.aiContent_15406")}{" "}
+                  · {Math.min(lesson.cursor + 1, lesson.total)}/{lesson.total}{" "}
+                  {t("legacyLesson.steps")}
                 </span>
                 {lesson.status === "active" && !result && (
                   <button
@@ -388,16 +401,17 @@ export default function LessonPanel(props: PanelProps) {
                     disabled={busy}
                     onClick={() => void action("pause")}
                   >
-                    Pause
+                    {t("legacyLesson.pause")}
                   </button>
                 )}
               </div>
               {["failed", "abandoned"].includes(lesson.status) ? (
                 <>
-                  <h2>This lesson was not prepared</h2>
+                  <h2>{t("legacyLesson.thisLessonWasNotPrepared")}</h2>
                   <p>
-                    Your saved words and completed learning history are safe.
-                    Start a new lesson with a fresh request.
+                    {t(
+                      "legacyLesson.yourSavedWordsAndCompletedLearningHistory",
+                    )}
                   </p>
                   <button
                     className="silver-primary"
@@ -409,46 +423,42 @@ export default function LessonPanel(props: PanelProps) {
                       setError("");
                     }}
                   >
-                    New lesson
+                    {t("legacyLesson.newLesson")}
                   </button>
                 </>
               ) : lesson.stale ? (
                 <>
-                  <h2>A saved word changed</h2>
+                  <h2>{t("legacyLesson.aSavedWordChanged")}</h2>
                   <p>
-                    Your completed work remains in history. Start a fresh lesson
-                    with the current meanings.
+                    {t("legacyLesson.yourCompletedWorkRemainsInHistoryStart")}
                   </p>
                   <button
                     className="silver-primary"
                     disabled={busy}
                     onClick={() => void action("abandon")}
                   >
-                    Finish this lesson
+                    {t("legacyLesson.finishThisLesson")}
                   </button>
                 </>
               ) : lesson.status === "paused" ? (
                 <>
-                  <h2>Your place is saved</h2>
+                  <h2>{t("legacyLesson.yourPlaceIsSaved")}</h2>
                   <button
                     className="silver-primary"
                     disabled={busy}
                     onClick={() => void action("resume")}
                   >
-                    Resume lesson
+                    {t("legacyLesson.resumeLesson")}
                   </button>
                 </>
               ) : ["generating", "unknown"].includes(lesson.status) ? (
                 <>
                   <h2>
                     {lesson.status === "unknown"
-                      ? "Preparation not confirmed"
-                      : "Preparing your lesson"}
+                      ? t("legacyLesson.preparationNotConfirmed")
+                      : t("legacyLesson.preparingYourLesson")}
                   </h2>
-                  <p>
-                    This request will not be sent again automatically. Refresh
-                    to read its saved status.
-                  </p>
+                  <p>{t("legacyLesson.thisRequestWillNotBeSentAgain")}</p>
                   {lesson.preparation === "resume" && (
                     <>
                       <button
@@ -456,14 +466,14 @@ export default function LessonPanel(props: PanelProps) {
                         disabled={busy}
                         onClick={() => void resumePreparation()}
                       >
-                        Resume preparation
+                        {t("legacyLesson.resumePreparation")}
                       </button>
                       <button
                         className="silver-link"
                         disabled={busy}
                         onClick={() => void action("abandon")}
                       >
-                        Cancel preparation
+                        {t("legacyLesson.cancelPreparation")}
                       </button>
                     </>
                   )}
@@ -472,24 +482,25 @@ export default function LessonPanel(props: PanelProps) {
                     disabled={busy}
                     onClick={() => void action("read")}
                   >
-                    Read saved status
+                    {t("legacyLesson.readSavedStatus")}
                   </button>
                   {lesson.status === "unknown" && (
                     <button
                       className="silver-link"
                       onClick={() => void action("abandon")}
                     >
-                      Abandon this lesson
+                      {t("legacyLesson.abandonThisLesson")}
                     </button>
                   )}
                 </>
               ) : lesson.status === "complete" && !result ? (
                 <>
-                  <h2>Lesson complete</h2>
+                  <h2>{t("legacyLesson.lessonComplete")}</h2>
                   <p>
-                    {lesson.history.filter((r) => r.correct === true).length}{" "}
-                    answers correct. Reading and supported exercises are
-                    practice, not a fluency score.
+                    {t("lesson.legacyScore", {
+                      correct: lesson.history.filter((r) => r.correct === true)
+                        .length,
+                    })}
                   </p>
                   <button
                     className="silver-primary"
@@ -499,7 +510,7 @@ export default function LessonPanel(props: PanelProps) {
                       requestId.current = null;
                     }}
                   >
-                    Another lesson
+                    {t("legacyLesson.anotherLesson")}
                   </button>
                   <button
                     className="silver-link"
@@ -516,17 +527,22 @@ export default function LessonPanel(props: PanelProps) {
                       go("Tutor");
                     }}
                   >
-                    Continue with the tutor
+                    {t("legacyLesson.continueWithTheTutor")}
                   </button>
                   <details>
-                    <summary>Saved first answers</summary>
+                    <summary>{t("legacyLesson.savedFirstAnswers")}</summary>
                     {lesson.history
                       .filter((r) => r.correct !== null)
                       .map((r) => (
                         <p key={r.stepId}>
-                          {r.kind}: {r.correct ? "correct" : "review again"}
-                          {r.assisted ? " · assisted" : ""}
-                          {r.expected ? ` · ${r.expected}` : ""}
+                          {present(lessonKindMessage(r.kind))}:{" "}
+                          {r.correct
+                            ? t("legacyLesson.correct")
+                            : t("legacyLesson.reviewAgain")}
+                          {r.assisted ? t("legacyLesson.assisted") : ""}
+                          {r.expected
+                            ? t("legacyLesson.text", { expected: r.expected })
+                            : ""}
                         </p>
                       ))}
                   </details>
@@ -548,7 +564,7 @@ export default function LessonPanel(props: PanelProps) {
                           if (e.detail <= 1) void expose("reveal");
                         }}
                       >
-                        Reveal translation
+                        {t("legacyLesson.revealTranslation")}
                       </button>
                       {revealed && <p className="lesson-reveal">{revealed}</p>}
                     </>
@@ -560,21 +576,23 @@ export default function LessonPanel(props: PanelProps) {
                         disabled={!voiceAvailable}
                         onClick={listen}
                       >
-                        Play sentence
+                        {t("legacyLesson.playSentence")}
                       </button>
                       {!voiceAvailable && (
                         <p>
-                          No matching browser voice. Read the sentence instead.
+                          {t(
+                            "legacyLesson.noMatchingBrowserVoiceReadTheSentence",
+                          )}
                         </p>
                       )}
-                      {speechNote && <p role="status">{speechNote}</p>}
+                      {speechNote && <p role="status">{present(speechNote)}</p>}
                     </>
                   )}
                   {step.kind === "order" && (
                     <>
                       <p className="lesson-assembled" aria-live="polite">
                         {order.map((i) => step.tokens![i]).join(" ") ||
-                          "Choose words in order."}
+                          t("lesson.orderInstruction")}
                       </p>
                       <div className="lesson-tokens">
                         {step.tokens?.map((token, i) => (
@@ -597,14 +615,14 @@ export default function LessonPanel(props: PanelProps) {
                         disabled={busy || !!result || !!retry.current}
                         onClick={() => setOrder([])}
                       >
-                        Start sentence again
+                        {t("legacyLesson.startSentenceAgain")}
                       </button>
                     </>
                   )}
                   {step.options ? (
                     <fieldset
                       className="silver-options"
-                      aria-label="Choose an answer"
+                      aria-label={t("legacyLesson.chooseAnAnswer")}
                       aria-busy={busy}
                       disabled={busy || !!result || !!retry.current}
                     >
@@ -642,11 +660,13 @@ export default function LessonPanel(props: PanelProps) {
                               ) : null}
                             </span>
                             {correct && (
-                              <span className="sr-only">Correct answer</span>
+                              <span className="sr-only">
+                                {t("legacyLesson.correctAnswer")}
+                              </span>
                             )}
                             {incorrect && (
                               <span className="sr-only">
-                                Your answer · incorrect
+                                {t("legacyLesson.yourAnswerIncorrect")}
                               </span>
                             )}
                           </button>
@@ -658,8 +678,10 @@ export default function LessonPanel(props: PanelProps) {
                       step.kind,
                     ) && (
                       <label>
-                        Your{" "}
-                        {step.kind === "shadow" ? "typed practice" : "answer"}
+                        {t("legacyLesson.your")}{" "}
+                        {step.kind === "shadow"
+                          ? t("legacyLesson.typedPractice")
+                          : t("legacyLesson.answer")}
                         {["translation", "cloze"].includes(step.kind) ? (
                           <input
                             ref={(node) => {
@@ -704,7 +726,7 @@ export default function LessonPanel(props: PanelProps) {
                       disabled={busy || !!retry.current}
                       onClick={() => void expose("hint")}
                     >
-                      Show hint · assisted practice
+                      {t("legacyLesson.showHintAssistedPractice")}
                     </button>
                   )}
                   {hint && <p>{hint}</p>}
@@ -716,25 +738,26 @@ export default function LessonPanel(props: PanelProps) {
                       <b>
                         {step.kind === "use"
                           ? result.correct
-                            ? "Sentence saved"
-                            : "Use the target word and two other words"
+                            ? t("legacyLesson.sentenceSaved")
+                            : t("legacyLesson.useTheTargetWordAndTwoOther")
                           : result.correct === null
-                            ? "Practice saved"
+                            ? t("legacyLesson.practiceSaved")
                             : result.correct
-                              ? "Correct · saved"
-                              : "Not quite · first answer saved"}
+                              ? t("legacyLesson.correctSaved")
+                              : t("legacyLesson.notQuiteFirstAnswerSaved")}
                       </b>
                       {result.expected && (
                         <p>
-                          Expected: <b>{result.expected}</b>
+                          {t("legacyLesson.expected")}
+                          <b>{result.expected}</b>
                         </p>
                       )}
                       <p>
                         {result.assisted
-                          ? "You used a hint or practised this word earlier in the lesson."
+                          ? t("legacyLesson.youUsedAHintOrPractisedThis")
                           : result.independent
-                            ? "Saved for your next lesson."
-                            : "Practice saved."}
+                            ? t("legacyLesson.savedForYourNextLesson")
+                            : t("legacyLesson.practiceSaved_914fd")}
                       </p>
                       {step.kind === "grammar" && <p>{step.text}</p>}
                     </div>
@@ -750,7 +773,7 @@ export default function LessonPanel(props: PanelProps) {
                           if (e.detail <= 1) void next();
                         }}
                       >
-                        Continue
+                        {t("legacyLesson.continue")}
                       </button>
                     ) : retry.current ? (
                       <button
@@ -762,7 +785,7 @@ export default function LessonPanel(props: PanelProps) {
                           if (e.detail <= 1) void submit();
                         }}
                       >
-                        Retry same answer
+                        {t("legacyLesson.retrySameAnswer")}
                       </button>
                     ) : (
                       !step.options && (
@@ -788,10 +811,10 @@ export default function LessonPanel(props: PanelProps) {
                           }}
                         >
                           {busy
-                            ? "Saving…"
+                            ? t("settings.saving")
                             : graded
-                              ? "Check answer"
-                              : "Continue"}
+                              ? t("legacyLesson.checkAnswer")
+                              : t("legacyLesson.continue_2e026")}
                         </button>
                       )
                     )}
@@ -802,7 +825,7 @@ export default function LessonPanel(props: PanelProps) {
           )}
           {error && (
             <p role="alert" className="error-text">
-              {error}
+              {present(error)}
             </p>
           )}
         </div>

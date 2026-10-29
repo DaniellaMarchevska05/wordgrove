@@ -1,7 +1,16 @@
 "use client";
+
+import {
+  message,
+  languageMessage,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
+import { useInterfaceLanguage } from "./i18n/provider";
 import type { LearningLevel } from "@/lib/learning-level";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Settings2,
   X,
@@ -30,10 +39,13 @@ const navigation = [
 ] as const;
 
 export default function Wordgrove() {
+  const { t, present, date, number, language } = useI18n();
+
+  const { ready: localeReady, confirmProfile } = useInterfaceLanguage();
   const [state, setState] = useState<AppState | null>(null);
   const [tab, setTab] = useState<Tab>("Review");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [error, setError] = useState<MessageValue>("");
+  const [notice, setNotice] = useState<MessageValue>("");
   const generation = useRef(0);
   const pairUncertain = useRef(false);
   const broadcastPending = useRef(false),
@@ -41,14 +53,14 @@ export default function Wordgrove() {
   const selectionIntent = useRef<{
     id?: string;
     pair?: Preferences;
-    label: string;
+    label: ReturnType<typeof message> | string;
     route: string;
     level?: LearningLevel | null;
   } | null>(null);
   const syncInFlight = useRef(false);
   const [synchronizing, setSynchronizing] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
-  const [syncMessage, setSyncMessage] = useState("");
+  const [syncMessage, setSyncMessage] = useState<MessageValue>("");
   async function refresh() {
     if (pairUncertain.current) return;
     const request = ++generation.current;
@@ -97,28 +109,37 @@ export default function Wordgrove() {
       if (!matches) {
         setNotice(
           intent?.route === "profile-level"
-            ? `Level not saved for ${intent.label}. Current level: ${next.profile?.level ?? "Not set"}.`
-            : `The requested ${intent!.label} profile was not opened. Active: ${next.preferences.learning} · meanings in ${next.preferences.native}.`,
+            ? message("app.levelNotSavedForCurrentLevel", {
+                label: intent.label,
+                value2: next.profile?.level ?? message("settings.notSet"),
+              })
+            : message("app.theRequestedProfileWasNotOpenedActive", {
+                label: intent!.label,
+                learning: languageMessage(next.preferences.learning),
+                native: languageMessage(next.preferences.native),
+              }),
         );
         return "not-opened";
       }
       setNotice(
         intent?.route === "profile-level"
-          ? `${next.profile?.level ?? "Not set"} level saved.`
+          ? message("app.levelSaved", {
+              value1: next.profile?.level ?? message("settings.notSet"),
+            })
           : confirmed
-            ? "Language preferences saved."
-            : "Languages synchronized with your saved data.",
+            ? message("app.languagePreferencesSaved")
+            : message("app.languagesSynchronizedWithYourSavedData"),
       );
       return "opened";
     } catch {
       setSyncMessage(
         selectionIntent.current?.route === "profile-level"
           ? confirmed
-            ? "Level saved. Synchronization is still needed."
-            : "The saved level could not be confirmed yet."
+            ? message("app.levelSavedSynchronizationIsStillNeeded")
+            : message("app.theSavedLevelCouldNotBeConfirmed")
           : confirmed
-            ? "Preferences saved. Your words could not synchronize yet."
-            : "The saved language pair could not be confirmed yet.",
+            ? message("app.preferencesSavedYourWordsCouldNotSynchronize")
+            : message("app.theSavedLanguagePairCouldNotBe"),
       );
       return "unknown";
     } finally {
@@ -146,8 +167,11 @@ export default function Wordgrove() {
       pair: input.id || levelChange ? undefined : input,
       ...(levelChange ? { level: input.level } : {}),
       label: target
-        ? `${target.learning} · meanings in ${target.native}`
-        : "selected",
+        ? message("profiles.meaningsIn", {
+            learning: languageMessage(target.learning),
+            native: languageMessage(target.native),
+          })
+        : "",
       route,
     };
     pairUncertain.current = true;
@@ -158,8 +182,8 @@ export default function Wordgrove() {
     setSyncBusy(true);
     setSyncMessage(
       levelChange
-        ? "Saving your level…"
-        : "Saving languages and synchronizing your words…",
+        ? message("app.savingYourLevel")
+        : message("app.savingLanguagesAndSynchronizingYourWords"),
     );
     let confirmed = false;
     try {
@@ -167,14 +191,14 @@ export default function Wordgrove() {
       confirmed = true;
       setSyncMessage(
         levelChange
-          ? "Level saved. Synchronizing…"
-          : "Preferences saved. Synchronizing your words…",
+          ? message("app.levelSavedSynchronizing")
+          : message("app.preferencesSavedSynchronizingYourWords"),
       );
     } catch {
       setSyncMessage(
         levelChange
-          ? "Checking which level is saved…"
-          : "Checking which language pair is saved…",
+          ? message("app.checkingWhichLevelIsSaved")
+          : message("app.checkingWhichLanguagePairIsSaved"),
       );
     }
     return await synchronizePair(confirmed);
@@ -197,7 +221,9 @@ export default function Wordgrove() {
       pairUncertain.current = true;
       ++generation.current;
       setSynchronizing(true);
-      setSyncMessage("Synchronizing the profile selected in another window…");
+      setSyncMessage(
+        message("app.synchronizingTheProfileSelectedInAnotherWindow"),
+      );
       void synchronizePair();
     };
     const changed = (e: StorageEvent) => {
@@ -211,7 +237,7 @@ export default function Wordgrove() {
     };
   }, []);
   useEffect(() => {
-    void refresh().catch((e) => setError((e as Error).message));
+    void refresh().catch((e) => setError(e as Error));
   }, []);
   useEffect(() => {
     if (!notice) return;
@@ -247,11 +273,20 @@ export default function Wordgrove() {
         acceptWord,
       }
     : null;
+  useLayoutEffect(() => {
+    if (state && !synchronizing) confirmProfile(state.profile.native);
+  }, [state?.profile.id, state?.profile.native, synchronizing, confirmProfile]);
+  if (!localeReady)
+    return (
+      <div className="silver-shell" aria-busy="true">
+        {t("app.wordgrove")}
+      </div>
+    );
   const practice = tab === "Review" || tab === "Quiz" || tab === "Lesson";
   return (
     <div className="silver-shell">
       <a className="skip-link" href="#main">
-        Skip to content
+        {t("app.skipToContent")}
       </a>
       <header className="silver-header">
         <div className="silver-identity">
@@ -261,7 +296,7 @@ export default function Wordgrove() {
             disabled={synchronizing}
             onClick={() => go("Review")}
           >
-            Wordgrove
+            {t("app.wordgrove")}
           </button>
           {state && (
             <ProfileSwitcher
@@ -275,7 +310,7 @@ export default function Wordgrove() {
             />
           )}
         </div>
-        <nav aria-label="Main navigation">
+        <nav aria-label={t("app.mainNavigation")}>
           {navigation.map(({ tab: destination, label, icon: Icon }) => (
             <button
               key={destination}
@@ -290,14 +325,25 @@ export default function Wordgrove() {
               onClick={() => go(destination)}
             >
               <Icon className="navigation-icon" size={20} aria-hidden="true" />
-              <span>{label}</span>
+              <span>
+                {t(
+                  (
+                    {
+                      Review: "nav.practice",
+                      Library: "nav.sets",
+                      Tutor: "nav.talk",
+                      Garden: "nav.progress",
+                    } as const
+                  )[destination],
+                )}
+              </span>
             </button>
           ))}
         </nav>
         <button
           className="silver-settings"
           disabled={synchronizing}
-          aria-label="Settings"
+          aria-label={t("settings.settings")}
           aria-current={tab === "Settings" ? "page" : undefined}
           onClick={() => go("Settings")}
         >
@@ -315,10 +361,10 @@ export default function Wordgrove() {
         >
           {synchronizing ? (
             <section className="silver-loading" aria-live="polite">
-              <h1>Synchronizing languages</h1>
+              <h1>{t("app.synchronizingLanguages")}</h1>
               <p>
-                {syncMessage} Practice will be available as soon as the saved
-                pair is confirmed.
+                {present(syncMessage)}
+                {t("app.practiceWillBeAvailableAsSoonAs")}
               </p>
               <button
                 className="silver-primary"
@@ -326,26 +372,30 @@ export default function Wordgrove() {
                 disabled={syncBusy}
                 onClick={() => void synchronizePair()}
               >
-                {syncBusy ? "Synchronizing…" : "Retry synchronization"}
+                {syncBusy
+                  ? t("app.synchronizing")
+                  : t("app.retrySynchronization")}
               </button>
             </section>
           ) : !state ? (
             <section className="silver-loading" aria-live="polite">
               <h1>
-                {error ? "Could not load your words" : "Loading your words…"}
+                {error
+                  ? t("app.couldNotLoadYourWords")
+                  : t("app.loadingYourWords")}
               </h1>
               {error && (
                 <>
-                  <p role="alert">{error}</p>
+                  <p role="alert">{present(error)}</p>
                   <button
                     className="silver-primary"
                     onClick={() =>
                       void refresh()
                         .then(() => setError(""))
-                        .catch((e) => setError((e as Error).message))
+                        .catch((e) => setError(e as Error))
                     }
                   >
-                    Try again
+                    {t("app.tryAgain")}
                   </button>
                 </>
               )}
@@ -375,8 +425,11 @@ export default function Wordgrove() {
       </main>
       {notice && (
         <div className="silver-notice" role="status">
-          <span>{notice}</span>
-          <button aria-label="Dismiss message" onClick={() => setNotice("")}>
+          <span>{present(notice)}</span>
+          <button
+            aria-label={t("app.dismissMessage")}
+            onClick={() => setNotice("")}
+          >
             <X size={18} />
           </button>
         </div>

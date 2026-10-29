@@ -1,4 +1,7 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useProfileApi } from "./profile-context";
 
 import { useEffect, useRef, useState } from "react";
@@ -31,6 +34,8 @@ type Attempt = {
 export default function Practice(
   props: PanelProps & { kind: "review" | "quiz" },
 ) {
+  const { t, present, date, number, language } = useI18n();
+
   const api = useProfileApi();
   const { state, refresh, notify, go, kind } = props;
   const inFlight = useRef(false);
@@ -48,8 +53,8 @@ export default function Practice(
   const [rating, setRating] = useState<Rating>("Good");
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [refreshNote, setRefreshNote] = useState("");
+  const [error, setError] = useState<MessageValue>("");
+  const [refreshNote, setRefreshNote] = useState<MessageValue>("");
   const [score, setScore] = useState(0);
   const [done, setDone] = useState(false);
   const [sessionXp, setSessionXp] = useState(0);
@@ -103,7 +108,7 @@ export default function Practice(
       await refresh();
       setRefreshNote("");
     } catch {
-      setRefreshNote("Your answer is saved. Counts could not refresh yet.");
+      setRefreshNote(message("practice.yourAnswerIsSavedCountsCouldNot"));
     }
   }
 
@@ -128,7 +133,7 @@ export default function Practice(
       setRating("Good");
       setRefreshNote("");
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -163,7 +168,7 @@ export default function Practice(
       // The authoritative save already succeeded. A refresh is independent.
       void updateCounts();
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -182,7 +187,7 @@ export default function Practice(
     advancedItem.current = item.id;
     if (index + 1 === session.items.length) {
       setDone(true);
-      notify("Practice saved.");
+      notify(message("legacyLesson.practiceSaved_914fd"));
     } else {
       setIndex((i) => i + 1);
       setResult(null);
@@ -200,7 +205,7 @@ export default function Practice(
     retryPayload.current = null;
     setError("");
     void refresh().catch(() =>
-      setRefreshNote("Reload to update your due count."),
+      setRefreshNote(message("practice.reloadToUpdateYourDueCount")),
     );
     requestAnimationFrame(() => startButton.current?.focus());
   }
@@ -223,7 +228,7 @@ export default function Practice(
       }
       createSet(props, "sample");
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -233,30 +238,35 @@ export default function Practice(
   return (
     <section className="silver-practice" aria-labelledby="practice-title">
       <div className="practice-heading">
-        <h1 id="practice-title">Practice</h1>
+        <h1 id="practice-title">{t("nav.practice")}</h1>
         <button className="practice-pair" onClick={() => go("Settings")}>
-          {state.preferences.learning} <span aria-hidden="true">→</span>{" "}
-          {state.preferences.native}
+          {language(state.preferences.learning)}{" "}
+          <span aria-hidden="true">→</span> {language(state.preferences.native)}
           <ChevronDown size={16} />
         </button>
       </div>
       <div className="practice-mode-row">
-        <nav className="practice-modes" aria-label="Practice mode">
+        <nav
+          className="practice-modes"
+          aria-label={t("legacyLesson.practiceMode")}
+        >
           <button
             aria-current={kind === "review" ? "page" : undefined}
             onClick={() => go("Review")}
           >
-            Review
+            {t("practice.review")}
           </button>
           <button
             aria-current={kind === "quiz" ? "page" : undefined}
             onClick={() => go("Quiz")}
           >
-            Quiz
+            {t("practice.quiz")}
           </button>
-          <button onClick={() => go("Lesson")}>Lesson</button>
+          <button onClick={() => go("Lesson")}>
+            {t("legacyLesson.lesson")}
+          </button>
         </nav>
-        <span>{state.progress.due} due</span>
+        <span>{t("practice.dueCount", { count: state.progress.due })}</span>
       </div>
       <div
         className={`practice-layout ${active ? "quiz-active" : ""} ${kind === "review" && active && !result ? "review-answering" : ""}`}
@@ -266,13 +276,13 @@ export default function Practice(
             <div className="practice-ready">
               {noWords ? (
                 <>
-                  <h2>Create a set to begin</h2>
+                  <h2>{t("legacyLesson.createASetToBegin")}</h2>
                   <p>
-                    Add words and their{" "}
-                    {state.preferences.learning === state.preferences.native
-                      ? "meaning"
-                      : "translation"}
-                    . You can practice it right away.
+                    {t(
+                      state.preferences.learning === state.preferences.native
+                        ? "practice.addMeanings"
+                        : "practice.addTranslations",
+                    )}
                   </p>
                   <QuickAdd {...props} />
                   <div className="practice-demo-option">
@@ -282,26 +292,37 @@ export default function Practice(
                       onClick={() => void sample()}
                     >
                       {busy
-                        ? "Adding samples…"
+                        ? t("practice.addingSamples")
                         : state.preferences.learning === "English" &&
                             state.preferences.native === "Ukrainian"
-                          ? "Create sample set"
-                          : "Switch to sample languages"}
+                          ? t("practice.createSampleSet")
+                          : t("practice.switchToSampleLanguages")}
                     </button>
-                    <span>English → Ukrainian samples</span>
+                    <span>{t("practice.englishUkrainianSamples")}</span>
                   </div>
                 </>
               ) : available > 0 ? (
                 <>
                   <h2>
                     {kind === "review"
-                      ? `${available} ${available === 1 ? "word" : "words"} ready to review`
-                      : "Practice with a quiz"}
+                      ? t("practice.readyCount", { count: available })
+                      : t("practice.practiceWithAQuiz")}
                   </h2>
                   <p>
                     {kind === "review"
-                      ? `Recall the ${state.preferences.native} ${state.preferences.learning === state.preferences.native ? "meaning" : "translation"}, one word at a time.`
-                      : `Choose the ${state.preferences.learning === state.preferences.native ? "meaning" : "translation"} for each of your saved words.`}
+                      ? t(
+                          state.preferences.learning ===
+                            state.preferences.native
+                            ? "practice.recallMeaning"
+                            : "practice.recallTranslation",
+                          { language: language(state.preferences.native) },
+                        )
+                      : t(
+                          state.preferences.learning ===
+                            state.preferences.native
+                            ? "practice.quizMeaning"
+                            : "practice.quizTranslation",
+                        )}
                   </p>
                   <button
                     ref={startButton}
@@ -310,35 +331,42 @@ export default function Practice(
                     onClick={() => void start()}
                   >
                     {busy
-                      ? "Preparing…"
+                      ? t("legacyLesson.preparing")
                       : kind === "review"
-                        ? "Start practice"
-                        : "Start quiz"}
+                        ? t("practice.startPractice")
+                        : t("practice.startQuiz")}
                     <ArrowRight size={18} />
                   </button>
                   <p className="practice-ready-note">
-                    {Math.min(available, 10)}{" "}
-                    {Math.min(available, 10) === 1 ? "word" : "words"} in this
-                    session · stop any time
+                    {t("practice.sessionCount", {
+                      count: Math.min(available, 10),
+                    })}
                   </p>
                 </>
               ) : (
                 <>
-                  <h2>You’re up to date</h2>
+                  <h2>{t("practice.youReUpToDate")}</h2>
                   <p>
                     {nextDue
-                      ? `Your next review is ${new Date(nextDue).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}.`
-                      : "No words are due for this language pair."}
+                      ? t("practice.yourNextReviewIs", {
+                          value1: date(nextDue, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          }),
+                        })
+                      : t("practice.noWordsAreDueForThisLanguage")}
                   </p>
                   <button className="silver-primary" onClick={() => go("Quiz")}>
-                    Try a quiz
+                    {t("practice.tryAQuiz")}
                     <ArrowRight size={18} />
                   </button>
                   <button
                     className="silver-link ready-add"
                     onClick={() => createSet(props)}
                   >
-                    Create set
+                    {t("importer.createSet")}
                   </button>
                 </>
               )}
@@ -346,24 +374,32 @@ export default function Practice(
           ) : done ? (
             <div className="practice-ready" role="status">
               <span className="practice-saved">
-                <Check size={18} /> Session saved
+                <Check size={18} />
+                {t("practice.sessionSaved")}
               </span>
               <h2>
-                {score} of {session.items.length} correct
+                {t("practice.score", {
+                  correct: score,
+                  total: session.items.length,
+                })}
               </h2>
-              <p>Your next review dates are saved.</p>
-              <p className="session-rewards">{sessionXp} XP earned</p>
+              <p>{t("practice.yourNextReviewDatesAreSaved")}</p>
+              <p className="session-rewards">
+                {t("practice.xp", { count: sessionXp })}
+              </p>
               {sessionEarned.length > 0 && (
                 <p className="earned-note">
-                  Unlocked:{" "}
-                  {sessionEarned
-                    .map((id) => wardrobe.find((o) => o.id === id)?.name)
-                    .join(", ")}
-                  . Yours to keep.
+                  {t("practice.unlockedNames", {
+                    names: sessionEarned
+                      .map((id) =>
+                        present(wardrobe.find((o) => o.id === id)?.name ?? ""),
+                      )
+                      .join(", "),
+                  })}
                 </p>
               )}
               <button className="silver-primary" onClick={end}>
-                Done
+                {t("practice.done")}
                 <Check size={18} />
               </button>
             </div>
@@ -371,24 +407,29 @@ export default function Practice(
             <>
               <div className="practice-session-line">
                 <span>
-                  Word {index + 1} of {session.items.length}
+                  {t("practice.position", {
+                    position: index + 1,
+                    total: session.items.length,
+                  })}
                 </span>
                 <button className="silver-link" disabled={busy} onClick={end}>
-                  End session
+                  {t("practice.endSession")}
                 </button>
               </div>
               <progress
                 className="practice-progress"
-                aria-label="Session progress"
+                aria-label={t("practice.sessionProgress")}
                 max={session.items.length}
                 value={index + Number(Boolean(result))}
               />
               <div className="practice-cue">
                 <p>
-                  {state.preferences.learning === state.preferences.native
-                    ? "Recall the saved meaning in"
-                    : "Translate into"}{" "}
-                  {state.preferences.native}
+                  {t(
+                    state.preferences.learning === state.preferences.native
+                      ? "practice.meaningCue"
+                      : "practice.translationCue",
+                    { language: language(state.preferences.native) },
+                  )}
                 </p>
                 <h2>{item.term}</h2>
                 {kind === "review" && item.example && (
@@ -425,10 +466,11 @@ export default function Practice(
                     aria-busy={busy}
                   >
                     <legend>
-                      Choose the{" "}
-                      {state.preferences.learning === state.preferences.native
-                        ? "meaning"
-                        : "translation"}
+                      {t(
+                        state.preferences.learning === state.preferences.native
+                          ? "practice.chooseMeaning"
+                          : "practice.chooseTranslation",
+                      )}
                     </legend>
                     {item.options.map((option, optionIndex) => {
                       const selected = answer === option;
@@ -468,8 +510,8 @@ export default function Practice(
                 ) : (
                   <label className="recall-label">
                     {state.preferences.learning === state.preferences.native
-                      ? "Your meaning"
-                      : "Your translation"}
+                      ? t("practice.yourMeaning")
+                      : t("practice.yourTranslation")}
                     <input
                       ref={input}
                       autoComplete="off"
@@ -480,7 +522,9 @@ export default function Practice(
                         busy || Boolean(result) || Boolean(retryPayload.current)
                       }
                       onChange={(e) => setAnswer(e.target.value)}
-                      placeholder={`Type in ${state.preferences.native}`}
+                      placeholder={t("practice.typeIn", {
+                        native: language(state.preferences.native),
+                      })}
                       aria-describedby={result ? "recall-result" : undefined}
                     />
                   </label>
@@ -488,7 +532,9 @@ export default function Practice(
                 <div
                   className="recall-response"
                   role={multipleChoice ? "status" : undefined}
-                  aria-label={multipleChoice ? "Quiz feedback" : undefined}
+                  aria-label={
+                    multipleChoice ? t("practice.quizFeedback") : undefined
+                  }
                   aria-live={multipleChoice ? "polite" : undefined}
                   aria-atomic={multipleChoice || undefined}
                 >
@@ -500,8 +546,8 @@ export default function Practice(
                           <p>
                             {state.preferences.learning ===
                             state.preferences.native
-                              ? "Meaning"
-                              : "Translation"}
+                              ? t("practice.meaning_19cd7")
+                              : t("practice.translation_ac26a")}
                             : <b>{option}</b>
                           </p>
                           <span>&nbsp;</span>
@@ -518,56 +564,64 @@ export default function Practice(
                       <strong>
                         {result.correct ? (
                           <>
-                            <Check size={18} /> Correct · saved
+                            <Check size={18} />
+                            {t("practice.correctSaved")}
                           </>
                         ) : (
                           <>
-                            <X size={18} /> Not quite · saved
+                            <X size={18} />
+                            {t("practice.notQuiteSaved")}
                           </>
                         )}
                       </strong>
                       <p>
                         {state.preferences.learning === state.preferences.native
-                          ? "Meaning"
-                          : "Translation"}
+                          ? t("practice.meaning_19cd7")
+                          : t("practice.translation_ac26a")}
                         : <b>{result.expected}</b>
                       </p>
                       <span>
-                        Next review{" "}
-                        {new Date(result.due).toLocaleString([], {
+                        {t("practice.nextReview")}{" "}
+                        {date(result.due, {
                           month: "short",
                           day: "numeric",
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
-                        {kind === "review" ? ` · ${result.rating}` : ""}
+                        {kind === "review"
+                          ? t("practice.text", { rating: result.rating })
+                          : ""}
                       </span>
                       {Boolean(result.earned?.length) && (
                         <p className="earned-note">
-                          Pippa earned{" "}
-                          {result
-                            .earned!.map(
-                              (id) => wardrobe.find((o) => o.id === id)?.name,
-                            )
-                            .join(", ")}
-                          . Open her wardrobe any time.
+                          {t("practice.earnedNames", {
+                            names: result
+                              .earned!.map((id) =>
+                                present(
+                                  wardrobe.find((o) => o.id === id)?.name ?? "",
+                                ),
+                              )
+                              .join(", "),
+                          })}
                         </p>
                       )}
                     </div>
                   ) : multipleChoice ? (
                     <p className={error ? "silver-error" : "quiz-pending"}>
                       {error
-                        ? `${error} Your answer is kept for retry.`
+                        ? t("practice.yourAnswerIsKeptForRetry", {
+                            error: present(error),
+                          })
                         : busy
-                          ? "Saving your answer…"
-                          : "Choose an answer above."}
+                          ? t("practice.savingYourAnswer")
+                          : t("practice.chooseAnAnswerAbove")}
                     </p>
                   ) : kind === "review" ? (
                     <fieldset
                       className="recall-rating"
                       disabled={busy || Boolean(retryPayload.current)}
                     >
-                      <legend>How did recall feel?</legend>
+                      <legend>{t("practice.howDidRecallFeel")}</legend>
                       <div>
                         {(["Again", "Hard", "Good", "Easy"] as const).map(
                           (value) => (
@@ -579,7 +633,18 @@ export default function Practice(
                                 checked={rating === value}
                                 onChange={() => setRating(value)}
                               />
-                              <span>{value}</span>
+                              <span>
+                                {t(
+                                  (
+                                    {
+                                      Again: "practice.ratingAgain",
+                                      Hard: "practice.ratingHard",
+                                      Good: "practice.ratingGood",
+                                      Easy: "practice.ratingEasy",
+                                    } as const
+                                  )[value],
+                                )}
+                              </span>
                             </label>
                           ),
                         )}
@@ -589,7 +654,8 @@ export default function Practice(
                 </div>
                 {error && !multipleChoice && (
                   <p className="silver-error" role="alert">
-                    {error} Your answer is kept for retry.
+                    {present(error)}
+                    {t("practice.yourAnswerIsKeptForRetry_54ec3")}
                   </p>
                 )}
                 <div className="practice-action-row">
@@ -604,10 +670,10 @@ export default function Practice(
                       }}
                     >
                       {multipleChoice
-                        ? "Continue"
+                        ? t("legacyLesson.continue_2e026")
                         : index + 1 === session.items.length
-                          ? "Finish practice"
-                          : "Next word"}
+                          ? t("practice.finishPractice")
+                          : t("practice.nextWord")}
                       <ArrowRight size={18} />
                     </button>
                   ) : (
@@ -622,33 +688,34 @@ export default function Practice(
                       }
                     >
                       {busy
-                        ? "Saving…"
+                        ? t("settings.saving")
                         : retryPayload.current
-                          ? "Retry answer"
+                          ? t("practice.retryAnswer")
                           : multipleChoice
-                            ? "Continue"
-                            : "Check answer"}
+                            ? t("legacyLesson.continue_2e026")
+                            : t("legacyLesson.checkAnswer")}
                       <ArrowRight size={18} />
                     </button>
                   )}
                   <span className="keyboard-hint">
-                    <kbd>↵</kbd> Enter
+                    <kbd>↵</kbd>
+                    {t("practice.enter")}
                   </span>
                 </div>
                 {sampleSession && (
                   <p className="practice-fixture-note">
-                    Sample vocabulary · answers save automatically
+                    {t("practice.sampleVocabularyAnswersSaveAutomatically")}
                   </p>
                 )}
                 {refreshNote && (
                   <p className="practice-refresh-note" role="status">
-                    {refreshNote}{" "}
+                    {present(refreshNote)}{" "}
                     <button
                       type="button"
                       className="silver-link"
                       onClick={() => void updateCounts()}
                     >
-                      Refresh counts
+                      {t("practice.refreshCounts")}
                     </button>
                   </p>
                 )}
@@ -657,7 +724,7 @@ export default function Practice(
           ) : null}
           {!active && error && (
             <p className="silver-error" role="alert">
-              {error}
+              {present(error)}
             </p>
           )}
         </div>

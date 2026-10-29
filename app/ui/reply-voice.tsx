@@ -1,4 +1,7 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useProfileApi } from "./profile-context";
 type Status = {
@@ -21,7 +24,7 @@ export function useReplyVoice(
     [busy, setBusy] = useState(false),
     [speaking, setSpeaking] = useState(false),
     [playLoading, setPlayLoading] = useState(false),
-    [note, setNote] = useState("");
+    [note, setNote] = useState<MessageValue>("");
   const ownerEpoch = useRef(0);
   const inFlight = useRef(false),
     readEpoch = useRef(0);
@@ -78,9 +81,7 @@ export function useReplyVoice(
             ownerEpoch.current === epoch &&
             reading === readEpoch.current
           )
-            setNote(
-              "Could not read saved voice. Read status before generating.",
-            );
+            setNote(message("replyVoice.couldNotReadSavedVoiceReadStatus"));
         });
     return () => {
       mounted.current = false;
@@ -106,7 +107,7 @@ export function useReplyVoice(
       }
     } catch {
       if (mounted.current && epoch === ownerEpoch.current)
-        setNote("Could not read saved voice. No new request was sent.");
+        setNote(message("replyVoice.couldNotReadSavedVoiceNoNew"));
     } finally {
       if (mounted.current && epoch === ownerEpoch.current) {
         inFlight.current = false;
@@ -141,7 +142,7 @@ export function useReplyVoice(
     } catch {
       if (mounted.current && epoch === ownerEpoch.current) {
         setStatus({ state: "unknown" });
-        setNote("Voice outcome unknown. Read saved status; do not resend.");
+        setNote(message("replyVoice.voiceOutcomeUnknownReadSavedStatusDo"));
       }
     } finally {
       if (mounted.current && epoch === ownerEpoch.current) {
@@ -195,7 +196,7 @@ export function useReplyVoice(
       element.onerror = () => {
         if (valid()) {
           setSpeaking(false);
-          setNote("Could not play saved audio. No new request was sent.");
+          setNote(message("replyVoice.couldNotPlaySavedAudioNoNew"));
         }
       };
       if (blockedNow.current()) {
@@ -205,7 +206,7 @@ export function useReplyVoice(
       await element.play();
     } catch {
       if (mounted.current && epoch === generation.current)
-        setNote("Could not play saved audio. No new request was sent.");
+        setNote(message("replyVoice.couldNotPlaySavedAudioNoNew"));
     } finally {
       if (mounted.current && epoch === generation.current) {
         inFlight.current = false;
@@ -240,6 +241,8 @@ export default function ReplyVoice({
   configured: boolean;
   blocked: boolean;
 }) {
+  const { t, present, date, number } = useI18n();
+
   const primary = useRef<HTMLButtonElement>(null),
     intent = useRef<{ identity: string; initiator: Element } | null>(null),
     held = useRef(new Set<string>());
@@ -299,22 +302,22 @@ export default function ReplyVoice({
       }}
     >
       <label>
-        AI voice
+        {t("replyVoice.aiVoice")}
         <select
-          aria-label="AI voice"
+          aria-label={t("replyVoice.aiVoice_955dd")}
           value={v.voice}
           disabled={v.busy || blocked}
           onChange={(e) => v.setVoice(e.target.value as "marin" | "cedar")}
         >
-          <option value="marin">Marin</option>
-          <option value="cedar">Cedar</option>
+          <option value="marin">{t("replyVoice.marin")}</option>
+          <option value="cedar">{t("replyVoice.cedar")}</option>
         </select>
       </label>
       {v.status &&
         ["missing", "reserved"].includes(v.status.state) &&
         v.status.resumable !== false && (
           <p className="hint">
-            Create voice sends this reply to OpenAI. API charges apply.
+            {t("replyVoice.createVoiceSendsThisReplyToOpenai")}
           </p>
         )}
       {v.status &&
@@ -327,8 +330,8 @@ export default function ReplyVoice({
             onClick={(e) => action(e, v.generate)}
           >
             {v.status.state === "reserved"
-              ? "Continue voice creation"
-              : "Create voice"}
+              ? t("replyVoice.continueVoiceCreation")
+              : t("replyVoice.createVoice")}
           </button>
         )}
       {!configured &&
@@ -336,8 +339,7 @@ export default function ReplyVoice({
         ["missing", "reserved"].includes(v.status.state) &&
         v.status.resumable !== false && (
           <p className="hint">
-            Voice creation is unavailable. Configure AI in Settings; saved audio
-            can still play.
+            {t("replyVoice.voiceCreationIsUnavailableConfigureAiIn")}
           </p>
         )}
       {v.status?.available && (
@@ -347,7 +349,7 @@ export default function ReplyVoice({
           disabled={v.busy || blocked}
           onClick={(e) => action(e, v.play)}
         >
-          Play
+          {t("replyVoice.play")}
         </button>
       )}
       {(v.speaking || v.playLoading) && (
@@ -357,16 +359,18 @@ export default function ReplyVoice({
             if (e.detail <= 1) v.stop();
           }}
         >
-          Stop playback
+          {t("replyVoice.stopPlayback")}
         </button>
       )}
-      {v.busy && !v.playLoading && <p role="status">Generating voice…</p>}
+      {v.busy && !v.playLoading && (
+        <p role="status">{t("replyVoice.generatingVoice")}</p>
+      )}
       {recovery && !v.busy && (
         <>
           <p role="status">
             {v.status?.state === "reserved"
-              ? "This request has not been sent."
-              : "Check saved voice status before continuing."}
+              ? t("replyVoice.thisRequestHasNotBeenSent")
+              : t("replyVoice.checkSavedVoiceStatusBeforeContinuing")}
           </p>
           <button
             ref={v.status?.state === "reserved" ? undefined : primary}
@@ -374,14 +378,16 @@ export default function ReplyVoice({
             disabled={v.busy || blocked}
             onClick={(e) => action(e, v.read)}
           >
-            Check status
+            {t("replyVoice.checkStatus")}
           </button>
         </>
       )}
-      {v.status?.resumable === false && <p role="status">{v.status.reason}</p>}
+      {v.status?.resumable === false && (
+        <p role="status">{t("replyVoice.unsupportedReserved")}</p>
+      )}
       {v.status?.state === "ineligible" && (
         <>
-          <p role="status">{v.status.reason}</p>
+          <p role="status">{t("replyVoice.ineligible")}</p>
           <button
             className="silver-link"
             onClick={(e) => {
@@ -389,14 +395,14 @@ export default function ReplyVoice({
                 document.getElementById("pippa-latest-reply")?.focus();
             }}
           >
-            Read reply
+            {t("replyVoice.readReply")}
           </button>
         </>
       )}
       {v.status?.state === "succeeded" && !v.status.available && (
-        <p role="status">Saved audio unavailable.</p>
+        <p role="status">{t("replyVoice.savedAudioUnavailable")}</p>
       )}
-      {v.note && <p role="status">{v.note}</p>}
+      {v.note && <p role="status">{present(v.note)}</p>}
     </div>
   );
 }

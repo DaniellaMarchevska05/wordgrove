@@ -1,4 +1,6 @@
 "use client";
+import { message as uiMessage, type MessageValue } from "@/lib/i18n/messages";
+
 import { useEffect, useRef, useState } from "react";
 export const speechLanguage: Record<string, string> = {
   English: "en-US",
@@ -30,7 +32,7 @@ export function useDictation(
   const [supported, setSupported] = useState(false),
     [listening, setListening] = useState(false),
     [finalizing, setFinalizing] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState<MessageValue>("");
   const ref = useRef<Recognition | null>(null),
     callback = useRef(onTranscript),
     active = useRef(false),
@@ -83,7 +85,9 @@ export function useDictation(
       },
       Constructor = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!Constructor) {
-      setError("Microphone transcription is unavailable. Type instead.");
+      setError(
+        uiMessage("speech.microphoneTranscriptionIsUnavailableTypeInstead"),
+      );
       return;
     }
     detach();
@@ -98,7 +102,7 @@ export function useDictation(
       detach();
       setListening(false);
       setFinalizing(false);
-      setError("Microphone could not start. Type instead.");
+      setError(uiMessage("speech.microphoneCouldNotStartTypeInstead"));
       return;
     }
     active.current = true;
@@ -127,8 +131,8 @@ export function useDictation(
       if (valid()) {
         setError(
           e.error === "not-allowed"
-            ? "Microphone permission was denied. Type instead."
-            : "Transcription stopped. Your draft is safe; type or try the microphone again.",
+            ? uiMessage("speech.microphonePermissionWasDeniedTypeInstead")
+            : uiMessage("speech.transcriptionStoppedYourDraftIsSafeType"),
         );
         generation.current++;
         detach();
@@ -159,7 +163,7 @@ export function useDictation(
       detach();
       setListening(false);
       setFinalizing(false);
-      setError("Microphone could not start. Type instead.");
+      setError(uiMessage("speech.microphoneCouldNotStartTypeInstead"));
     }
   }
   function stop() {
@@ -183,9 +187,7 @@ export function useDictation(
         detach();
         setListening(false);
         setFinalizing(false);
-        setError(
-          "Final transcription did not finish. Your draft is safe; type the rest.",
-        );
+        setError(uiMessage("speech.finalTranscriptionDidNotFinishYourDraft"));
       }, 2000);
   }
   return {
@@ -201,7 +203,7 @@ export function useDictation(
 }
 export function useBrowserVoice(language: string) {
   const [available, setAvailable] = useState(false),
-    [note, setNote] = useState(""),
+    [note, setNote] = useState<MessageValue>(""),
     [speaking, setSpeaking] = useState(false);
   const playback = useRef(0);
   function stop() {
@@ -236,7 +238,7 @@ export function useBrowserVoice(language: string) {
   function speak(text: string) {
     const voice = matching()[0];
     if (!voice) {
-      setNote("No matching browser voice is available. Read the text instead.");
+      setNote(uiMessage("speech.noMatchingBrowserVoiceIsAvailableRead"));
       return;
     }
     stop();
@@ -249,8 +251,8 @@ export function useBrowserVoice(language: string) {
         setSpeaking(true);
         setNote(
           voice.localService
-            ? "Playing a local browser voice."
-            : "This browser voice may use its vendor’s servers.",
+            ? uiMessage("speech.playingALocalBrowserVoice")
+            : uiMessage("speech.thisBrowserVoiceMayUseItsVendor"),
         );
       }
     };
@@ -263,14 +265,14 @@ export function useBrowserVoice(language: string) {
     message.onerror = () => {
       if (current === playback.current) {
         setSpeaking(false);
-        setNote("Playback unavailable. Read the text instead.");
+        setNote(uiMessage("speech.playbackUnavailableReadTheTextInstead"));
       }
     };
     try {
       window.speechSynthesis.speak(message);
     } catch {
       setSpeaking(false);
-      setNote("Playback unavailable. Read the text instead.");
+      setNote(uiMessage("speech.playbackUnavailableReadTheTextInstead"));
       return;
     }
   }

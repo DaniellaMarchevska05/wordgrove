@@ -1,4 +1,9 @@
 "use client";
+
+import { type MessageValue } from "@/lib/i18n/messages";
+
+import { useI18n, useInterfaceLanguage } from "./i18n/provider";
+import { locales, localeNames, type LocalePreference } from "@/lib/i18n/locale";
 import { useState } from "react";
 import { Check, LockKeyhole } from "lucide-react";
 import { cefrLevels, type LearningLevel } from "@/lib/learning-level";
@@ -6,17 +11,18 @@ import { languages } from "@/lib/validation";
 import { type PanelProps } from "./types";
 import { MeaningSuggestionsSetting } from "./meaning-preferences";
 import RecordingHistory from "./recording-history";
-import { dictationPrivacy } from "./word-dictation";
 export default function Settings({
   state,
   changePreferences,
   changeLevel,
 }: PanelProps) {
+  const { t, present, date, number, language } = useI18n();
+  const { locale, preference, choose } = useInterfaceLanguage();
   const [level, setLevel] = useState<LearningLevel | "">(
     state.profile?.level ?? "",
   );
   const [levelBusy, setLevelBusy] = useState(false),
-    [levelError, setLevelError] = useState("");
+    [levelError, setLevelError] = useState<MessageValue>("");
   async function saveLevel() {
     if (levelBusy || !changeLevel) return;
     setLevelBusy(true);
@@ -24,21 +30,21 @@ export default function Settings({
     try {
       await changeLevel(level || null);
     } catch (e) {
-      setLevelError((e as Error).message);
+      setLevelError(e as Error);
     } finally {
       setLevelBusy(false);
     }
   }
   const [pair, setPair] = useState(state.preferences);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageValue>("");
   async function save() {
     setBusy(true);
     setError("");
     try {
       await changePreferences(pair);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       setBusy(false);
     }
@@ -48,16 +54,36 @@ export default function Settings({
   return (
     <>
       <div className="page-heading">
-        <h1>Settings</h1>
-        <p>Languages, privacy and local AI usage.</p>
+        <h1>{t("settings.settings")}</h1>
+        <p>{t("settings.languagesPrivacyAndLocalAiUsage")}</p>
       </div>
+      <section className="card">
+        <label>
+          {t("interface.title")}
+          <select
+            value={preference}
+            onChange={(e) => choose(e.target.value as LocalePreference)}
+          >
+            <option value="auto">{t("interface.auto")}</option>
+            {locales.map((value) => (
+              <option key={value} value={value} lang={value}>
+                {localeNames[value]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="hint">{t("interface.description")}</p>
+        <p className="hint">
+          {t("interface.current", { language: localeNames[locale] })}
+        </p>
+      </section>
       <MeaningSuggestionsSetting />
       <RecordingHistory key={state.profile.id} />
       <section className="card">
-        <h2>Your languages</h2>
+        <h2>{t("settings.yourLanguages")}</h2>
         <div className="form-grid">
           <label>
-            I’m learning
+            {t("settings.iMLearning")}
             <select
               value={pair.learning}
               onChange={(e) =>
@@ -68,12 +94,14 @@ export default function Settings({
               }
             >
               {languages.map((l) => (
-                <option key={l}>{l}</option>
+                <option key={l} value={l}>
+                  {language(l)}
+                </option>
               ))}
             </select>
           </label>
           <label>
-            Meanings in
+            {t("profiles.meaningsIn_000fa")}
             <select
               value={pair.native}
               onChange={(e) =>
@@ -84,35 +112,40 @@ export default function Settings({
               }
             >
               {languages.map((l) => (
-                <option key={l}>{l}</option>
+                <option key={l} value={l}>
+                  {language(l)}
+                </option>
               ))}
             </select>
           </label>
         </div>
         <p className="hint">
-          Your words and progress follow these languages. Other collections stay
-          saved.
+          {t("settings.yourWordsAndProgressFollowTheseLanguages")}
         </p>
         {error && (
           <p className="error" role="alert">
-            {error}
+            {present(error)}
           </p>
         )}
         <button className="primary" disabled={busy} onClick={save}>
           <Check size={17} />
-          {busy ? "Saving…" : "Save preferences"}
+          {busy ? t("settings.saving") : t("settings.savePreferences")}
         </button>
       </section>
       <section className="card">
-        <h2>Your level in {state.preferences.learning}</h2>
+        <h2>
+          {t("settings.yourLevelIn", {
+            language: language(state.preferences.learning),
+          })}
+        </h2>
         <label>
-          Self-assessed level
+          {t("settings.selfAssessedLevel")}
           <select
             value={level}
             disabled={levelBusy}
             onChange={(e) => setLevel(e.target.value as LearningLevel | "")}
           >
-            <option value="">Not set</option>
+            <option value="">{t("settings.notSet")}</option>
             {cefrLevels.map((l) => (
               <option key={l} value={l}>
                 {l}
@@ -120,72 +153,61 @@ export default function Settings({
             ))}
           </select>
         </label>
-        <p className="hint">
-          New AI examples and practice are aimed at this level. Existing saved
-          examples and lessons stay unchanged. This is your preference, not a
-          test result.
-        </p>
-        {levelError && <p role="alert">{levelError}</p>}
+        <p className="hint">{t("settings.newAiExamplesAndPracticeAreAimed")}</p>
+        {levelError && <p role="alert">{present(levelError)}</p>}
         <button
           className="primary"
           disabled={levelBusy || level === (state.profile?.level ?? "")}
           onClick={() => void saveLevel()}
         >
-          {levelBusy ? "Saving…" : "Save level"}
+          {levelBusy ? t("settings.saving") : t("settings.saveLevel")}
         </button>
       </section>
       <section className="card privacy-card">
         <span className="icon-box sage">
           <LockKeyhole />
         </span>
-        <h2>AI usage and privacy</h2>
-        <p>Your words and progress stay on this device.</p>
+        <h2>{t("settings.aiUsageAndPrivacy")}</h2>
+        <p>{t("settings.yourWordsAndProgressStayOnThis")}</p>
         <p>
           <strong>
-            {state.liveConfigured ? "AI configured" : "AI not configured"}
+            {state.liveConfigured
+              ? t("settings.aiConfigured")
+              : t("settings.aiNotConfigured")}
           </strong>{" "}
-          · Conversations, voice creation, file import, generated lessons and
-          examples send the selected content to OpenAI and incur API charges.
-          Saved content, manual practice and cached playback stay available
-          without a new AI request.
+          {t("settings.conversationsVoiceCreationFileImportGeneratedLessons")}
         </p>
-        <p className="hint">{dictationPrivacy}</p>
+        <p className="hint">{t("speech.privacy")}</p>
         <details className="settings-details">
-          <summary>Server setup and data storage</summary>
-          <p className="hint">
-            Single-user app at 127.0.0.1. Vocabulary, schedules, XP and Tutor
-            conversations are stored in local SQLite files.
-          </p>
-          <p className="hint">
-            Set OPENAI_API_KEY in .env.local on the server to enable AI
-            features. The key is never sent to the browser. Optional Langfuse
-            exports operational metadata only. Local conversation/source content
-            is private data; protect your device and backups.
-          </p>
+          <summary>{t("settings.serverSetupAndDataStorage")}</summary>
+          <p className="hint">{t("settings.singleUserAppAt12700")}</p>
+          <p className="hint">{t("settings.setOpenaiApiKeyInEnvLocal")}</p>
         </details>
       </section>
       <section className="card">
         <div className="section-heading">
           <div>
-            <h2>Recent AI usage · all profiles</h2>
+            <h2>{t("settings.recentAiUsageAllProfiles")}</h2>
           </div>
-          <span className="pill">Last 50 calls</span>
+          <span className="pill">{t("settings.last50Calls")}</span>
         </div>
         <p>
-          {inputTokens.toLocaleString()} input tokens ·{" "}
-          {outputTokens.toLocaleString()} output tokens · no estimated price
+          {t("settings.tokenSummary", {
+            input: inputTokens,
+            output: outputTokens,
+          })}
         </p>
         <details className="settings-details">
-          <summary>View call history</summary>
+          <summary>{t("settings.viewCallHistory")}</summary>
           {state.usage.length ? (
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Operation / model</th>
-                    <th>Tokens in / out</th>
-                    <th>Latency</th>
-                    <th>Status</th>
+                    <th>{t("settings.operationModel")}</th>
+                    <th>{t("settings.tokensInOut")}</th>
+                    <th>{t("settings.latency")}</th>
+                    <th>{t("settings.status")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -198,11 +220,20 @@ export default function Settings({
                       <td>
                         {u.operation === "tutor-voice" &&
                         u.model === "gpt-4o-mini-tts"
-                          ? "Unavailable · audio"
-                          : `${u.input_tokens} / ${u.output_tokens}`}
+                          ? t("settings.unavailableAudio")
+                          : t("settings.text", {
+                              input_tokens: u.input_tokens,
+                              output_tokens: u.output_tokens,
+                            })}
                       </td>
-                      <td>{u.latency} ms</td>
-                      <td>{u.success ? "Complete" : "Failed"}</td>
+                      <td>
+                        {t("settings.milliseconds", { count: u.latency })}
+                      </td>
+                      <td>
+                        {u.success
+                          ? t("settings.complete")
+                          : t("settings.failed")}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -210,14 +241,11 @@ export default function Settings({
             </div>
           ) : (
             <div className="empty compact">
-              <p>No AI requests recorded.</p>
+              <p>{t("settings.noAiRequestsRecorded")}</p>
             </div>
           )}
           <p className="hint">
-            Usage is local operational history, not a billing statement. Failed
-            calls may have provider charges. Audio generation and transcription
-            costs are not fully represented by token counters. Unavailable audio
-            token usage is unknown, not zero cost.
+            {t("settings.usageIsLocalOperationalHistoryNotA")}
           </p>
         </details>
       </section>

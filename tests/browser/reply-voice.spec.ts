@@ -284,3 +284,56 @@ test("unsupported reserved voice stays read-only without resume or status loop",
   ).toHaveCount(0);
   expect(paid).toBe(0);
 });
+
+for (const state of ["ineligible", "reserved"] as const)
+  test(`Ukrainian ${state} voice reason is local chrome with no paid action`, async ({
+    page,
+  }) => {
+    let posts = 0,
+      reads = 0;
+    await page.route("**/api/reply-voice?*", (r) => {
+      reads++;
+      return r.fulfill({
+        json: {
+          state,
+          ...(state === "reserved" ? { resumable: false } : {}),
+          reason: "SERVER ENGLISH MUST NOT RENDER",
+        },
+      });
+    });
+    await page.route("**/api/reply-voice", (r) => {
+      posts++;
+      return r.abort();
+    });
+    await setup(page);
+    await expect.poll(() => reads).toBe(1);
+    await page.evaluate(() => {
+      localStorage.setItem("wordgrove-interface-language-v1", "uk");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "wordgrove-interface-language-v1",
+          newValue: "uk",
+        }),
+      );
+    });
+    await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+    await expect(
+      page.getByText(
+        state === "ineligible"
+          ? "Ця відповідь задовга або порожня для голосу ШІ. Прочитайте її натомість."
+          : "Збережений голосовий запит недоступний. Нової плати не буде.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByText("SERVER ENGLISH MUST NOT RENDER")).toHaveCount(
+      0,
+    );
+    expect(posts).toBe(0);
+    expect(reads).toBe(1);
+    if (state === "ineligible") {
+      await page
+        .getByRole("button", { name: "Прочитати відповідь", exact: true })
+        .click();
+      await expect(page.locator("#pippa-latest-reply")).toBeFocused();
+    }
+  });

@@ -1,4 +1,11 @@
 "use client";
+import {
+  message,
+  InterfaceError,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { createSet } from "./quick-add";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
 import { useMeaningIntent } from "./meaning-preferences";
@@ -19,22 +26,22 @@ import { type PanelProps, type WordInput, type Preferences } from "./types";
 function reviewCause(code: ImportPreviewWord["reviewCode"]) {
   switch (code) {
     case "SPELLING_CONFLICT":
-      return "We couldn’t confirm the spelling. The meaning and example are blank.";
+      return message("importer.reviewSpelling");
     case "MISSING_MEANING":
-      return "No meaning was found. The meaning and example are blank.";
+      return message("importer.reviewMeaning");
     case "MISSING_TARGET":
     case "MISSING_CONTEXT":
-      return "The example didn’t match this word, so the meaning and example are blank for you to check.";
+      return message("importer.reviewContext");
     default:
-      return "We couldn’t identify the spelling and meaning confidently. The meaning and example are blank.";
+      return message("importer.reviewUncertain");
   }
 }
 function missingFieldAction(word: WordInput) {
   return !word.term.trim() && !word.translation.trim()
-    ? "Enter the word and meaning, then select it—or leave it out."
+    ? message("importer.enterBoth")
     : !word.term.trim()
-      ? "Enter the word, then select it—or leave it out."
-      : "Add a meaning, then select it—or leave it out.";
+      ? message("importer.enterWord")
+      : message("importer.enterMeaning");
 }
 
 const blank: WordInput = {
@@ -44,6 +51,8 @@ const blank: WordInput = {
   part: "word",
 };
 export default function Importer({ state, refresh, notify, go }: PanelProps) {
+  const { t, present, date, number, language } = useI18n();
+
   const api = useProfileApi();
   const draftKey = `wordgrove-import-draft:${state.profile.id}`;
   const [restored] = useState<{
@@ -98,7 +107,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     restored?.pair ?? state.preferences,
   );
   const [manual, setManual] = useState<WordInput>(restored?.manual ?? blank);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageValue>("");
   const [clearedExamples, setClearedExamples] = useState<Set<number>>(
     new Set(),
   );
@@ -123,7 +132,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     }),
     [destination, setDestination] = useState<VocabularySetView | null>(null),
     [destinationLoading, setDestinationLoading] = useState(false),
-    [destinationError, setDestinationError] = useState("");
+    [destinationError, setDestinationError] = useState<MessageValue>("");
   const destGeneration = useRef(0);
   async function loadDestinations() {
     try {
@@ -131,7 +140,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         await api<(VocabularySet & { wordCount: number })[]>("vocabulary-sets");
       if (mounted.current) setDestinations(values);
     } catch (e) {
-      if (mounted.current) setDestinationError((e as Error).message);
+      if (mounted.current) setDestinationError(e as Error);
     }
   }
   async function loadDestination(id: string) {
@@ -151,12 +160,12 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
         setDestination(value);
         if (!value)
           setDestinationError(
-            "This destination set was removed. Choose another set or create one.",
+            message("importer.thisDestinationSetWasRemovedChooseAnother"),
           );
       }
     } catch (e) {
       if (mounted.current && op === destGeneration.current)
-        setDestinationError((e as Error).message);
+        setDestinationError(e as Error);
     } finally {
       if (mounted.current && op === destGeneration.current)
         setDestinationLoading(false);
@@ -175,9 +184,9 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   const change = useSetMutation(
     state.profile.id,
     (result, payload) => {
-      notify("Saved set change confirmed.");
+      notify(message("importer.savedSetChangeConfirmed"));
       void refresh().catch(() =>
-        notify("Change saved. Reload to refresh your sets."),
+        notify(message("importer.changeSavedReloadToRefreshYourSets")),
       );
       if (payload.scope !== "import") return;
       sessionStorage.removeItem(draftKey);
@@ -203,7 +212,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       preferences.learning !== state.preferences.learning ||
       preferences.native !== state.preferences.native
     ) {
-      setError("Choose a destination in the original profile.");
+      setError(message("importer.chooseADestinationInTheOriginalProfile"));
       return;
     }
     change.start("save", {
@@ -351,7 +360,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     setBusy(true);
     setError("");
     try {
-      if (!file) throw new Error("Choose a file first.");
+      if (!file) throw new InterfaceError("importer.chooseAFileFirst");
       const body = new FormData();
       body.append("file", file);
       const result = await api<{
@@ -362,7 +371,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       if (mounted.current)
         showPreview(result.words, result.source, result.preferences);
     } catch (e) {
-      if (mounted.current) setError((e as Error).message);
+      if (mounted.current) setError(e as Error);
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -423,27 +432,29 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
   return (
     <>
       <div className="page-heading">
-        <h1>Add words</h1>
-        <p>Type or dictate a word, or import an image or PDF.</p>
+        <h1>{t("importer.addWords")}</h1>
+        <p>{t("importer.typeOrDictateAWordOrImport")}</p>
       </div>
       <section className="card import-card" {...speech.guards}>
         <fieldset disabled={busy || change.locked} className="import-fields">
-          <div className="segmented" aria-label="Import method">
+          <div className="segmented" aria-label={t("importer.importMethod")}>
             <button
               aria-pressed={tab === "manual"}
               onClick={() => changeMethod("manual")}
             >
-              <Plus size={17} /> Add manually
+              <Plus size={17} />
+              {t("importer.addManually")}
             </button>
             <button
               aria-pressed={tab === "file"}
               onClick={() => changeMethod("file")}
             >
-              <Upload size={17} /> Image or PDF
+              <Upload size={17} />
+              {t("importer.imageOrPdf")}
             </button>
           </div>
           <label>
-            Destination set
+            {t("importer.destinationSet")}
             <select
               value={destinationId}
               disabled={busy || change.locked}
@@ -455,12 +466,12 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               }}
             >
               <option value="" disabled>
-                Choose a set
+                {t("importer.chooseASet")}
               </option>
               {destinationId &&
                 !destinations.some((s) => s.id === destinationId) && (
                   <option value={destinationId}>
-                    Selected set unavailable
+                    {t("importer.selectedSetUnavailable")}
                   </option>
                 )}
               {destinations.map((s) => (
@@ -471,7 +482,9 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             </select>
           </label>
           {!destinationId && (
-            <p role="status">Choose a destination set before adding words.</p>
+            <p role="status">
+              {t("importer.chooseADestinationSetBeforeAddingWords")}
+            </p>
           )}
           <button
             className="text-link"
@@ -495,13 +508,15 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               createSet({ state, go });
             }}
           >
-            Create set
+            {t("importer.createSet")}
           </button>
-          {destinationLoading && <p role="status">Reading destination set…</p>}
+          {destinationLoading && (
+            <p role="status">{t("importer.readingDestinationSet")}</p>
+          )}
           {destinationError && (
             <div>
               <p className="error" role="alert">
-                {destinationError}
+                {present(destinationError)}
               </p>
               <button
                 className="text-link"
@@ -510,13 +525,15 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   void loadDestination(destinationId);
                 }}
               >
-                Retry destination
+                {t("importer.retryDestination")}
               </button>
             </div>
           )}
           <div className="pair-note">
-            Learning <strong>{state.preferences.learning}</strong> ·
-            translations in <strong>{state.preferences.native}</strong>
+            {t("importer.learning")}
+            <strong>{language(state.preferences.learning)}</strong>
+            {t("importer.translationsIn")}
+            <strong>{language(state.preferences.native)}</strong>
           </div>
           {tab === "file" && (
             <>
@@ -524,10 +541,10 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 <span className="upload-icons">
                   <ImagePlus />
                 </span>
-                <h3>Choose an image or PDF</h3>
-                <p>One file · up to 5 MB</p>
+                <h3>{t("importer.chooseAnImageOrPdf")}</h3>
+                <p>{t("importer.oneFileUpTo5Mb")}</p>
                 <label className="secondary file-label">
-                  Choose image or PDF
+                  {t("importer.chooseImageOrPdf")}
                   <input
                     type="file"
                     accept="application/pdf,image/png,image/jpeg,image/webp"
@@ -537,15 +554,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 {file && <span className="pill">{file.name}</span>}
               </div>
               <details className="import-disclosure">
-                <summary>File limits and privacy</summary>
-                <p>PNG, JPEG or WebP images; PDF. Static images up to 16 MP.</p>
+                <summary>{t("importer.fileLimitsAndPrivacy")}</summary>
+                <p>{t("importer.pngJpegOrWebpImagesPdfStatic")}</p>
+                <p>{t("importer.pdfUpTo10PagesAnd12")}</p>
                 <p>
-                  PDF up to 10 pages and 12,000 text characters. Pages,
-                  including scanned images, count toward provider tokens.
-                </p>
-                <p>
-                  Files are validated before processing. Originals are not saved
-                  locally.
+                  {t("importer.filesAreValidatedBeforeProcessingOriginalsAre")}
                 </p>
               </details>
             </>
@@ -553,7 +566,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
           {tab === "manual" && (
             <div className="form-grid">
               <div className="word-entry">
-                <label htmlFor={wordId}>Word</label>
+                <label htmlFor={wordId}>{t("importer.word")}</label>
                 <div className="word-input-row">
                   <input
                     id={wordId}
@@ -574,7 +587,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 </div>
               </div>
               <label>
-                {meaningLabel(state.preferences)}
+                {present(meaningLabel(state.preferences))}
                 <input
                   maxLength={200}
                   ref={meaningField}
@@ -625,7 +638,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                 }}
               />
               <label className="full-width">
-                Example sentence
+                {t("importer.exampleSentence")}
                 <input
                   maxLength={400}
                   value={manual.example}
@@ -634,32 +647,32 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               </label>
               {dictating && (
                 <p role="status" className="hint full-width">
-                  {speech.finalizing ? "Finishing dictation…" : "Listening…"}
+                  {speech.finalizing
+                    ? t("importer.finishingDictation")
+                    : t("importer.listening")}
                 </p>
               )}
               {speech.error && (
                 <p className="hint full-width" role="status">
-                  {speech.error}
+                  {present(speech.error)}
                 </p>
               )}
               {manual.term.length > 100 && (
                 <p className="error full-width" role="alert">
-                  Keep the word to 100 characters or fewer. Edit the text to
-                  save it.
+                  {t("importer.keepTheWordTo100CharactersOr")}
                 </p>
               )}
-              <p className="hint full-width">Saved on this device.</p>
+              <p className="hint full-width">
+                {t("importer.savedOnThisDevice")}
+              </p>
             </div>
           )}
           {tab === "file" && (
             <>
-              <p className="hint">
-                Your file is sent to OpenAI. API charges apply.
-              </p>
+              <p className="hint">{t("importer.yourFileIsSentToOpenaiApi")}</p>
               {!state.liveConfigured && (
                 <p className="hint">
-                  File import is unavailable. Add words manually or configure AI
-                  in Settings.
+                  {t("importer.fileImportIsUnavailableAddWordsManually")}
                 </p>
               )}
             </>
@@ -684,11 +697,11 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
           >
             {busy
               ? tab === "manual"
-                ? "Saving…"
-                : "Extracting…"
+                ? t("settings.saving")
+                : t("importer.extracting")
               : tab === "manual"
-                ? "Save word"
-                : "Preview words"}
+                ? t("importer.saveWord")
+                : t("importer.previewWords")}
           </button>
         </fieldset>
       </section>
@@ -697,7 +710,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
       </div>
       {error && (
         <div className="error" role="alert">
-          {error}
+          {present(error)}
         </div>
       )}
       {preview.length > 0 && (
@@ -706,26 +719,31 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             <div className="section-heading">
               <div>
                 <h2 ref={previewHeading} tabIndex={-1}>
-                  Review before saving
+                  {t("importer.reviewBeforeSaving")}
                 </h2>
                 <p>
-                  {pair.learning} → {pair.native}
+                  {language(pair.learning)} → {language(pair.native)}
                   {source === "demo" && (
                     <>
                       {" "}
-                      · <strong>Sample words</strong>
+                      · <strong>{t("importer.sampleWords")}</strong>
                     </>
                   )}
                 </p>
               </div>
-              <span className="pill">{selected.size} selected</span>
+              <span className="pill">
+                {t("importer.selectedCount", { count: selected.size })}
+              </span>
             </div>
             {preview.map((w, i) => (
               <div className="preview-row" key={i}>
                 <label className="check-label">
                   <input
                     type="checkbox"
-                    aria-label={`Select ${w.term || "word " + (i + 1)}`}
+                    aria-label={t("importer.select", {
+                      value1:
+                        w.term || t("importer.rowNumber", { position: i + 1 }),
+                    })}
                     disabled={
                       unresolvedPreview(w) ||
                       duplicate(w, pair) ||
@@ -753,20 +771,22 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                             w.spelling?.status === "uncertain" && (
                               <>
                                 <p>
-                                  <strong>Not included</strong>
+                                  <strong>{t("importer.notIncluded")}</strong>
                                 </p>
-                                <p>{reviewCause(w.reviewCode)}</p>
+                                <p>{present(reviewCause(w.reviewCode))}</p>
                               </>
                             )}
                           <p>
                             {w.manuallyEdited || !w.spelling
-                              ? missingFieldAction(w)
-                              : "Correct the word and meaning, then select it—or leave it out."}
+                              ? present(missingFieldAction(w))
+                              : t(
+                                  "importer.correctTheWordAndMeaningThenSelect",
+                                )}
                           </p>
                         </>
                       ) : (
                         <p>
-                          Suggested spelling:{" "}
+                          {t("importer.suggestedSpelling")}{" "}
                           <strong>
                             {w.spelling!.originalTerm} → {w.term}
                           </strong>
@@ -777,14 +797,14 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                         w.spelling?.status === "corrected" &&
                         w.spelling.reason && (
                           <details className="import-disclosure">
-                            <summary>Why?</summary>
+                            <summary>{t("importer.why")}</summary>
                             <p>{w.spelling.reason}</p>
                           </details>
                         )}
                     </div>
                   )}
                   <label>
-                    Word
+                    {t("importer.word_51f06")}
                     <input
                       value={w.term}
                       maxLength={100}
@@ -792,7 +812,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     />
                   </label>
                   <label>
-                    {meaningLabel(state.preferences)}
+                    {present(meaningLabel(state.preferences))}
                     <input
                       value={
                         destinationId && savedWord(w, pair)
@@ -805,7 +825,7 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                     />
                   </label>
                   <label className="full-width">
-                    Example
+                    {t("importer.example")}
                     <input
                       value={w.example}
                       aria-describedby={
@@ -819,26 +839,29 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   </label>
                   {clearedExamples.has(i) && !w.example && (
                     <p className="hint full-width" id={`${exampleHintId}-${i}`}>
-                      Example cleared after editing.
+                      {t("importer.exampleClearedAfterEditing")}
                     </p>
                   )}
                   {destinationId &&
                     savedWord(w, pair) &&
                     !duplicate(w, pair) && (
                       <p className="hint full-width">
-                        Existing word reused: {savedWord(w, pair)!.term} —{" "}
-                        {savedWord(w, pair)!.translation}. Its saved meaning and
-                        example stay unchanged.
+                        {t("importer.existingWordReused")}
+                        {savedWord(w, pair)!.term} —{" "}
+                        {savedWord(w, pair)!.translation}
+                        {t("importer.itsSavedMeaningAndExampleStayUnchanged")}
                       </p>
                     )}
                   {repeated(w, preview, i) && (
                     <span className="hint full-width">
-                      Already in this import
+                      {t("importer.alreadyInThisImport")}
                     </span>
                   )}
                   {duplicate(w, pair) && (
                     <span className="hint full-width">
-                      {destinationId ? "Already in this set" : "Already saved"}
+                      {destinationId
+                        ? t("importer.alreadyInThisSet")
+                        : t("importer.alreadySaved")}
                     </span>
                   )}
                 </div>
@@ -856,8 +879,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
               onClick={save}
             >
               {busy
-                ? "Saving…"
-                : `Save ${selected.size} selected word${selected.size === 1 ? "" : "s"}`}{" "}
+                ? t("settings.saving")
+                : t("importer.saveCount", { count: selected.size })}{" "}
             </button>
           </fieldset>
         </section>

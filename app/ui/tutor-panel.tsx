@@ -1,4 +1,11 @@
 "use client";
+import {
+  message,
+  InterfaceError,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { createSet } from "./quick-add";
 import ReplyVoice, { useReplyVoice } from "./reply-voice";
 import { profileKey, useProfileApi } from "./profile-context";
@@ -8,6 +15,8 @@ import { useDictation } from "./browser-speech";
 import { ApiError, type PanelProps } from "./types";
 type Message = { id?: string; role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh, go }: PanelProps) {
+  const { t, present, date, number, language } = useI18n();
+
   const api = useProfileApi();
   const scope =
     state.profile?.id ??
@@ -60,7 +69,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     return sessionStorage.getItem(namedKey) || "";
   });
   const [namedLoading, setNamedLoading] = useState(Boolean(namedPointer));
-  const [namedError, setNamedError] = useState("");
+  const [namedError, setNamedError] = useState<MessageValue>("");
   const [sets, setSets] = useState<
     { id: string; title: string; revision: number; wordCount: number }[]
   >([]);
@@ -78,7 +87,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const namedGeneration = useRef(0),
     setsGeneration = useRef(0);
   const [setsLoading, setSetsLoading] = useState(false),
-    [setsError, setSetsError] = useState("");
+    [setsError, setSetsError] = useState<MessageValue>("");
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const [replyAcknowledged, setReplyAcknowledged] = useState(false);
   const replyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,8 +146,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const loading = useRef(false);
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false),
-    [announcement, setAnnouncement] = useState("");
-  const [error, setError] = useState("");
+    [announcement, setAnnouncement] = useState<MessageValue>("");
+  const [error, setError] = useState<MessageValue>("");
   const [optionsOpen, setOptionsOpen] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null),
     end = useRef<HTMLDivElement>(null),
@@ -246,9 +255,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       if (mounted.current && current === setsGeneration.current) setSets(value);
     } catch {
       if (mounted.current && current === setsGeneration.current)
-        setSetsError(
-          "Your sets could not load. General conversation is still available.",
-        );
+        setSetsError(message("talk.yourSetsCouldNotLoadGeneralConversation"));
     } finally {
       if (mounted.current && current === setsGeneration.current)
         setSetsLoading(false);
@@ -305,11 +312,11 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       );
       if (!mounted.current || current !== namedGeneration.current) return;
       if (!set)
-        throw new Error("This set is no longer available. Choose another set.");
+        throw new InterfaceError("talk.thisSetIsNoLongerAvailableChoose");
       if (!set.words.length)
-        throw new Error("This set is empty. Add words in Sets first.");
+        throw new InterfaceError("talk.thisSetIsEmptyAddWordsIn");
       if (set.words.length > 20)
-        throw new Error("Talk supports up to 20 words. Choose a smaller set.");
+        throw new InterfaceError("talk.talkSupportsUpTo20WordsChoose");
       clearSet();
       if (!preserveConversation) localStorage.removeItem(conversationKey);
       setNamedSet(set);
@@ -318,7 +325,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         sessionStorage.removeItem(namedKey);
     } catch (e) {
       if (mounted.current && current === namedGeneration.current)
-        setNamedError((e as Error).message);
+        setNamedError(e as Error);
     } finally {
       if (mounted.current && current === namedGeneration.current)
         setNamedLoading(false);
@@ -334,18 +341,18 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     .reverse()
     .find((message) => message.role === "assistant")?.content;
   const talkState = dictation.finalizing
-    ? "Finishing your words…"
+    ? t("talk.finalizing")
     : dictation.listening
-      ? "Listening to you"
+      ? t("talk.listening")
       : busy
         ? loadingHistory
-          ? "Opening conversation…"
-          : "Pippa is thinking…"
+          ? t("talk.opening")
+          : t("talk.thinking")
         : voice.speaking
-          ? "Pippa is speaking"
+          ? t("talk.speaking")
           : text.trim()
-            ? "Your turn · edit, then send"
-            : "Ready when you are";
+            ? t("talk.yourTurn")
+            : t("talk.ready");
   useEffect(() => {
     const update = () => {
       nearBottom.current =
@@ -519,7 +526,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         localStorage.removeItem("wordgrove-conversation");
     } catch (e) {
       if (mounted.current && current === operation.current)
-        setError((e as Error).message);
+        setError(e as Error);
     } finally {
       if (current === operation.current) loading.current = false;
       if (mounted.current && current === operation.current) setBusy(false);
@@ -577,16 +584,16 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         { id: result.messageId, role: "assistant", content: result.reply },
       ]);
       setText("");
-      setAnnouncement(`Pippa replied: ${result.reply}`);
+      setAnnouncement(
+        message("talk.replyAnnouncement", { reply: result.reply }),
+      );
       setReplyAcknowledged(true);
       if (replyTimer.current) clearTimeout(replyTimer.current);
       replyTimer.current = setTimeout(() => {
         if (mounted.current) setReplyAcknowledged(false);
       }, 260);
       void refresh().catch(() =>
-        setError(
-          "Your reply is saved. Reload to refresh the conversation list.",
-        ),
+        setError(message("talk.yourReplyIsSavedReloadToRefresh")),
       );
     } catch (e) {
       if (mounted.current && current === operation.current) {
@@ -595,8 +602,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           e instanceof ApiError &&
           e.code === "TALK_CONTEXT_INVALID"
         )
-          setNamedError(e.message);
-        else setError((e as Error).message);
+          setNamedError(e);
+        else setError(e as Error);
       }
     } finally {
       if (current === operation.current) loading.current = false;
@@ -607,30 +614,31 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     <section className="tutor-page talk-page" aria-labelledby="tutor-title">
       <header className="tutor-header">
         <div className="tutor-title">
-          <h1 id="tutor-title">Talk with Pippa</h1>
+          <h1 id="tutor-title">{t("talk.talkWithPippa")}</h1>
           <p>
-            {state.preferences.learning}
-            {mode === "demo" ? " · Sample conversation" : ""}
+            {language(state.preferences.learning)}
+            {mode === "demo" ? t("talk.sampleConversation") : ""}
           </p>
         </div>
         <div className="tutor-header-actions">
           <button
             className="silver-secondary"
-            aria-label="New chat"
+            aria-label={t("talk.newChat")}
             disabled={changingBlocked}
             onClick={newChat}
           >
-            <Plus size={16} aria-hidden="true" /> New chat
+            <Plus size={16} aria-hidden="true" />
+            {t("talk.newChat_812da")}
           </button>
           <button
             className="tutor-options-button"
-            aria-label="Chat options and history"
+            aria-label={t("talk.chatOptionsAndHistory")}
             aria-expanded={optionsOpen}
             aria-controls="tutor-options"
             onClick={() => setOptionsOpen((v) => !v)}
           >
             <SlidersHorizontal size={18} aria-hidden="true" />
-            <span>Options</span>
+            <span>{t("legacyLesson.options")}</span>
           </button>
         </div>
       </header>
@@ -639,7 +647,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           <div className="tutor-mode-line">
             {!id && (
               <label>
-                Mode{" "}
+                {t("talk.mode")}{" "}
                 <select
                   disabled={changingBlocked}
                   value={mode}
@@ -648,24 +656,30 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                       setMode(e.target.value as typeof mode);
                   }}
                 >
-                  <option value="demo">Sample conversation</option>
+                  <option value="demo">
+                    {t("talk.sampleConversation_5c773")}
+                  </option>
                   <option value="live" disabled={!state.liveConfigured}>
-                    AI conversation
+                    {t("talk.aiConversation")}
                   </option>
                 </select>
               </label>
             )}
             {id && (
               <span>
-                {mode === "demo" ? "Sample conversation" : "AI conversation"}
+                {mode === "demo"
+                  ? t("talk.sampleConversation_5c773")
+                  : t("talk.aiConversation_73f8d")}
               </span>
             )}
-            <span className="tutor-local-note">Saved on this device</span>
+            <span className="tutor-local-note">
+              {t("talk.savedOnThisDevice")}
+            </span>
           </div>
 
           {!namedSet && !lessonSetId && (
             <label>
-              Focus word (optional)
+              {t("talk.focusWordOptional")}
               <select
                 value={focusWordId}
                 disabled={
@@ -675,7 +689,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                   if (!changingBlocked) setFocusWordId(e.target.value);
                 }}
               >
-                <option value="">Choose a saved word</option>
+                <option value="">{t("talk.chooseASavedWord")}</option>
                 {focusWords.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.term}
@@ -686,34 +700,36 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           )}
           {state.conversations.length > 0 && (
             <label>
-              Continue a conversation
+              {t("talk.continueAConversation")}
               <select
-                aria-label="Continue a conversation"
+                aria-label={t("talk.continueAConversation_08d5a")}
                 value={id}
                 disabled={changingBlocked}
                 onChange={(e) => e.target.value && void load(e.target.value)}
               >
-                <option value="">Choose a saved conversation</option>
+                <option value="">{t("talk.chooseASavedConversation")}</option>
                 {state.conversations.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {new Date(c.created).toLocaleString()} ·{" "}
-                    {c.mode === "live" ? "AI" : "Sample"}
+                    {date(c.created, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}{" "}
+                    · {c.mode === "live" ? t("talk.ai") : t("talk.sample")}
                   </option>
                 ))}
               </select>
             </label>
           )}
           <p className="hint">
-            AI guidance can be inaccurate. Sample conversations use scripted
-            replies.
+            {t("talk.aiGuidanceCanBeInaccurateSampleConversations")}
           </p>
         </div>
       )}
       <div className="tutor-context">
-        {namedLoading && <p role="status">Loading your set words…</p>}
+        {namedLoading && <p role="status">{t("talk.loadingYourSetWords")}</p>}
         {namedError && (
           <div role="alert">
-            <p>{namedError}</p>
+            <p>{present(namedError)}</p>
             <button
               className="silver-secondary"
               disabled={changingBlocked || namedLoading}
@@ -723,46 +739,46 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 if (event.detail <= 1) void chooseSet(namedPointer, true);
               }}
             >
-              Reload set
+              {t("talk.reloadSet")}
             </button>
             <button
               className="silver-link"
               disabled={changingBlocked}
               onClick={() => void chooseSet("")}
             >
-              Use general chat instead
+              {t("talk.useGeneralChatInstead")}
             </button>
           </div>
         )}
         {namedSet && (
           <details>
             <summary>
-              {namedSet.title} · {namedSet.words.length} words
+              {namedSet.title} · {namedSet.words.length}
+              {t("talk.words")}
             </summary>
             <p>{namedSet.words.map((word) => word.term).join(" · ")}</p>
           </details>
         )}
         {contextState === "pending" && (
-          <p role="status">Loading your complete vocabulary set…</p>
+          <p role="status">{t("talk.loadingYourCompleteVocabularySet")}</p>
         )}
         {contextState === "failed" && (
           <div role="alert">
-            <p>
-              Your set context could not load. Your draft and saved set pointer
-              are preserved.
-            </p>
+            <p>{t("talk.yourSetContextCouldNotLoadYour")}</p>
             <button
               className="silver-secondary"
               disabled={changingBlocked}
               onClick={() => void loadContext(setPointer)}
             >
-              Retry context
+              {t("talk.retryContext")}
             </button>
           </div>
         )}
         {contextState === "ready" && (
           <details>
-            <summary>Vocabulary set: {setTerms.length} words</summary>
+            <summary>
+              {t("talk.contextCount", { count: setTerms.length })}
+            </summary>
             <p className="tutor-set-terms">{setTerms.join(" · ")}</p>
           </details>
         )}
@@ -774,12 +790,12 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               if (!changingBlocked) clearSet();
             }}
           >
-            Use general chat instead
+            {t("talk.useGeneralChatInstead")}
           </button>
         )}
         {!setPointer && focusWordId && (
           <p>
-            Focus:{" "}
+            {t("talk.focus")}{" "}
             <strong>
               {focusWords.find((w) => w.id === focusWordId)?.term}
             </strong>
@@ -790,7 +806,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         {setsError && (
           <div>
             <p className="tutor-voice-status" role="status">
-              {setsError}
+              {present(setsError)}
             </p>
             <button
               className="silver-link"
@@ -801,12 +817,12 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 if (event.detail <= 1) void loadSets(true);
               }}
             >
-              Retry sets
+              {t("talk.retrySets")}
             </button>
           </div>
         )}{" "}
         <label>
-          Practise a set
+          {t("talk.practiseASet")}
           <select
             ref={setChooser}
             onKeyDown={(event) => {
@@ -820,15 +836,17 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             disabled={changingBlocked || namedLoading}
             onChange={(event) => void chooseSet(event.target.value)}
           >
-            <option value="">General conversation</option>
+            <option value="">{t("talk.generalConversation")}</option>
             {namedSet && !sets.some((set) => set.id === namedSet.id) && (
               <option value={namedSet.id}>
-                {namedSet.title} · {namedSet.words.length} words
+                {namedSet.title} · {namedSet.words.length}
+                {t("talk.words")}
               </option>
             )}
             {sets.map((set) => (
               <option key={set.id} value={set.id}>
-                {set.title} · {set.wordCount} words
+                {set.title} · {set.wordCount}
+                {t("talk.words")}
               </option>
             ))}
           </select>
@@ -851,7 +869,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             src={`/illustrations/pippa-pixel/${state.companion.selected}.png`}
             width={192}
             height={192}
-            alt="Pippa"
+            alt={t("talk.pippa")}
             className={replyAcknowledged ? "talk-ack" : ""}
             draggable={false}
           />
@@ -862,8 +880,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         {!latestReply && (
           <p className="talk-purpose">
             {!state.progress.total
-              ? "Add a few words, then practise them in a conversation."
-              : "Practise your words, one question at a time."}
+              ? t("talk.addAFewWordsThenPractiseThem")
+              : t("talk.practiseYourWordsOneQuestionAtA")}
           </p>
         )}
         {!state.progress.total && (
@@ -871,7 +889,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             className="silver-primary"
             onClick={() => createSet({ state, go })}
           >
-            Create set
+            {t("importer.createSet")}
           </button>
         )}
         {(state.progress.total > 0 || namedSet || lessonSetId) && (
@@ -879,12 +897,12 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             className="silver-primary talk-voice"
             aria-label={
               dictation.finalizing
-                ? "Finishing dictation…"
+                ? t("importer.finishingDictation")
                 : dictation.listening
-                  ? "Stop dictation"
+                  ? t("talk.stopDictation")
                   : dictation.supported
-                    ? "Dictate message"
-                    : "Type to Pippa"
+                    ? t("talk.dictateMessage")
+                    : t("talk.typeToPippa")
             }
             aria-pressed={dictation.listening}
             aria-describedby="tutor-mic-privacy"
@@ -917,18 +935,21 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               <Mic size={22} aria-hidden="true" />
             )}
             {dictation.finalizing
-              ? "Finishing…"
+              ? t("talk.finishing")
               : dictation.listening
-                ? "Done speaking"
+                ? t("talk.doneSpeaking")
                 : dictation.supported
-                  ? "Talk to Pippa"
-                  : "Type to Pippa"}
+                  ? t("talk.talkToPippa")
+                  : t("talk.typeToPippa")}
           </button>
         )}
       </div>
       {latestReply && (
-        <article className="talk-latest" aria-label="Pippa’s latest reply">
-          <span>Pippa</span>
+        <article
+          className="talk-latest"
+          aria-label={t("talk.pippaSLatestReply")}
+        >
+          <span>{t("talk.pippa")}</span>
           <p id="pippa-latest-reply" tabIndex={-1}>
             {latestReply}
           </p>
@@ -943,21 +964,21 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       )}
       <div
         className="tutor-conversation"
-        aria-label="Conversation"
+        aria-label={t("talk.conversation")}
         aria-busy={busy}
       >
         {!messages.length ? (
           <div className="tutor-empty">
             <div>
-              <h2>What would you like to practise?</h2>
+              <h2>{t("talk.whatWouldYouLikeToPractise")}</h2>
               <p>
                 {lessonSetId
-                  ? "Let’s use the words from your set."
-                  : "Try a short conversation with your saved words."}
+                  ? t("talk.letSUseTheWordsFromYour")
+                  : t("talk.tryAShortConversationWithYourSaved")}
               </p>
             </div>
             <details className="talk-starters">
-              <summary>Try a prompt</summary>
+              <summary>{t("talk.tryAPrompt")}</summary>
               <div className="tutor-prompts">
                 {[
                   "Help me practise my saved words.",
@@ -970,7 +991,16 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                     disabled={changingBlocked}
                     onClick={() => usePrompt(prompt)}
                   >
-                    {prompt}
+                    {t(
+                      (
+                        {
+                          "Help me practise my saved words.":
+                            "talk.promptWords",
+                          "Ask me about my day.": "talk.promptDay",
+                          "Help me write a sentence.": "talk.promptSentence",
+                        } as const
+                      )[prompt as "Help me practise my saved words."],
+                    )}
                   </button>
                 ))}
               </div>
@@ -982,22 +1012,28 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             open={transcriptOpen}
             onToggle={(event) => setTranscriptOpen(event.currentTarget.open)}
           >
-            <summary>Conversation transcript ({messages.length})</summary>
+            <summary>
+              {t("talk.transcriptCount", { count: messages.length })}
+            </summary>
             <div
               className="tutor-transcript"
               role="log"
               aria-live="off"
-              aria-label="Saved messages"
+              aria-label={t("talk.savedMessages")}
             >
               {messages.map((message, i) => (
                 <article
                   className={`message ${message.role}`}
                   key={i}
                   aria-label={
-                    message.role === "user" ? "Your message" : "Pippa’s reply"
+                    message.role === "user"
+                      ? t("talk.yourMessage")
+                      : t("talk.pippaSReply")
                   }
                 >
-                  <span>{message.role === "user" ? "You" : "Pippa"}</span>
+                  <span>
+                    {message.role === "user" ? t("talk.you") : t("talk.pippa")}
+                  </span>
                   <p>{message.content}</p>
                 </article>
               ))}
@@ -1006,7 +1042,9 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         )}
         {busy && (
           <p className="tutor-pending" role="status">
-            {loadingHistory ? "Loading conversation…" : "Preparing a reply…"}
+            {loadingHistory
+              ? t("talk.loadingConversation")
+              : t("talk.preparingAReply")}
           </p>
         )}
       </div>
@@ -1016,19 +1054,17 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         aria-live="polite"
         aria-atomic="true"
       >
-        {announcement}
+        {present(announcement)}
       </p>
       <div className="tutor-composer-area">
         {mode === "live" && !id && (
           <p className="tutor-paid-note">
-            Send shares your message and selected context with OpenAI. API
-            charges apply.
+            {t("talk.sendSharesYourMessageAndSelectedContext")}
           </p>
         )}
         {!state.liveConfigured && (!id || mode === "live") && (
           <p className="hint">
-            AI conversation is unavailable. Configure AI in Settings or start a
-            new sample conversation.
+            {t("talk.aiConversationIsUnavailableConfigureAiIn")}
           </p>
         )}
         {historyBlocked && !busy && (
@@ -1040,12 +1076,12 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               if (event.detail <= 1) void load(historyIntent.current, true);
             }}
           >
-            Check conversation
+            {t("talk.checkConversation")}
           </button>
         )}
         {error && (
           <p className="error tutor-error" role="alert">
-            {error}
+            {present(error)}
           </p>
         )}
         <form
@@ -1056,7 +1092,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           }}
         >
           <label className="sr-only" htmlFor="tutor-message">
-            Message tutor
+            {t("talk.messageTutor")}
           </label>
           <textarea
             ref={composer}
@@ -1071,7 +1107,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               setText(e.target.value);
               setTranscriptSource(false);
             }}
-            placeholder="Or type to Pippa…"
+            placeholder={t("talk.orTypeToPippa")}
             onKeyDown={(e) => {
               if (
                 e.key !== "Enter" ||
@@ -1088,11 +1124,11 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           />
           <div className="tutor-composer-actions">
             <span className="tutor-key-hint">
-              Enter to send · Shift+Enter for a new line
+              {t("talk.enterToSendShiftEnterForA")}
             </span>
             <button
               className="silver-primary tutor-send"
-              aria-label="Send message"
+              aria-label={t("talk.sendMessage")}
               disabled={
                 busy ||
                 dictating ||
@@ -1103,21 +1139,21 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 namedBlocked
               }
             >
-              <span>Send</span>
+              <span>{t("talk.send")}</span>
               <ArrowUp size={18} aria-hidden="true" />
             </button>
           </div>
         </form>
         <p id="tutor-mic-privacy" className="tutor-mic-privacy">
           {transcriptSource
-            ? "Browser transcript · editable"
+            ? t("talk.browserTranscriptEditable")
             : dictation.supported
-              ? "Dictation may use your browser vendor’s servers. Edit before sending."
-              : "Microphone transcription unavailable · type instead."}
+              ? t("talk.dictationMayUseYourBrowserVendorS")
+              : t("talk.microphoneTranscriptionUnavailableTypeInstead")}
         </p>
         {dictation.error && (
           <p className="tutor-voice-status" role="status">
-            {dictation.error}
+            {present(dictation.error)}
           </p>
         )}
         <div ref={end} />

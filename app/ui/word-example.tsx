@@ -1,4 +1,7 @@
 "use client";
+import { type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useRef, useState } from "react";
 import { useProfileApi, profileKey } from "./profile-context";
 import { ApiError, type Word } from "./types";
@@ -38,6 +41,8 @@ export default function WordExample({
   onBusy: (busy: boolean) => void;
   onApplied: (word: Word | null) => void;
 }) {
+  const { t, present, date, number } = useI18n();
+
   const api = useProfileApi(),
     mounted = useRef(false),
     lock = useRef(false),
@@ -57,7 +62,7 @@ export default function WordExample({
   const [requestId, setRequestId] = useState<string | null>(null),
     [preview, setPreview] = useState<Preview | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [error, setError] = useState<MessageValue>(""),
     [consent, setConsent] = useState(false),
     [loading, setLoading] = useState(true),
     [applyUncertain, setApplyUncertain] = useState(false);
@@ -102,8 +107,7 @@ export default function WordExample({
           } else adopt(v, epoch);
         })
         .catch((e) => {
-          if (mounted.current && epoch === generation.current)
-            setError(e.message);
+          if (mounted.current && epoch === generation.current) setError(e);
         })
         .finally(() => {
           if (mounted.current && epoch === generation.current) {
@@ -131,8 +135,7 @@ export default function WordExample({
     try {
       await action(epoch);
     } catch (e) {
-      if (mounted.current && epoch === generation.current)
-        setError((e as Error).message);
+      if (mounted.current && epoch === generation.current) setError(e as Error);
     } finally {
       lock.current = false;
       if (mounted.current && epoch === generation.current) {
@@ -228,7 +231,7 @@ export default function WordExample({
   return (
     <section
       className="word-example-preview"
-      aria-label="Generate a usage example"
+      aria-label={t("example.generateAUsageExample")}
       onKeyDownCapture={(e) => {
         if (
           !(e.target instanceof HTMLButtonElement) ||
@@ -255,11 +258,14 @@ export default function WordExample({
         }
       }}
     >
-      <h3>Example for your level</h3>
+      <h3>{t("example.exampleForYourLevel")}</h3>
       {!preview && (
-        <p className="hint">Current level: {currentLevel ?? "Not set"}</p>
+        <p className="hint">
+          {t("example.currentLevel")}
+          {currentLevel ?? t("settings.notSet")}
+        </p>
       )}
-      {dirty && <p className="hint">Save edits first.</p>}
+      {dirty && <p className="hint">{t("example.saveEditsFirst")}</p>}
       {!preview?.result && (!preview || preview.state === "reserved") && (
         <>
           <label className="row">
@@ -269,12 +275,11 @@ export default function WordExample({
               disabled={busy || disabled || dirty || !liveConfigured}
               onChange={(e) => setConsent(e.target.checked)}
             />
-            Send this word to OpenAI to create an example. API charges apply.
+            {t("example.sendThisWordToOpenaiToCreate")}
           </label>
           {!liveConfigured && (
             <p className="hint">
-              Example creation is unavailable. Write your own example or
-              configure AI in Settings.
+              {t("example.exampleCreationIsUnavailableWriteYourOwn")}
             </p>
           )}
           <button
@@ -291,10 +296,10 @@ export default function WordExample({
             onClick={generate}
           >
             {busy
-              ? "Preparing preview…"
+              ? t("example.preparingPreview")
               : requestId
-                ? "Retry same example request"
-                : "Generate example"}
+                ? t("example.retrySameExampleRequest")
+                : t("example.generateExample")}
           </button>
         </>
       )}
@@ -306,32 +311,34 @@ export default function WordExample({
           </p>
           <p className="hint">
             {preview.levelContext.level
-              ? `Aimed at ${preview.levelContext.level}`
-              : "Requested level: Not set"}
+              ? t("example.aimedAt", { level: preview.levelContext.level })
+              : t("example.requestedLevelNotSet")}
             {currentLevel !== preview.levelContext.level && (
-              <> · current {currentLevel ?? "Not set"}</>
+              <>
+                {t("example.current")}
+                {currentLevel ?? t("settings.notSet")}
+              </>
             )}
           </p>
           {preview.result?.status === "needs_review" ? (
             <div>
               {!preview.result.suggestedTerm && (
                 <p>
-                  <strong>Check the saved word and meaning.</strong>
+                  <strong>{t("example.checkTheSavedWordAndMeaning")}</strong>
                 </p>
               )}
               {preview.result.suggestedTerm && (
                 <p>
-                  Suggested spelling: {preview.target.term} →{" "}
-                  {preview.result.suggestedTerm}
+                  {t("example.suggestedSpelling")}
+                  {preview.target.term} → {preview.result.suggestedTerm}
                 </p>
               )}
               <p className="hint">
-                Edit and save it, then discard this preview before a new
-                request.
+                {t("example.editAndSaveItThenDiscardThis")}
               </p>
               {preview.result.reason && (
                 <details className="import-disclosure">
-                  <summary>Why?</summary>
+                  <summary>{t("importer.why")}</summary>
                   <p>{preview.result.reason}</p>
                 </details>
               )}
@@ -346,15 +353,15 @@ export default function WordExample({
                 ref={applyButton}
                 onClick={apply}
               >
-                {busy ? "Applying…" : "Apply example"}
+                {busy ? t("example.applying") : t("example.applyExample")}
               </button>
             </>
           ) : (
             preview.state !== "reserved" && (
               <p className="hint">
                 {preview.state === "unknown" || preview.state === "dispatched"
-                  ? "Outcome unconfirmed. Read saved status; this request will not be sent again."
-                  : "No usable example was saved."}
+                  ? t("example.outcomeUnconfirmedReadSavedStatusThisRequest")
+                  : t("example.noUsableExampleWasSaved")}
               </p>
             )
           )}
@@ -368,7 +375,7 @@ export default function WordExample({
           ref={readButton}
           onClick={read}
         >
-          Read saved preview
+          {t("example.readSavedPreview")}
         </button>
       )}
       {requestId && (
@@ -385,26 +392,24 @@ export default function WordExample({
             setError("");
           }}
         >
-          Discard preview
+          {t("example.discardPreview")}
         </button>
       )}
       {requestId &&
         preview &&
         (preview.state === "unknown" || preview.state === "dispatched") && (
           <p className="hint">
-            Discarding does not cancel or refund a sent request. Another
-            creation request uses API credits.
+            {t("example.discardingDoesNotCancelOrRefundA")}
           </p>
         )}
       {applyUncertain && (
         <p className="hint">
-          Apply is not confirmed. Read saved preview or retry Apply before
-          editing.
+          {t("example.applyIsNotConfirmedReadSavedPreview")}
         </p>
       )}
       {error && (
         <p role="alert" className="error">
-          {error}
+          {present(error)}
         </p>
       )}
     </section>

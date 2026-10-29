@@ -1,4 +1,11 @@
 "use client";
+import {
+  message,
+  type MessageRef,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useProfileApi } from "./profile-context";
 
 import { useEffect, useRef, useState } from "react";
@@ -6,25 +13,45 @@ import { X } from "lucide-react";
 import type { Outfit } from "@/lib/companion";
 import { type PanelProps } from "./types";
 
-export const wardrobe: { id: Outfit; name: string; requirement: string }[] = [
-  { id: "plain", name: "Just Pippa", requirement: "Always yours" },
-  { id: "bonnet", name: "Linen bonnet", requirement: "Always yours" },
-  { id: "neckerchief", name: "Gingham scarf", requirement: "Always yours" },
+export const wardrobe: {
+  id: Outfit;
+  name: MessageRef;
+  requirement: MessageRef;
+}[] = [
+  {
+    id: "plain",
+    name: message("outfit.plain"),
+    requirement: message("outfit.always"),
+  },
+  {
+    id: "bonnet",
+    name: message("outfit.bonnet"),
+    requirement: message("outfit.always"),
+  },
+  {
+    id: "neckerchief",
+    name: message("outfit.neckerchief"),
+    requirement: message("outfit.always"),
+  },
   {
     id: "embroidery",
-    name: "Embroidered scarf",
-    requirement: "1 spaced-recall word",
+    name: message("outfit.embroidery"),
+    requirement: message("outfit.recall", { count: 1 }),
   },
-  { id: "satchel", name: "Book satchel", requirement: "5 spaced-recall words" },
+  {
+    id: "satchel",
+    name: message("outfit.satchel"),
+    requirement: message("outfit.recall", { count: 5 }),
+  },
   {
     id: "ribbon",
-    name: "Ribbon bonnet",
-    requirement: "15 spaced-recall words",
+    name: message("outfit.ribbon"),
+    requirement: message("outfit.recall", { count: 15 }),
   },
   {
     id: "flower",
-    name: "Little daisy",
-    requirement: "3 expression-practice days",
+    name: message("outfit.flower"),
+    requirement: message("outfit.expression", { count: 3 }),
   },
 ];
 
@@ -45,12 +72,14 @@ export default function Pippa({
   quizItemId?: string;
   quizVerdict?: "correct" | "incorrect";
 }) {
+  const { t, present, date, number, language } = useI18n();
+
   const api = useProfileApi();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageValue>("");
   const [selected, setSelected] = useState<Outfit>(state.companion.selected);
   const [reaction, setReaction] = useState<{
     key: string;
@@ -173,12 +202,12 @@ export default function Pippa({
     try {
       await api("outfit", { outfit });
       setSelected(outfit);
-      notify("Pippa’s outfit saved for these languages.");
+      notify(message("pippa.pippaSOutfitSavedForTheseLanguages"));
       void refresh().catch(() =>
-        notify("Outfit saved. Counts will refresh when you reload."),
+        notify(message("pippa.outfitSavedCountsWillRefreshWhenYou")),
       );
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -206,11 +235,11 @@ export default function Pippa({
       : `pippa-answer-${activeReaction.kind}`
     : "";
   return (
-    <aside className="pippa" aria-label="Your companion">
+    <aside className="pippa" aria-label={t("pippa.yourCompanion")}>
       <button
         ref={trigger}
         className="pippa-trigger"
-        aria-label="Pippa’s wardrobe"
+        aria-label={t("pippa.pippaSWardrobe")}
         onClick={() => dialog.current?.showModal()}
       >
         <img
@@ -222,10 +251,11 @@ export default function Pippa({
           alt=""
         />
         <span>
-          Pippa <span aria-hidden="true">↗</span>
+          {t("pippa.pippa")}
+          <span aria-hidden="true">↗</span>
         </span>
       </button>
-      <p>A little company as you learn.</p>
+      <p>{t("pippa.aLittleCompanyAsYouLearn")}</p>
       <dialog
         ref={dialog}
         className="silver-dialog wardrobe-dialog"
@@ -233,23 +263,24 @@ export default function Pippa({
         onClose={() => trigger.current?.focus()}
       >
         <div className="silver-dialog-heading">
-          <h2 id="pippa-title">Pippa’s wardrobe</h2>
+          <h2 id="pippa-title">{t("pippa.pippaSWardrobe")}</h2>
           <button
             className="silver-close"
-            aria-label="Close wardrobe"
+            aria-label={t("pippa.closeWardrobe")}
             onClick={() => dialog.current?.close()}
           >
             <X size={20} />
           </button>
         </div>
         <p>
-          {state.preferences.learning} → {state.preferences.native} · saved on
-          this device
+          {language(state.preferences.learning)} →{" "}
+          {language(state.preferences.native)}
+          {t("pippa.savedOnThisDevice")}
         </p>
         <div
           className="wardrobe-options"
           role="group"
-          aria-label="Choose Pippa’s outfit"
+          aria-label={t("pippa.choosePippaSOutfit")}
         >
           {wardrobe.map((outfit) => {
             const unlocked = state.companion.available.includes(outfit.id);
@@ -267,13 +298,13 @@ export default function Pippa({
                   height={96}
                   alt=""
                 />
-                <strong>{outfit.name}</strong>
+                <strong>{present(outfit.name)}</strong>
                 <span>
                   {unlocked
                     ? selected === outfit.id
-                      ? "Wearing · saved"
-                      : "Available"
-                    : outfit.requirement}
+                      ? t("pippa.wearingSaved")
+                      : t("pippa.available")
+                    : present(outfit.requirement)}
                 </span>
               </button>
             );
@@ -281,12 +312,11 @@ export default function Pippa({
         </div>
         {error && (
           <p className="error" role="alert">
-            {error}
+            {present(error)}
           </p>
         )}
         <p className="wardrobe-note">
-          Outfits are optional. Earned pieces stay yours, even after a missed
-          review or deleting a word. See Progress for the exact milestones.
+          {t("pippa.outfitsAreOptionalEarnedPiecesStayYours")}
         </p>
       </dialog>
     </aside>

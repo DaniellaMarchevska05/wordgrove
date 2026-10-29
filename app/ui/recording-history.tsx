@@ -1,14 +1,19 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useRef, useState } from "react";
 import { useProfileApi } from "./profile-context";
 import type { coachingHistory } from "@/lib/audio-coaching";
 type History = ReturnType<typeof coachingHistory>;
 
 export default function RecordingHistory() {
+  const { t, present, date, number } = useI18n();
+
   const api = useProfileApi();
   const [history, setHistory] = useState<History>([]);
   const [reading, setReading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageValue>("");
   const mounted = useRef(false),
     epoch = useRef(0),
     busy = useRef(false);
@@ -34,7 +39,7 @@ export default function RecordingHistory() {
       })
       .catch(() => {
         if (mounted.current && epoch.current === current)
-          setError("Could not load saved feedback. Read status to try again.");
+          setError(message("recordings.couldNotLoadSavedFeedbackReadStatus"));
       })
       .finally(() => {
         if (mounted.current && epoch.current === current) setReading(false);
@@ -86,7 +91,7 @@ export default function RecordingHistory() {
       if (mounted.current && current === epoch.current) merge(rows);
     } catch {
       if (mounted.current && current === epoch.current)
-        setError("Could not read saved status. No recording was resent.");
+        setError(message("recordings.couldNotReadSavedStatusNoRecording"));
     } finally {
       if (mounted.current && current === epoch.current) {
         busy.current = false;
@@ -96,13 +101,10 @@ export default function RecordingHistory() {
   }
   return (
     <details className="progress-section settings-details audio-coach">
-      <summary>Past recording feedback</summary>
-      <p>
-        Saved model advice from earlier recordings. No new recordings are sent
-        here.
-      </p>
-      {reading && <p role="status">Reading saved feedback…</p>}
-      {error && <p role="alert">{error}</p>}
+      <summary>{t("recordings.pastRecordingFeedback")}</summary>
+      <p>{t("recordings.savedModelAdviceFromEarlierRecordingsNo")}</p>
+      {reading && <p role="status">{t("recordings.readingSavedFeedback")}</p>}
+      {error && <p role="alert">{present(error)}</p>}
       <button
         ref={button}
         className="silver-link"
@@ -117,24 +119,33 @@ export default function RecordingHistory() {
           if (event.detail <= 1) void read();
         }}
       >
-        Read saved feedback/status · no resend
+        {t("recordings.readSavedFeedbackStatusNoResend")}
       </button>
       {!reading && !error && !history.length && (
-        <p>No saved recording feedback.</p>
+        <p>{t("recordings.noSavedRecordingFeedback")}</p>
       )}
       {history.map((job) => (
         <details key={job.id} open={job.state === "succeeded"}>
           <summary>
             {job.state === "succeeded"
-              ? "Model coaching"
+              ? t("recordings.modelCoaching")
               : job.state === "unknown"
-                ? "Outcome unknown · not resent"
-                : job.state}{" "}
-            · {new Date(job.created).toLocaleString()}
+                ? t("recordings.outcomeUnknownNotResent")
+                : job.state === "reserved"
+                  ? t("recordings.reserved")
+                  : job.state === "dispatched"
+                    ? t("recordings.dispatched")
+                    : job.state === "failed"
+                      ? t("recordings.failed")
+                      : t("recordings.unavailable")}{" "}
+            · {date(job.created, { dateStyle: "medium", timeStyle: "short" })}
           </summary>
           {job.result && (
             <>
-              <p>Prompt: {job.result.prompt}</p>
+              <p>
+                {t("recordings.prompt")}
+                {job.result.prompt}
+              </p>
               <p className="lesson-reading">{job.result.text}</p>
             </>
           )}

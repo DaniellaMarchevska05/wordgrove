@@ -1,4 +1,6 @@
 "use client";
+import { useI18n } from "./i18n/provider";
+
 import {
   useEffect,
   useId,
@@ -110,11 +112,13 @@ export function WordMic({
   speech: ReturnType<typeof useWordDictation>;
   disabled: boolean;
 }) {
+  const { t, present, date, number } = useI18n();
+
   const privacyId = useId();
   return (
     <>
       <span className="sr-only" id={privacyId}>
-        {dictationPrivacy}
+        {t("speech.privacy")}
       </span>
       <button
         type="button"
@@ -123,10 +127,10 @@ export function WordMic({
         aria-disabled={speech.finalizing}
         aria-label={
           speech.finalizing
-            ? "Finishing dictation"
+            ? t("dictation.finishingDictation")
             : speech.listening
-              ? "Stop listening"
-              : "Dictate word"
+              ? t("dictation.stopListening")
+              : t("dictation.dictateWord")
         }
         aria-pressed={speech.listening}
         aria-describedby={privacyId}
@@ -137,5 +141,3 @@ export function WordMic({
     </>
   );
 }
-export const dictationPrivacy =
-  "Browser dictation may send audio to your browser’s speech provider. You can always type instead.";

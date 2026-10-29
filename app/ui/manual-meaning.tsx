@@ -1,4 +1,11 @@
 "use client";
+import {
+  message,
+  InterfaceError,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useLayoutEffect, useRef, useState, useId } from "react";
 import { useProfileApi } from "./profile-context";
 import { automaticMeaningId, meaningTerm } from "@/lib/manual-meaning-key";
@@ -45,6 +52,8 @@ const legacyKey = (d: MeaningDraft) =>
 const key = (d: MeaningDraft) =>
   `wordgrove-manual-meaning:v2:profile:${d.profileId}:term:${encodeURIComponent(meaningTerm(d.term))}`;
 export default function ManualMeaning(props: Props) {
+  const { t, present, date, number } = useI18n();
+
   const choiceId = useId(),
     api = useProfileApi(),
     enabled = useMeaningSuggestions();
@@ -52,7 +61,7 @@ export default function ManualMeaning(props: Props) {
   current.current = { props, enabled };
   const [saved, setSaved] = useState<ManualMeaningView | null>(null);
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState<MessageValue>("");
   const [recovery, setRecovery] = useState(false);
   const [explicitCacheMiss, setExplicitCacheMiss] = useState(false);
   const [focusIntent, setFocusIntent] = useState<{
@@ -97,7 +106,7 @@ export default function ManualMeaning(props: Props) {
       v.profileId !== d.profileId ||
       meaningTerm(v.term) !== meaningTerm(d.term)
     )
-      throw new Error("Saved lookup does not match this word.");
+      throw new InterfaceError("meaning.savedLookupDoesNotMatchThisWord");
     return {
       ...v,
       legacy,
@@ -108,7 +117,7 @@ export default function ManualMeaning(props: Props) {
   function keep(d: MeaningDraft, p: Pointer) {
     const prior = stored(d, Boolean(p.legacy));
     if (prior && prior.requestId !== p.requestId)
-      throw new Error("Saved lookup identity changed.");
+      throw new InterfaceError("meaning.savedLookupIdentityChanged");
     p = {
       ...p,
       attempted: p.attempted || Boolean(prior?.attempted),
@@ -132,7 +141,7 @@ export default function ManualMeaning(props: Props) {
         v.profileId !== d.profileId ||
         meaningTerm(v.term) !== meaningTerm(d.term))
     )
-      throw new Error("Saved lookup does not match this word.");
+      throw new InterfaceError("meaning.savedLookupDoesNotMatchThisWord");
     if (v) {
       p = {
         ...p,
@@ -224,7 +233,7 @@ export default function ManualMeaning(props: Props) {
         blocked: false,
       };
       if (p.requestId !== id)
-        throw new Error("Saved lookup ID does not match this word.");
+        throw new InterfaceError("meaning.savedLookupIdDoesNotMatchThis");
       keep(d, p);
       const value = await readOwner(d, op, p);
       if (!valid(d, op)) return;
@@ -259,9 +268,7 @@ export default function ManualMeaning(props: Props) {
           }
         }
         setRecovery(true);
-        setError(
-          "Suggestions couldn’t be confirmed. You can enter the meaning yourself.",
-        );
+        setError(message("meaning.suggestionsCouldnTBeConfirmedYouCan"));
       }
     } finally {
       if (mounted.current && epoch.current === op) {
@@ -358,9 +365,7 @@ export default function ManualMeaning(props: Props) {
       } else missing = value === null && !pointer.current?.readOnly;
     } catch {
       if (valid(d, op))
-        setError(
-          "Suggestions couldn’t be confirmed. You can enter the meaning yourself.",
-        );
+        setError(message("meaning.suggestionsCouldnTBeConfirmedYouCan"));
     } finally {
       if (mounted.current && epoch.current === op) {
         explicit.current = false;
@@ -415,28 +420,29 @@ export default function ManualMeaning(props: Props) {
     <div className="manual-meaning full-width">
       {busy && (
         <span role="status" className="hint">
-          Looking up…
+          {t("meaning.lookingUp")}
         </span>
       )}
       {error && (
         <p className="error" role="alert">
-          {error}
+          {present(error)}
         </p>
       )}
       {explicitCacheMiss && !saved && (
         <span className="hint" role="status" ref={emptyResult} tabIndex={-1}>
-          No saved suggestions. Enter the meaning yourself.
+          {t("meaning.noSavedSuggestionsEnterTheMeaningYourself")}
         </span>
       )}
       {saved?.state === "succeeded" && (
         <div
           className="meaning-choices"
           role="group"
-          aria-label="Meaning suggestions"
+          aria-label={t("meaning.meaningSuggestions")}
         >
           {corrected && (
             <p className="hint">
-              Spelling: {draft.term} → {choices[0].term}
+              {t("meaning.spelling")}
+              {draft.term} → {choices[0].term}
             </p>
           )}
           {choices.map((choice, i) => (
@@ -445,7 +451,10 @@ export default function ManualMeaning(props: Props) {
               type="button"
               key={i}
               ref={i === 0 ? firstChoice : undefined}
-              aria-label={`Use ${choice.term}: ${choice.meaning}`}
+              aria-label={t("meaning.use", {
+                term: choice.term,
+                meaning: choice.meaning,
+              })}
               aria-describedby={`${choiceId}-${i}`}
               disabled={busy || draft.blocked}
               onClick={(e) => {
@@ -455,7 +464,7 @@ export default function ManualMeaning(props: Props) {
               <span id={`${choiceId}-${i}`}>
                 {!sameCandidate &&
                 meaningTerm(choice.term) !== meaningTerm(draft.term)
-                  ? `${choice.term} — `
+                  ? t("meaning.text", { term: choice.term })
                   : ""}
                 {choice.meaning}
               </span>
@@ -463,7 +472,7 @@ export default function ManualMeaning(props: Props) {
           ))}
           {!choices.length && (
             <span className="hint" ref={emptyResult} tabIndex={-1}>
-              No suggestions. Enter the meaning yourself.
+              {t("meaning.noSuggestionsEnterTheMeaningYourself")}
             </span>
           )}
         </div>
@@ -473,7 +482,7 @@ export default function ManualMeaning(props: Props) {
           {saved &&
             ["unknown", "dispatched", "failed"].includes(saved.state) && (
               <p className="hint" role="status">
-                Lookup unconfirmed; no automatic resend.
+                {t("meaning.lookupUnconfirmedNoAutomaticResend")}
               </p>
             )}
           <button
@@ -483,7 +492,7 @@ export default function ManualMeaning(props: Props) {
             ref={readButton}
             onClick={() => void recover()}
           >
-            Read saved suggestions
+            {t("meaning.readSavedSuggestions")}
           </button>
           {!pointer.current?.readOnly &&
             (!saved || saved.state === "reserved") && (
@@ -494,7 +503,7 @@ export default function ManualMeaning(props: Props) {
                 ref={retryButton}
                 onClick={() => void recover(true)}
               >
-                Retry same lookup
+                {t("meaning.retrySameLookup")}
               </button>
             )}
         </div>
