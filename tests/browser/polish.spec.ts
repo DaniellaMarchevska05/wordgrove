@@ -1,4 +1,4 @@
-import { openSentencePractice } from "./helpers/navigation";
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import {
   test,
   expect,
@@ -9,7 +9,7 @@ const main = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function fixture(page: Page, request: APIRequestContext, live = false) {
@@ -83,12 +83,11 @@ test("import operations freeze inputs, hand focus to preview and never navigate 
   await page.route("**/api/save", async (route) => {
     saves++;
     await saving;
-    await route.fulfill({ json: { added: 1, duplicates: 0 } });
+    await route.continue();
   });
   await page.goto("/");
   await main(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -111,16 +110,24 @@ test("import operations freeze inputs, hand focus to preview and never navigate 
   for (const control of await page.locator(".preview-card input").all())
     await expect(control).toBeDisabled();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const savedResponse = page.waitForResponse(
+    (r) => r.url().endsWith("/api/save") && r.request().method() === "POST",
+  );
   releaseSave();
+  const receipt = await (await savedResponse).json();
+  expect(receipt.current.words.some((w: any) => w.term === "orchard")).toBe(
+    true,
+  );
+  const stored = await (
+    await request.get(`/api/vocabulary-set?id=${receipt.receipt.setId}`)
+  ).json();
+  expect(stored.words.some((w: any) => w.term === "orchard")).toBe(true);
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("status").filter({ hasText: "1 word saved" }),
-  ).toBeVisible();
   expect(saves).toBe(1);
 });
-test("Words search recovery and edit pending guards preserve a failed draft without duplicate edits", async ({
+test("Set shared edit pending guards preserve a failed draft without duplicate edits", async ({
   page,
   request,
 }) => {
@@ -135,12 +142,9 @@ test("Words search recovery and edit pending guards preserve a failed draft with
   });
   await page.goto("/");
   await main(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByLabel("Search words").fill("not-saved");
-  await page.getByRole("button", { name: "Clear search", exact: true }).click();
-  await expect(page.getByLabel("Search words")).toHaveValue("");
-  await expect(page.locator(".word-card")).toHaveCount(2);
-  await page.getByRole("button", { name: "Edit nurture", exact: true }).click();
+  await openSavedWords(page);
+  await expect(page.locator(".set-member-list > li")).toHaveCount(2);
+  await editSharedWord(page, "nurture");
   const dialog = page.getByRole("dialog", { name: "Edit word", exact: true }),
     field = dialog.getByRole("textbox", { name: "Word", exact: true });
   await field.fill("nurtured");
@@ -257,157 +261,4 @@ test("skill errors retry into grouped observations; saved-lesson and definition 
   await expect(
     page.getByRole("button", { name: "Start 2-word lesson", exact: true }),
   ).toBeEnabled();
-});
-test("Speak keeps both mobile actions visible and cancels old playback; confirmed audio feedback survives stale status without a busy lock", async ({
-  page,
-  request,
-}) => {
-  const word = await fixture(page, request, true);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => {
-    const counts = { speak: 0, cancel: 0 };
-    Object.assign(window, { speechCounts: counts });
-    Object.defineProperty(window, "SpeechSynthesisUtterance", {
-      value: class {
-        text: string;
-        constructor(text: string) {
-          this.text = text;
-        }
-      },
-    });
-    Object.defineProperty(window, "speechSynthesis", {
-      value: {
-        getVoices: () => [{ lang: "en-US", localService: true }],
-        cancel: () => counts.cancel++,
-        speak: () => counts.speak++,
-        addEventListener() {},
-        removeEventListener() {},
-      },
-    });
-    Object.defineProperty(window, "SpeechRecognition", {
-      value: class {
-        start() {}
-        abort() {}
-        stop() {}
-      },
-      configurable: true,
-    });
-  });
-  await page.route("**/api/expression-start", (route) =>
-    route.fulfill({
-      json: {
-        id: crypto.randomUUID(),
-        term: "nurture",
-        translation: "плекати",
-      },
-    }),
-  );
-  await page.route("**/api/audio-prompt", (route) =>
-    route.fulfill({
-      json: {
-        id: crypto.randomUUID(),
-        term: word.term,
-        prompt: "We nurture our garden.",
-      },
-    }),
-  );
-  await page.route("**/api/coaching", (route) => route.fulfill({ json: [] }));
-  let releaseOld!: () => void, releaseNew!: () => void;
-  const old = new Promise<void>((r) => (releaseOld = r)),
-    newer = new Promise<void>((r) => (releaseNew = r));
-  let reads = 0,
-    paid = 0;
-  await page.route("**/api/coaching-status", async (route) => {
-    reads++;
-    if (reads === 1) await old;
-    else await newer;
-    await route.fulfill({ json: [] });
-  });
-  await page.route("**/api/audio-coach", (route) => {
-    paid++;
-    return route.fulfill({
-      json: {
-        id: crypto.randomUUID(),
-        state: "succeeded",
-        result: {
-          prompt: "We nurture our garden.",
-          text: "Mocked approximate coaching.",
-        },
-      },
-    });
-  });
-  await page.goto("/");
-  await openSentencePractice(page);
-  const mic = page.getByRole("button", { name: "Use microphone", exact: true }),
-    save = page.getByRole("button", {
-      name: "Check & save sentence",
-      exact: true,
-    });
-  for (const button of [mic, save]) {
-    const b = await button.boundingBox();
-    expect(b!.y + b!.height).toBeLessThanOrEqual(844);
-  }
-  await page
-    .getByRole("button", { name: "Hear an example", exact: true })
-    .click();
-  const before = await page.evaluate(
-    () =>
-      (window as unknown as { speechCounts: { cancel: number } }).speechCounts
-        .cancel,
-  );
-  await page
-    .getByLabel("Practice word · English")
-    .selectOption({ label: "wander" });
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { speechCounts: { cancel: number } }).speechCounts
-          .cancel,
-    ),
-  ).toBeGreaterThan(before);
-  await page
-    .getByText("Recording feedback · optional paid AI", { exact: true })
-    .click();
-  await page
-    .getByRole("button", {
-      name: "Read saved feedback/status · no resend",
-      exact: true,
-    })
-    .click();
-  await page
-    .getByRole("button", { name: "Prepare a recording prompt", exact: true })
-    .click();
-  await page
-    .getByLabel("Recording · WAV/MP3 · 2 MB / 30 seconds maximum")
-    .setInputFiles({
-      name: "sample.wav",
-      mimeType: "audio/wav",
-      buffer: Buffer.from("mock recording bytes"),
-    });
-  await page
-    .getByRole("checkbox", { name: /I agree to send this recording/ })
-    .check();
-  await page
-    .getByRole("button", { name: "Send recording · paid", exact: true })
-    .click();
-  await expect(
-    page.getByText("Mocked approximate coaching.", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Prepare a recording prompt",
-      exact: true,
-    }),
-  ).toBeEnabled();
-  expect(paid).toBe(1);
-  await expect.poll(() => reads).toBe(2);
-  releaseNew();
-  releaseOld();
-  await expect(
-    page.getByText("Mocked approximate coaching.", { exact: true }),
-  ).toBeVisible();
-  expect(paid).toBe(1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    390,
-  );
 });

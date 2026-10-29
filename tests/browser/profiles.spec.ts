@@ -1,4 +1,4 @@
-import { openSentencePractice } from "./helpers/navigation";
+import { openSavedWords } from "./set-paths";
 import {
   test,
   expect,
@@ -11,7 +11,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 const chip = (page: Page, learning: string, native: string) =>
@@ -128,9 +128,9 @@ test("real Czech and English-meaning journeys keep words, SRS, outfits, lessons,
   await page.reload();
   await outfit(page, "Linen bonnet");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await expect(page.locator(".word-card")).toHaveCount(2);
-  await expect(page.locator(".word-grid")).not.toContainText("strom");
+  await openSavedWords(page);
+  await expect(page.locator(".set-member-list > li")).toHaveCount(2);
+  await expect(page.locator(".set-member-list")).not.toContainText("strom");
   await nav(page, "Tutor").click();
   await expect(page.getByLabel("Message tutor")).toHaveValue("");
   await page.getByLabel("Message tutor").fill("Remember the blue mug.");
@@ -452,7 +452,7 @@ test("legacy pointers migrate only to their owner; delayed conversation creation
   ).toBeNull();
 });
 
-test("monolingual review uses saved meanings; Czech recognition/playback uses cs-CZ with no wrong-language voice fallback", async ({
+test("monolingual review uses saved meanings across Czech profile switch", async ({
   page,
   request,
 }) => {
@@ -531,41 +531,4 @@ test("monolingual review uses saved meanings; Czech recognition/playback uses cs
     page.getByText("Correct · saved", { exact: true }),
   ).toBeVisible();
   await chip(page, "Czech", "English").click();
-  await openSentencePractice(page);
-  await page
-    .getByRole("button", { name: "Hear an example", exact: true })
-    .click();
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { voiceCalls: number }).voiceCalls,
-    ),
-  ).toBe(0);
-  await expect(
-    page.getByText(
-      "No browser voice is available for this language. Read the example instead.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await page.evaluate(() => {
-    Object.assign(window, { hasCzechVoice: true });
-  });
-  await page
-    .getByRole("button", { name: "Hear an example", exact: true })
-    .click();
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { spokenLanguage: string }).spokenLanguage,
-    ),
-  ).toBe("cs-CZ");
-  await page
-    .getByRole("button", { name: "Use microphone", exact: true })
-    .click();
-  await expect(
-    page.getByText("Browser transcript", { exact: true }),
-  ).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { heardLanguage: string }).heardLanguage,
-    ),
-  ).toBe("cs-CZ");
 });

@@ -1,10 +1,11 @@
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import { test, expect, type Page } from "@playwright/test";
 let headers = { Origin: "http://127.0.0.1:3101" };
 const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function setup(page: Page) {
@@ -79,8 +80,7 @@ async function session(page: Page, code: string) {
 async function importer(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   return page.locator(".import-card");
 }
 test.afterEach(async ({ page }) => {
@@ -102,7 +102,7 @@ test("keyless manual dictation inserts into selected text, dedupes ArrayLike fin
   const writes: any[] = [];
   await page.route("**/api/save", async (r) => {
     writes.push(r.request().postDataJSON());
-    await r.fulfill({ json: { added: 1 } });
+    await r.continue();
   });
   let extracts = 0;
   await page.route("**/api/extract", async (r) => {
@@ -164,18 +164,18 @@ test("keyless manual dictation inserts into selected text, dedupes ArrayLike fin
   );
 });
 
-test("QuickAdd preserves long/error drafts, cancels Escape/reopen callbacks, and locks microphone during a pending manual Save", async ({
+test("Named import preserves long/error drafts, cancels method-switch callbacks, and locks microphone during a pending manual Save", async ({
   page,
 }) => {
   await setup(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Add a word", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a word", exact: true }),
-    word = dialog.getByRole("textbox", { name: "Word in Czech", exact: true }),
+  await openImport(page);
+  const dialog = page.locator(".import-card"),
+    word = dialog.getByRole("textbox", { name: "Word", exact: true }),
     mic = dialog.getByRole("button", { name: "Dictate word", exact: true });
   await word.fill("typed ");
   await dialog
-    .getByRole("textbox", { name: "Translation in English", exact: true })
+    .getByRole("textbox", { name: "Translation", exact: true })
     .fill("meaning");
   await mic.click();
   await session(page, "window.wordSpeech.sessions[0].emit(['x'.repeat(110)])");
@@ -194,9 +194,8 @@ test("QuickAdd preserves long/error drafts, cancels Escape/reopen callbacks, and
   await expect(word).toHaveValue("typed");
   await expect(dialog.getByRole("status")).toContainText("denied");
   await mic.click();
-  await page.keyboard.press("Escape");
-  await expect(dialog).not.toBeVisible();
-  await page.getByRole("button", { name: "Add a word", exact: true }).click();
+  await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
+  await page.getByRole("button", { name: "Add manually", exact: true }).click();
   await word.fill("fresh");
   await session(page, "window.wordSpeech.sessions[2].emit(['stale'],true)");
   await expect(word).toHaveValue("fresh");
@@ -219,7 +218,7 @@ test("QuickAdd preserves long/error drafts, cancels Escape/reopen callbacks, and
   await page.route("**/api/save", async (r) => {
     saves++;
     await gate;
-    await r.fulfill({ json: { added: 1 } });
+    await r.continue();
   });
   await dialog.getByRole("button", { name: "Save word", exact: true }).click();
   await expect(mic).toBeDisabled();
@@ -246,7 +245,7 @@ test("manual microphone rejects held Enter/Space and real doubleclick clusters; 
   let saves = 0;
   await page.route("**/api/save", async (r) => {
     saves++;
-    await r.fulfill({ json: { added: 1 } });
+    await r.continue();
   });
   const mic = form.getByRole("button", { name: "Dictate word", exact: true });
   await mic.dblclick({ delay: 60 });
@@ -294,8 +293,7 @@ test("manual microphone rejects held Enter/Space and real doubleclick clusters; 
   });
   await page.reload(); // unmount cancellation; retained callback remains test-addressable only before reload, so repeat via switch below.
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await page
     .locator(".import-card")
     .getByRole("textbox", { name: "Word", exact: true })
@@ -322,37 +320,39 @@ test("manual microphone rejects held Enter/Space and real doubleclick clusters; 
   await request.post("/api/preferences", { headers, data: s.preferences });
 });
 
-test("QuickAdd held input Enter cannot retry a failed Save without release; ordinary spaces and fresh retry remain available", async ({
+test("named import Save failure keeps immutable target and held recovery cannot duplicate save", async ({
   page,
 }) => {
   await setup(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Add a word", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add a word", exact: true }),
-    word = dialog.getByRole("textbox", { name: "Word in Czech", exact: true });
-  await dialog
-    .getByRole("textbox", { name: "Translation in English", exact: true })
+  await openImport(page);
+  const form = page.locator(".import-card");
+  await form.getByRole("textbox", { name: "Word", exact: true }).fill("čilý");
+  await form
+    .getByRole("textbox", { name: "Translation", exact: true })
     .fill("lively");
-  await word.fill("čilý");
-  let saves = 0;
+  const bodies: unknown[] = [];
   await page.route("**/api/save", async (r) => {
-    saves++;
-    await r.fulfill({
-      status: 503,
-      json: { error: "Save unavailable; draft retained." },
-    });
+    bodies.push(r.request().postDataJSON());
+    await r.fulfill({ status: 503, json: { error: "Save unavailable" } });
   });
+  await form.getByRole("button", { name: "Save word", exact: true }).click();
+  const read = page.getByRole("button", {
+    name: "Read saved change",
+    exact: true,
+  });
+  await expect(read).toBeEnabled();
+  await read.focus();
   await page.keyboard.down("Enter");
-  await expect(dialog.getByRole("alert")).toContainText("Save unavailable");
+  const retry = page.getByRole("button", {
+    name: "Retry same change",
+    exact: true,
+  });
+  await expect(retry).toBeEnabled();
   await page.keyboard.down("Enter");
-  await page.keyboard.down("Enter");
-  expect(saves).toBe(1);
+  expect(bodies).toHaveLength(1);
   await page.keyboard.up("Enter");
-  await expect(word).toBeFocused();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" word");
-  await expect(word).toHaveValue("čilý word");
-  await page.keyboard.down("Enter");
-  await expect.poll(() => saves).toBe(2);
-  await page.keyboard.up("Enter");
+  await retry.click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1]).toEqual(bodies[0]);
 });

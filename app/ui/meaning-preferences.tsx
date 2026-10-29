@@ -53,8 +53,8 @@ export function MeaningSuggestionsSetting() {
       </label>
       <p className="hint">
         Entering an empty Meaning field for a Word can send that word to OpenAI.
-        New lookups are paid; saved suggestions are reused. Typing and browser
-        dictation remain free. This setting applies on this device.
+        API charges apply to new lookups; saved suggestions are reused. This
+        setting applies on this device.
       </p>
       {error && (
         <p className="error" role="alert">

@@ -1,4 +1,4 @@
-import { openSentencePractice } from "./helpers/navigation";
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import { demoWords } from "../../lib/demo";
 import { test, expect, type Page } from "@playwright/test";
 const origin = "http://127.0.0.1:3101";
@@ -13,11 +13,10 @@ test.beforeEach(async ({ page, request }) => {
 });
 test.afterEach(() => expect(pageErrors).toEqual([]));
 async function go(page: Page, name: string) {
-  if (name === "Speak") return openSentencePractice(page);
   await page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     })
     .click();
@@ -39,8 +38,7 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     page.getByRole("heading", { name: "Practice", exact: true }),
   ).toBeVisible();
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  const importedTitle = await openImport(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -58,11 +56,14 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
   ).toBeEnabled();
   await page.getByRole("checkbox").first().check();
   await page.getByRole("button", { name: "Save 6 selected words" }).click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await expect(page.locator(".word-card")).toHaveCount(6);
+  await expect(
+    page.getByRole("heading", { name: importedTitle, exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".set-member-list > li")).toHaveCount(6);
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Import image or PDF to set", exact: true })
+    .click();
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -75,8 +76,10 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     page.getByRole("button", { name: "Save 0 selected words" }),
   ).toBeDisabled();
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Edit nurture", exact: true }).click();
+  await page
+    .getByRole("button", { name: `Open ${importedTitle}`, exact: true })
+    .click();
+  await editSharedWord(page, "nurture");
   const edit = page.getByRole("dialog", { name: "Edit word" });
   await expect(edit).toBeVisible();
   await edit
@@ -84,11 +87,13 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     .fill("Nurture your new language habit.");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).not.toBeVisible();
+  await editSharedWord(page, "nurture");
   await expect(
-    page
-      .locator(".word-card .example")
-      .filter({ hasText: "Nurture your new language habit." }),
-  ).toBeVisible();
+    edit.getByRole("textbox", { name: "Example", exact: true }),
+  ).toHaveValue("Nurture your new language habit.");
+  await edit
+    .getByRole("button", { name: "Close edit dialog", exact: true })
+    .click();
   await go(page, "Practice");
   await page
     .getByRole("button", { name: "Start practice", exact: true })
@@ -137,25 +142,28 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
     "I love peaceful gardens.",
   );
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await expect(page.locator(".word-card")).toHaveCount(6);
   await page
-    .getByRole("button", { name: "Delete glimpse", exact: true })
+    .getByRole("button", { name: `Open ${importedTitle}`, exact: true })
     .click();
+  await expect(page.locator(".set-member-list > li")).toHaveCount(6);
+  await editSharedWord(page, "glimpse");
+  const deleteWord = page.getByRole("button", {
+    name: "Delete shared word",
+    exact: true,
+  });
+  await deleteWord.click();
   const deletion = page.getByRole("dialog", { name: "Remove “glimpse”?" });
   await expect(deletion).toBeVisible();
-  await deletion.getByRole("button", { name: "Keep word" }).press("Escape");
+  await deletion
+    .getByRole("button", { name: "Keep word", exact: true })
+    .press("Escape");
   await expect(deletion).not.toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Delete glimpse", exact: true }),
-  ).toBeFocused();
-  await page
-    .getByRole("button", { name: "Delete glimpse", exact: true })
-    .click();
+  await expect(deleteWord).toBeFocused();
+  await deleteWord.click();
   await deletion
     .getByRole("button", { name: "Remove word", exact: true })
     .click();
-  await expect(page.locator(".word-card")).toHaveCount(5);
+  await expect(page.locator(".set-member-list > li")).toHaveCount(5);
   await page.screenshot({
     path: "test-artifacts/pippa-words-desktop.png",
     fullPage: true,
@@ -238,9 +246,7 @@ test("API guards, forged correctness, concurrent duplicates/conflicts, no-key li
   ).toBe(415);
   await post("preferences", { learning: "English", native: "Ukrainian" });
 });
-test("mobile navigation, manual entry, keyboard dialogs and speech typed fallback", async ({
-  page,
-}) => {
+test("mobile navigation, manual entry, keyboard dialogs", async ({ page }) => {
   await page.addInitScript(() => {
     for (const name of ["SpeechRecognition", "webkitSpeechRecognition"]) {
       Object.defineProperty(window, name, {
@@ -253,79 +259,21 @@ test("mobile navigation, manual entry, keyboard dialogs and speech typed fallbac
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await go(page, "Words");
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await page.getByRole("button", { name: "Add manually" }).click();
   await page.getByLabel("Word", { exact: true }).fill("art");
   await page.getByLabel("Translation", { exact: true }).fill("мистецтво");
   await page.getByRole("button", { name: "Save word", exact: true }).click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
+  await openSavedWords(page);
   await expect(
-    page.getByRole("heading", { name: "art", exact: true }),
+    page.locator(".set-member-list").getByText("art", { exact: true }),
   ).toBeVisible();
-  await go(page, "Speak");
-  await expect(
-    page.getByText("Microphone unavailable. Type your sentence instead.", {
-      exact: false,
-    }),
-  ).toBeVisible();
-  await page
-    .getByLabel("Practice word", { exact: false })
-    .selectOption({ label: "art" });
-  await page.getByLabel("Your sentence", { exact: false }).fill("A party.");
-  await page.getByRole("button", { name: "Check & save sentence" }).click();
-  await expect(page.locator(".error[role=alert]")).toContainText(
-    "at least two additional words",
-  );
-  await page.getByLabel("Your sentence", { exact: false }).fill("I enjoy art.");
-  await page.getByRole("button", { name: "Check & save sentence" }).click();
-  await expect(page.locator(".expression-result[role=status]")).toContainText(
-    "Sentence saved",
-  );
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
   await page.screenshot({ path: "test-artifacts/mobile.png", fullPage: true });
-});
-
-test("speech permission error is recoverable with typed fallback (mock browser service)", async ({
-  page,
-  request,
-}) => {
-  await request.post("/api/demo", { data: {}, headers: { Origin: origin } });
-  await page.addInitScript(() => {
-    class DeniedRecognition {
-      lang = "en-US";
-      onresult: unknown = null;
-      onerror: ((event: { error: string }) => void) | null = null;
-      onend: (() => void) | null = null;
-      start() {
-        queueMicrotask(() => this.onerror?.({ error: "not-allowed" }));
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {}
-    }
-    Object.defineProperty(window, "SpeechRecognition", {
-      value: DeniedRecognition,
-      configurable: true,
-    });
-  });
-  await page.goto("/");
-  await go(page, "Speak");
-  await page.getByRole("button", { name: "Use microphone" }).click();
-  await expect(page.locator(".error[role=alert]")).toContainText(
-    "Microphone permission was declined",
-  );
-  await page
-    .getByLabel("Your sentence", { exact: false })
-    .fill("I can still type a sentence.");
-  await expect(
-    page.getByRole("button", { name: "Check & save sentence" }),
-  ).toBeEnabled();
 });
 
 test("new expression and wardrobe routes reject forged authority, bad origins, stale words and concurrent replay", async ({
@@ -565,7 +513,7 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
     path: "test-artifacts/pippa-practice-mobile.png",
     fullPage: true,
   });
-  for (const tab of ["Words", "Speak", "Tutor", "Progress", "Practice"]) {
+  for (const tab of ["Words", "Tutor", "Progress", "Practice"]) {
     await go(page, tab);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -574,124 +522,6 @@ test("wardrobe persistence, keyboard review retry, held Enter, quiz focus and re
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
-  );
-});
-
-test("browser transcript edits become typed; exact lost-response retry and saved receipt survive refresh failure", async ({
-  page,
-  request,
-}) => {
-  await request.post("/api/demo", { data: {}, headers: { Origin: origin } });
-  await page.addInitScript(() => {
-    class MockRecognition {
-      lang = "en-US";
-      onresult: ((e: unknown) => void) | null = null;
-      onerror: unknown = null;
-      onend: (() => void) | null = null;
-      start() {
-        setTimeout(() => {
-          this.onresult?.({
-            results: [[{ transcript: "I nurture a small garden" }]],
-          });
-          this.onend?.();
-        }, 20);
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {}
-    }
-    Object.defineProperty(window, "SpeechRecognition", {
-      value: MockRecognition,
-      configurable: true,
-    });
-  });
-  await page.goto("/");
-  await go(page, "Speak");
-  await page
-    .getByLabel("Practice word", { exact: false })
-    .selectOption({ label: "nurture" });
-  await page.getByRole("button", { name: "Use microphone" }).click();
-  await expect(page.locator(".input-source")).toHaveText("Browser transcript");
-  const field = page.getByLabel("Your sentence", { exact: false });
-  await field.fill("I nurture a quiet garden");
-  await expect(page.locator(".input-source")).toHaveText("Typed practice");
-  const payloads: unknown[] = [];
-  await page.route("**/api/expression-answer", async (route) => {
-    payloads.push(route.request().postDataJSON());
-    if (payloads.length === 1) {
-      expect((await route.fetch()).status()).toBe(200);
-      await route.abort("failed");
-    } else await route.continue();
-  });
-  await page.getByRole("button", { name: "Check & save sentence" }).click();
-  await expect(
-    page.getByRole("button", { name: "Retry sentence", exact: true }),
-  ).toBeEnabled();
-  await expect(field).toHaveValue("I nurture a quiet garden");
-  await expect(
-    page.getByRole("button", { name: "Get fresh prompt" }),
-  ).toHaveCount(0);
-  await page.route("**/api/state", (route) =>
-    route.fulfill({
-      status: 503,
-      contentType: "text/html",
-      body: "unavailable",
-    }),
-  );
-  await page
-    .getByRole("button", { name: "Retry sentence", exact: true })
-    .click();
-  await expect(page.locator(".expression-result")).toContainText(
-    "Sentence saved",
-  );
-  expect(payloads).toHaveLength(2);
-  expect(payloads[0]).toEqual(payloads[1]);
-  expect((payloads[0] as { source: string }).source).toBe("typed");
-});
-
-test("one-word learner can recover expired expression prompt without losing same-meaning draft", async ({
-  page,
-  request,
-}) => {
-  const preferences = { learning: "French", native: "Polish" };
-  await request.post("/api/preferences", {
-    headers: { Origin: origin },
-    data: preferences,
-  });
-  await request.post("/api/save", {
-    headers: { Origin: origin },
-    data: {
-      words: [
-        { term: "art", translation: "sztuka", example: "", part: "noun" },
-      ],
-      source: "manual",
-      preferences,
-    },
-  });
-  await page.goto("/");
-  await go(page, "Speak");
-  await expect(
-    page.getByLabel("Practice word", { exact: false }).locator("option"),
-  ).toHaveCount(1);
-  const field = page.getByLabel("Your sentence", { exact: false });
-  await field.fill("I enjoy art");
-  let expire = true;
-  await page.route("**/api/expression-answer", async (route) => {
-    if (expire) {
-      expire = false;
-      await route.fulfill({
-        status: 400,
-        json: { error: "This prompt expired. Choose the word again." },
-      });
-    } else await route.continue();
-  });
-  await page.getByRole("button", { name: "Check & save sentence" }).click();
-  await page.getByRole("button", { name: "Get fresh prompt" }).click();
-  await expect(field).toHaveValue("I enjoy art");
-  await page.getByRole("button", { name: "Check & save sentence" }).click();
-  await expect(page.locator(".expression-result")).toContainText(
-    "Sentence saved",
   );
 });
 
@@ -757,7 +587,7 @@ test("language save blocks all learning until authoritative synchronization, inc
       lost ? "German" : "Spanish",
     );
     await expect(
-      page.getByRole("heading", { name: "Add a word to begin" }),
+      page.getByRole("heading", { name: "Create a set to begin" }),
     ).toBeVisible();
     await page.unroute("**/api/preferences");
   }

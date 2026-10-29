@@ -1,3 +1,4 @@
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import {
   test,
   expect,
@@ -11,7 +12,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 async function fixture(page: Page, request: APIRequestContext, live = true) {
@@ -51,8 +52,7 @@ async function fixture(page: Page, request: APIRequestContext, live = true) {
 async function add(page: Page) {
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
 }
 test.afterEach(async ({ request }) => {
   await request.post("/api/preferences", {
@@ -120,7 +120,7 @@ test("quiet preview shows fields only for unchanged rows and actionable exceptio
   });
   await page.route("**/api/save", async (r) => {
     saved.push(r.request().postDataJSON());
-    await r.fulfill({ json: { added: 1, duplicates: 0 } });
+    await r.continue();
   });
   await add(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
@@ -269,7 +269,7 @@ test("file limits/privacy stay in native details; provider cost is visible once 
     page.getByText("One file · up to 5 MB", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".import-card").getByText(/OpenAI/)).toHaveCount(1);
-  await expect(page.getByText(/No server key configured/)).toBeVisible();
+  await expect(page.getByText(/File import is unavailable/)).toBeVisible();
   await expect(details.getByText(/12,000 text characters/)).not.toBeVisible();
   await details.locator("summary").press("Enter");
   await expect(details.getByText(/12,000 text characters/)).toBeVisible();
@@ -331,8 +331,8 @@ test("saved example has one explicit paid consent and compact frozen/current lev
   });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Edit cílý", exact: true }).click();
+  await openSavedWords(page);
+  await editSharedWord(page, "cílý");
   const d = page.getByRole("dialog", { name: "Edit word", exact: true });
   await expect(d.getByText("Current level: C1", { exact: true })).toBeVisible();
   await expect(d.getByText(/OpenAI/)).toHaveCount(1);
@@ -389,7 +389,7 @@ test("saved example has one explicit paid consent and compact frozen/current lev
   expect(applies).toBe(0);
 });
 
-test("saved cards omit live/manual source badges and label only sample words without mutations", async ({
+test("set members show saved terms without repeated source badges or automatic provider work", async ({
   page,
   request,
 }) => {
@@ -409,18 +409,11 @@ test("saved cards omit live/manual source badges and label only sample words wit
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  const cards = page.locator(".word-card");
+  await openSavedWords(page);
+  const cards = page.locator(".set-member-list > li");
   await expect(cards).toHaveCount(3);
-  await expect(cards.nth(0).locator(".word-footer")).toHaveText(
-    /^\s*0 reviews\s*$/,
-  );
-  await expect(cards.nth(1).locator(".word-footer")).toHaveText(
-    /^\s*0 reviews\s*$/,
-  );
-  await expect(cards.nth(2).locator(".word-footer")).toHaveText(
-    /^\s*0 reviews\s*Sample word\s*$/,
-  );
+  for (const term of ["čilý", "laskavá", "skvělá"])
+    await expect(cards).toContainText([term]);
   await expect(
     cards.getByText(/AI assisted|Your word|Demo fixture/),
   ).toHaveCount(0);

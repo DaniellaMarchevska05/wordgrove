@@ -1,3 +1,4 @@
+import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import { test, expect, type Page } from "@playwright/test";
 import { prepareReviewedExtraction } from "../../lib/import-review";
 import { ImportFailure } from "../../lib/import-errors";
@@ -6,7 +7,7 @@ const nav = (page: Page, name: string) =>
   page
     .getByRole("navigation", { name: "Main navigation", exact: true })
     .getByRole("button", {
-      name: name === "Tutor" ? "Talk" : name,
+      name: name === "Tutor" ? "Talk" : name === "Words" ? "Sets" : name,
       exact: true,
     });
 test("unusable response keeps draft with no automatic retry; explicit import preserves valid rows and quarantines conflicting rows until manual selection", async ({
@@ -53,13 +54,12 @@ test("unusable response keeps draft with no automatic retry; explicit import pre
   });
   await page.route("**/api/save", async (r) => {
     saves.push(r.request().postDataJSON());
-    await r.fulfill({ json: { added: 1, duplicates: 0 } });
+    await r.continue();
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await nav(page, "Words").click();
-  await page.getByRole("button", { name: "All words", exact: true }).click();
-  await page.getByRole("button", { name: "Add words", exact: true }).click();
+  await openImport(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -115,9 +115,7 @@ test("unusable response keeps draft with no automatic retry; explicit import pre
   await page
     .getByRole("button", { name: "Save 1 selected word", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Words", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".set-detail")).toBeVisible();
   expect(saves).toHaveLength(1);
   expect(saves[0].words).toEqual([
     {

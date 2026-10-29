@@ -16,7 +16,6 @@ import Library from "./vocabulary-sets";
 import Practice from "./practice";
 import LessonPanel from "./set-lesson-panel";
 import TutorPanel from "./tutor-panel";
-import Speaking from "./speaking";
 import Settings from "./settings";
 import ProgressPanel from "./progress";
 import ProfileSwitcher, { type JourneyResult } from "./profile-switcher";
@@ -25,7 +24,7 @@ import { api, type AppState, type Preferences, type Tab } from "./types";
 
 const navigation = [
   { tab: "Review", label: "Practice", icon: BookOpen },
-  { tab: "Library", label: "Words", icon: LibraryBig },
+  { tab: "Library", label: "Sets", icon: LibraryBig },
   { tab: "Tutor", label: "Talk", icon: MessagesSquare },
   { tab: "Garden", label: "Progress", icon: ChartNoAxesColumn },
 ] as const;
@@ -284,8 +283,7 @@ export default function Wordgrove() {
               aria-current={
                 tab === destination ||
                 (destination === "Review" && practice) ||
-                (destination === "Library" && tab === "Import") ||
-                (destination === "Tutor" && tab === "Speaking")
+                (destination === "Library" && tab === "Import")
                   ? "page"
                   : undefined
               }
@@ -370,7 +368,6 @@ export default function Wordgrove() {
               {tab === "Library" && <Library {...props!} />}
               {tab === "Import" && <Importer {...props!} />}
               {tab === "Tutor" && <TutorPanel {...props!} />}
-              {tab === "Speaking" && <Speaking {...props!} />}
               {tab === "Settings" && <Settings {...props!} />}
             </div>
           )}

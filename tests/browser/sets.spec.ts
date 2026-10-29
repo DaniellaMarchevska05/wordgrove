@@ -549,6 +549,10 @@ test("Tutor blocks paid setup while complete-set context is pending/failed; retr
   page,
   request,
 }) => {
+  await page.route("**/api/state", async (route) => {
+    const state = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...state, liveConfigured: true } });
+  });
   const words = await fresh(request),
     view = (await (
       await request.post("/api/set-start", {

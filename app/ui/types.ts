@@ -48,7 +48,6 @@ export type Tab =
   | "Quiz"
   | "Lesson"
   | "Tutor"
-  | "Speaking"
   | "Settings";
 export type PanelProps = {
   state: AppState;
