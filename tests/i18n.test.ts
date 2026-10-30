@@ -111,3 +111,116 @@ test("device preference safely rejects corrupt values and bootstrap respects sup
   assert.equal(browserLocale(["zz", "uk-UA", "de-DE"]), "uk");
   assert.equal(browserLocale(["zz"]), "en");
 });
+
+test("context language phrases cover all49 pairs without changing nominative labels", async () => {
+  const { displayInLanguage } = await import("../lib/i18n/messages");
+  const canonical = [
+    "English",
+    "Ukrainian",
+    "Spanish",
+    "French",
+    "German",
+    "Polish",
+    "Czech",
+  ];
+  const expected = {
+    en: [
+      "in English",
+      "in Ukrainian",
+      "in Spanish",
+      "in French",
+      "in German",
+      "in Polish",
+      "in Czech",
+    ],
+    uk: [
+      "англійською",
+      "українською",
+      "іспанською",
+      "французькою",
+      "німецькою",
+      "польською",
+      "чеською",
+    ],
+    es: [
+      "en inglés",
+      "en ucraniano",
+      "en español",
+      "en francés",
+      "en alemán",
+      "en polaco",
+      "en checo",
+    ],
+    fr: [
+      "en anglais",
+      "en ukrainien",
+      "en espagnol",
+      "en français",
+      "en allemand",
+      "en polonais",
+      "en tchèque",
+    ],
+    de: [
+      "auf Englisch",
+      "auf Ukrainisch",
+      "auf Spanisch",
+      "auf Französisch",
+      "auf Deutsch",
+      "auf Polnisch",
+      "auf Tschechisch",
+    ],
+    pl: [
+      "po angielsku",
+      "po ukraińsku",
+      "po hiszpańsku",
+      "po francusku",
+      "po niemiecku",
+      "po polsku",
+      "po czesku",
+    ],
+    cs: [
+      "anglicky",
+      "ukrajinsky",
+      "španělsky",
+      "francouzsky",
+      "německy",
+      "polsky",
+      "česky",
+    ],
+  };
+  for (const locale of locales)
+    canonical.forEach((name, i) => {
+      const before = displayLanguage(locale, name);
+      assert.equal(displayInLanguage(locale, name), expected[locale][i]);
+      assert.equal(displayLanguage(locale, name), before);
+    });
+  assert.equal(displayLanguage("uk", "Ukrainian"), "Українська");
+  assert.equal(displayLanguage("uk", "English"), "Англійська");
+  for (const unknown of ["constructor", "toString", "Unknown"])
+    assert.equal(displayInLanguage("uk", unknown), unknown);
+  const inLanguage = displayInLanguage("uk", "Ukrainian");
+  assert.equal(
+    translate("uk", "practice.recallTranslation", { inLanguage }),
+    "Пригадайте переклад українською, по одному слову за раз.",
+  );
+  assert.equal(
+    translate("uk", "practice.recallMeaning", { inLanguage }),
+    "Пригадайте значення українською, по одному слову за раз.",
+  );
+  assert.equal(
+    translate("uk", "practice.meaningCue", { inLanguage }),
+    "Пригадайте збережене значення українською",
+  );
+  assert.equal(
+    translate("uk", "practice.translationCue", { inLanguage }),
+    "Перекладіть українською",
+  );
+  assert.equal(
+    translate("uk", "practice.typeIn", { inLanguage }),
+    "Введіть українською",
+  );
+  assert.equal(
+    translate("uk", "lesson.definitionLanguage", { inLanguage }),
+    "Визначення українською",
+  );
+});

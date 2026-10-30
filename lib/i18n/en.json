@@ -288,7 +288,7 @@
   "practice.sessionProgress": "Session progress",
   "practice.yourMeaning": "Your meaning",
   "practice.yourTranslation": "Your translation",
-  "practice.typeIn": "Type in {native}",
+  "practice.typeIn": "Type {inLanguage}",
   "practice.quizFeedback": "Quiz feedback",
   "practice.meaning_19cd7": "Meaning",
   "practice.translation_ac26a": "Translation",
@@ -598,8 +598,8 @@
     "one": "Ready to review {count} word?",
     "other": "Ready to review {count} words?"
   },
-  "practice.recallMeaning": "Recall the {language} meaning, one word at a time.",
-  "practice.recallTranslation": "Recall the {language} translation, one word at a time.",
+  "practice.recallMeaning": "Recall the meaning {inLanguage}, one word at a time.",
+  "practice.recallTranslation": "Recall the translation {inLanguage}, one word at a time.",
   "practice.quizMeaning": "Choose the meaning for each of your saved words.",
   "practice.quizTranslation": "Choose the translation for each of your saved words.",
   "practice.sessionCount": {
@@ -609,8 +609,8 @@
   "practice.score": "{correct} of {total} correct",
   "practice.xp": "{count} XP earned",
   "practice.position": "Word {position} of {total}",
-  "practice.meaningCue": "Recall the saved meaning in {language}",
-  "practice.translationCue": "Translate into {language}",
+  "practice.meaningCue": "Recall the saved meaning {inLanguage}",
+  "practice.translationCue": "Translate {inLanguage}",
   "practice.chooseMeaning": "Choose the meaning",
   "practice.chooseTranslation": "Choose the translation",
   "practice.ratingAgain": "Again",
@@ -927,5 +927,15 @@
   "diagnostic.1796da5fa8c3": "This set is empty. Add words before talking.",
   "diagnostic.71bfc8e1eb5a": "Talk supports sets of up to 20 words. Choose a smaller set.",
   "replyVoice.ineligible": "This reply is too long or empty for AI voice. Read it instead.",
-  "replyVoice.unsupportedReserved": "Saved voice request unavailable. No new charge will be made."
+  "replyVoice.unsupportedReserved": "Saved voice request unavailable. No new charge will be made.",
+  "languageIn.english": "in English",
+  "languageIn.ukrainian": "in Ukrainian",
+  "languageIn.spanish": "in Spanish",
+  "languageIn.french": "in French",
+  "languageIn.german": "in German",
+  "languageIn.polish": "in Polish",
+  "languageIn.czech": "in Czech",
+  "lesson.matchingDefinitionLanguage": "Matching uses definitions {inLanguage}. Translations appear in the opening list.",
+  "lesson.definitionLanguage": "Definition {inLanguage}",
+  "importer.languageLabels": "Learning language: {learning} · Meaning language: {native}"
 }

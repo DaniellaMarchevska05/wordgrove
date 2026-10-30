@@ -34,7 +34,7 @@ type Attempt = {
 export default function Practice(
   props: PanelProps & { kind: "review" | "quiz" },
 ) {
-  const { t, present, date, number, language } = useI18n();
+  const { t, present, date, number, language, inLanguage } = useI18n();
 
   const api = useProfileApi();
   const { state, refresh, notify, go, kind } = props;
@@ -315,7 +315,7 @@ export default function Practice(
                             state.preferences.native
                             ? "practice.recallMeaning"
                             : "practice.recallTranslation",
-                          { language: language(state.preferences.native) },
+                          { inLanguage: inLanguage(state.preferences.native) },
                         )
                       : t(
                           state.preferences.learning ===
@@ -428,7 +428,7 @@ export default function Practice(
                     state.preferences.learning === state.preferences.native
                       ? "practice.meaningCue"
                       : "practice.translationCue",
-                    { language: language(state.preferences.native) },
+                    { inLanguage: inLanguage(state.preferences.native) },
                   )}
                 </p>
                 <h2>{item.term}</h2>
@@ -523,7 +523,7 @@ export default function Practice(
                       }
                       onChange={(e) => setAnswer(e.target.value)}
                       placeholder={t("practice.typeIn", {
-                        native: language(state.preferences.native),
+                        inLanguage: inLanguage(state.preferences.native),
                       })}
                       aria-describedby={result ? "recall-result" : undefined}
                     />

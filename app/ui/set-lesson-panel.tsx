@@ -25,7 +25,7 @@ type Payload = {
   answer: SetAnswer;
 };
 export default function SetLessonPanel(props: PanelProps) {
-  const { t, present, date, number, language } = useI18n();
+  const { t, present, date, number, language, inLanguage } = useI18n();
 
   const api = useProfileApi();
   const { state, go } = props,
@@ -739,9 +739,9 @@ export default function SetLessonPanel(props: PanelProps) {
           </details>
           <div className="set-definitions">
             <p>
-              {t("lesson.matchingUses")}
-              {language(pair.learning)}
-              {t("lesson.definitionsTranslationsAppearInTheOpeningList")}
+              {t("lesson.matchingDefinitionLanguage", {
+                inLanguage: inLanguage(pair.learning),
+              })}
             </p>
             {definitionsLoading && (
               <p role="status">{t("lesson.checkingSavedDefinitions")}</p>
@@ -765,7 +765,9 @@ export default function SetLessonPanel(props: PanelProps) {
               .map((d) => (
                 <label key={d.wordId}>
                   {words.find((w) => w.id === d.wordId)?.term} ·{" "}
-                  {language(pair.learning)} {t("lesson.definition")}
+                  {t("lesson.definitionLanguage", {
+                    inLanguage: inLanguage(pair.learning),
+                  })}
                   <input
                     maxLength={180}
                     value={manual[d.wordId] || ""}

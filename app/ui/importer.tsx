@@ -530,10 +530,10 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
             </div>
           )}
           <div className="pair-note">
-            {t("importer.learning")}
-            <strong>{language(state.preferences.learning)}</strong>
-            {t("importer.translationsIn")}
-            <strong>{language(state.preferences.native)}</strong>
+            {t("importer.languageLabels", {
+              learning: language(state.preferences.learning),
+              native: language(state.preferences.native),
+            })}
           </div>
           {tab === "file" && (
             <>

@@ -127,6 +127,23 @@ export const languageMessage = (canonical: string): MessageRef | string => {
 export const displayLanguage = (locale: Locale, canonical: string): string =>
   presentMessage(locale, languageMessage(canonical));
 
+// Phrases for use inside complete instructional sentences; selector names stay nominative.
+const languageInKeys = {
+  English: "languageIn.english",
+  Ukrainian: "languageIn.ukrainian",
+  Spanish: "languageIn.spanish",
+  French: "languageIn.french",
+  German: "languageIn.german",
+  Polish: "languageIn.polish",
+  Czech: "languageIn.czech",
+} as const;
+export const inLanguageMessage = (canonical: string): MessageRef | string =>
+  Object.hasOwn(languageInKeys, canonical)
+    ? message(languageInKeys[canonical as keyof typeof languageInKeys])
+    : canonical;
+export const displayInLanguage = (locale: Locale, canonical: string): string =>
+  presentMessage(locale, inLanguageMessage(canonical));
+
 const lessonKindKeys: Record<string, MessageKey> = {
   translation: "lesson.kindTranslation",
   match: "lesson.kindMatch",

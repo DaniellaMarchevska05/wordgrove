@@ -27,6 +27,7 @@ import {
   formatDate,
   formatNumber,
   displayLanguage,
+  displayInLanguage,
 } from "@/lib/i18n/messages";
 import type { MessageArgs } from "@/lib/i18n/parameters";
 const changed = "wordgrove-interface-language-changed";
@@ -147,6 +148,7 @@ export function useI18n() {
       number: (value: number, options?: Intl.NumberFormatOptions) =>
         formatNumber(locale, value, options),
       language: (canonical: string) => displayLanguage(locale, canonical),
+      inLanguage: (canonical: string) => displayInLanguage(locale, canonical),
       locale,
     }),
     [locale],

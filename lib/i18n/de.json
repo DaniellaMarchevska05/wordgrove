@@ -376,13 +376,13 @@
   "practice.translation_ac26a": "Übersetzung",
   "practice.quizMeaning": "Wähle die Bedeutung für jedes gespeicherte Wort.",
   "practice.quizTranslation": "Wähle die Übersetzung für jedes gespeicherte Wort.",
-  "practice.meaningCue": "Rufe die gespeicherte Bedeutung auf {language} ab",
-  "practice.translationCue": "Übersetze ins {language}",
+  "practice.meaningCue": "Rufe die gespeicherte Bedeutung {inLanguage} ab",
+  "practice.translationCue": "Gib die Übersetzung {inLanguage} an",
   "practice.endSession": "Sitzung beenden ",
   "practice.sessionProgress": "Sitzungsfortschritt",
   "practice.yourMeaning": "Deine Bedeutung",
   "practice.yourTranslation": "Deine Übersetzung",
-  "practice.typeIn": "Eingabe auf {native}",
+  "practice.typeIn": "Schreibe {inLanguage}",
   "practice.correctSaved": " Richtig · gespeichert ",
   "practice.notQuiteSaved": "Nicht ganz · gespeichert ",
   "practice.nextReview": "Nächste Wiederholung",
@@ -639,8 +639,8 @@
     "one": "Bereit, {count} Wort zu wiederholen?",
     "other": "Bereit, {count} Wörter zu wiederholen?"
   },
-  "practice.recallMeaning": "Rufe die Bedeutung auf {language} ab, ein Wort nach dem anderen.",
-  "practice.recallTranslation": "Rufe die Übersetzung ins {language} ab, ein Wort nach dem anderen.",
+  "practice.recallMeaning": "Rufe die Bedeutung {inLanguage} ab, ein Wort nach dem anderen.",
+  "practice.recallTranslation": "Rufe die Übersetzung {inLanguage} ab, ein Wort nach dem anderen.",
   "practice.sessionCount": {
     "one": "{count} Wort in dieser Sitzung. Du kannst jederzeit aufhören.",
     "other": "{count} Wörter in dieser Sitzung. Du kannst jederzeit aufhören."
@@ -927,5 +927,15 @@
   "diagnostic.1796da5fa8c3": "Dieses Set ist leer. Füge Wörter hinzu, bevor du das Gespräch beginnst.",
   "diagnostic.71bfc8e1eb5a": "Gespräche unterstützen Sets mit bis zu 20 Wörtern. Wähle ein kleineres Set.",
   "replyVoice.ineligible": "Diese Antwort ist zu lang oder leer für die KI-Stimme. Lies sie stattdessen.",
-  "replyVoice.unsupportedReserved": "Die gespeicherte Sprachanfrage ist nicht verfügbar. Es entstehen keine neuen Kosten."
+  "replyVoice.unsupportedReserved": "Die gespeicherte Sprachanfrage ist nicht verfügbar. Es entstehen keine neuen Kosten.",
+  "languageIn.english": "auf Englisch",
+  "languageIn.ukrainian": "auf Ukrainisch",
+  "languageIn.spanish": "auf Spanisch",
+  "languageIn.french": "auf Französisch",
+  "languageIn.german": "auf Deutsch",
+  "languageIn.polish": "auf Polnisch",
+  "languageIn.czech": "auf Tschechisch",
+  "lesson.matchingDefinitionLanguage": "Die Zuordnung verwendet Definitionen {inLanguage}. Übersetzungen stehen in der Liste am Anfang.",
+  "lesson.definitionLanguage": "Definition {inLanguage}",
+  "importer.languageLabels": "Lernsprache: {learning} · Sprache der Bedeutungen: {native}"
 }
