@@ -1,10 +1,16 @@
-import { openImport, openSavedWords, editSharedWord } from "./set-paths";
+import {
+  createSetUI,
+  openImport,
+  openSavedWords,
+  editSharedWord,
+} from "./set-paths";
 import { automaticMeaningId } from "../../lib/manual-meaning-key";
 import {
   test,
   expect,
   type Page,
   type APIRequestContext,
+  type Locator,
 } from "@playwright/test";
 let headers = { Origin: "http://127.0.0.1:3101" };
 const nav = (page: Page, name: string) =>
@@ -1280,3 +1286,100 @@ test("explicit Read of resolved legacy uncertainty chains only the free v2 cache
     release();
   }
 });
+
+for (const consumer of ["importer", "set row"] as const)
+  test(`clearing chosen meaning in focused ${consumer} reopens cache without paid lookup`, async ({
+    page,
+    request,
+  }) => {
+    const s = await setup(page, request);
+    let posts = 0,
+      reads = 0,
+      cached: any = null;
+    const readIds: string[] = [];
+    let readGate: Promise<void> | null = null;
+    await page.route("**/api/manual-meaning?*", async (r) => {
+      reads++;
+      readIds.push(new URL(r.request().url()).searchParams.get("requestId")!);
+      if (readGate) await readGate;
+      return r.fulfill({ json: cached });
+    });
+    await page.route("**/api/manual-meaning", (r) => {
+      posts++;
+      const b = r.request().postDataJSON();
+      cached = view(s, b, {
+        suggestions: [
+          { term: b.term, meaning: "lively", hint: "" },
+          { term: b.term, meaning: "alert", hint: "" },
+        ],
+        note: "",
+      });
+      return r.fulfill({ json: cached });
+    });
+    let form: Locator;
+    if (consumer === "importer") form = await open(page);
+    else {
+      await page.goto("/");
+      await createSetUI(page);
+      form = page.locator(".set-editor-row").first();
+    }
+    const word = form.getByRole("textbox", { name: "Word", exact: true });
+    const meaning = form.getByRole("textbox", {
+      name: "Translation",
+      exact: true,
+    });
+    await word.fill("čilý");
+    await meaning.focus();
+    const choice = form.getByRole("button", {
+      name: "Use čilý: lively",
+      exact: true,
+    });
+    await choice.click();
+    await expect(meaning).toBeFocused();
+    await expect(meaning).toHaveValue("lively");
+    expect(posts).toBe(1);
+    const owner = cached.requestId;
+    const before = reads;
+    await meaning.fill("");
+    await expect(meaning).toBeFocused();
+    await expect(choice).toBeVisible();
+    expect(reads).toBeGreaterThan(before);
+    expect(posts).toBe(1);
+    expect(readIds.every((id) => id === owner)).toBe(true);
+    // An observed owner remains read-only even if a later cache read is missing.
+    await choice.click();
+    cached = null;
+    async function clearAndFinishRead(requestId: string) {
+      let release!: () => void;
+      readGate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const response = page.waitForResponse(
+        (r) =>
+          r.request().method() === "GET" &&
+          r.url().includes("/api/manual-meaning?") &&
+          new URL(r.url()).searchParams.get("requestId") === requestId,
+      );
+      await meaning.fill("");
+      await expect(
+        form.getByText("Looking up…", { exact: true }),
+      ).toBeVisible();
+      release();
+      await (await response).finished();
+      await expect(form.getByText("Looking up…", { exact: true })).toHaveCount(
+        0,
+      );
+      readGate = null;
+    }
+    await clearAndFinishRead(owner);
+    await expect(form.getByRole("button", { name: /^Use / })).toHaveCount(0);
+    expect(posts).toBe(1);
+    // Clearing a manually entered value on an unattempted word is also GET-only.
+    await word.fill("new-cache-miss");
+    await meaning.fill("manual");
+    await expect(meaning).toBeFocused();
+    await clearAndFinishRead(
+      await automaticMeaningId(s.profile.id, "new-cache-miss"),
+    );
+    expect(posts).toBe(1);
+  });

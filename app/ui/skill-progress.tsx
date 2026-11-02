@@ -1,13 +1,18 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import type { skillProgress } from "@/lib/lesson-store";
 import {} from "./types";
 type Rows = ReturnType<typeof skillProgress>;
 export default function SkillProgress() {
+  const { t, present, date, number } = useI18n();
+
   const api = useProfileApi();
   const [rows, setRows] = useState<Rows | null>(null),
-    [error, setError] = useState(""),
+    [error, setError] = useState<MessageValue>(""),
     [loading, setLoading] = useState(true);
   const generation = useRef(0),
     inFlight = useRef(false);
@@ -22,9 +27,7 @@ export default function SkillProgress() {
       if (request === generation.current) setRows(result);
     } catch {
       if (request === generation.current)
-        setError(
-          "Lesson skill history could not load. Your saved practice is safe.",
-        );
+        setError(message("skills.lessonSkillHistoryCouldNotLoadYour"));
     } finally {
       if (request === generation.current) setLoading(false);
       inFlight.current = false;
@@ -46,20 +49,20 @@ export default function SkillProgress() {
   }
   return (
     <section className="progress-section">
-      <h2>Lesson skills</h2>
+      <h2>{t("skills.lessonSkills")}</h2>
 
       {loading ? (
-        <p role="status">Loading lesson skills…</p>
+        <p role="status">{t("skills.loadingLessonSkills")}</p>
       ) : error ? (
         <div>
-          <p role="status">{error}</p>
+          <p role="status">{present(error)}</p>
           <button className="silver-secondary" onClick={() => void load()}>
-            Retry lesson skills
+            {t("skills.retryLessonSkills")}
           </button>
         </div>
       ) : rows?.length ? (
         <details className="progress-method">
-          <summary>View lesson skill history</summary>
+          <summary>{t("skills.viewLessonSkillHistory")}</summary>
           <ul className="lesson-skill-groups">
             {[...grouped.entries()].map(([key, group]) => (
               <li key={key}>
@@ -70,18 +73,18 @@ export default function SkillProgress() {
                       <span>
                         <strong>
                           {r.skill === "use"
-                            ? "Sentence use"
+                            ? t("skills.sentenceUse")
                             : r.skill === "recall"
-                              ? "Recall"
-                              : "Recognition"}
+                              ? t("skills.recall")
+                              : t("skills.recognition")}
                         </strong>{" "}
-                        · {r.successes} practice{" "}
-                        {r.successes === 1 ? "day" : "days"}
+                        · {t("skills.practiceCount", { count: r.successes })}
                         {r.failures
-                          ? ` · ${r.failures} earlier ${r.failures === 1 ? "mistake" : "mistakes"}`
+                          ? " · " +
+                            t("skills.mistakeCount", { count: r.failures })
                           : ""}
                       </span>
-                      <span>Next {new Date(r.due).toLocaleDateString()}</span>
+                      <span>{t("skills.nextDate", { date: date(r.due) })}</span>
                     </li>
                   ))}
                 </ul>
@@ -90,16 +93,11 @@ export default function SkillProgress() {
           </ul>
         </details>
       ) : (
-        <p>No individual-word lesson history yet.</p>
+        <p>{t("skills.noIndividualWordLessonHistoryYet")}</p>
       )}
       <details className="progress-method">
-        <summary>How lesson skill observations work</summary>
-        <p>
-          Reading, hints, sentence ordering and grammar exercises do not count
-          as independent recall. At most one practice day is recorded per word
-          and skill. These observations are not a fluency or grammar score and
-          never earn spaced-recall outfits.
-        </p>
+        <summary>{t("skills.howLessonSkillObservationsWork")}</summary>
+        <p>{t("skills.readingHintsSentenceOrderingAndGrammarExercises")}</p>
       </details>
     </section>
   );

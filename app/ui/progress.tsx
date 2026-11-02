@@ -1,19 +1,23 @@
 "use client";
+import { useI18n } from "./i18n/provider";
+
 import type { PanelProps } from "./types";
 import SkillProgress from "./skill-progress";
 import Pippa from "./pippa";
 import { ArrowRight } from "lucide-react";
 
 export default function ProgressPanel(props: PanelProps) {
+  const { t, present, date, number, language } = useI18n();
+
   const { progress, companion, preferences } = props.state;
   const weekAnswers = progress.activity.reduce(
     (total, day) => total + day.count,
     0,
   );
   const nextRecall = [
-    { id: "embroidery", name: "Embroidered scarf", target: 1 },
-    { id: "satchel", name: "Book satchel", target: 5 },
-    { id: "ribbon", name: "Ribbon bonnet", target: 15 },
+    { id: "embroidery", name: t("outfit.embroidery"), target: 1 },
+    { id: "satchel", name: t("outfit.satchel"), target: 5 },
+    { id: "ribbon", name: t("outfit.ribbon"), target: 15 },
   ].find(
     (reward) =>
       !companion.available.includes(
@@ -25,9 +29,9 @@ export default function ProgressPanel(props: PanelProps) {
   return (
     <section className="progress-page">
       <div className="page-heading">
-        <h1>Progress</h1>
+        <h1>{t("nav.progress")}</h1>
         <p>
-          {preferences.learning} → {preferences.native}
+          {language(preferences.learning)} → {language(preferences.native)}
         </p>
       </div>
       <div className="progress-layout">
@@ -44,14 +48,19 @@ export default function ProgressPanel(props: PanelProps) {
                 alt=""
               />
               <div>
-                <p className="reward-eyebrow">Pippa’s next outfit</p>
+                <p className="reward-eyebrow">
+                  {t("progress.pippaSNextOutfit")}
+                </p>
                 <h2 id="next-reward-title">{nextReward.name}</h2>
                 <p>
                   {Math.min(rewardCount, nextReward.target)} /{" "}
-                  {nextReward.target} spaced-recall words
+                  {nextReward.target}
+                  {t("progress.spacedRecallWords")}
                 </p>
                 <progress
-                  aria-label={`Progress toward ${nextReward.name}`}
+                  aria-label={t("progress.progressToward", {
+                    name: nextReward.name,
+                  })}
                   value={Math.min(rewardCount, nextReward.target)}
                   max={nextReward.target}
                 />
@@ -59,61 +68,56 @@ export default function ProgressPanel(props: PanelProps) {
                   className="silver-link"
                   onClick={() => props.go("Review")}
                 >
-                  Review due words
+                  {t("progress.reviewDueWords")}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               </div>
               <p className="reward-explanation">
-                Build recall over time with due typed reviews. Earned outfits
-                stay yours.
+                {t("progress.buildRecallOverTimeWithDueTyped")}
               </p>
             </section>
           ) : (
             <p className="reward-complete">
-              All spaced-recall outfits are yours to keep.
+              {t("progress.allSpacedRecallOutfitsAreYoursTo")}
             </p>
           )}
           <dl className="progress-summary">
             <div>
-              <dt>Saved words</dt>
+              <dt>{t("progress.savedWords")}</dt>
               <dd>{progress.total}</dd>
             </div>
             <div>
-              <dt>Ready to review</dt>
+              <dt>{t("progress.readyToReview")}</dt>
               <dd>{progress.due}</dd>
             </div>
             <div>
-              <dt>Reviews and quiz answers</dt>
+              <dt>{t("progress.reviewsAndQuizAnswers")}</dt>
               <dd>{progress.reviews}</dd>
             </div>
             <div>
-              <dt>Correct answers</dt>
+              <dt>{t("progress.correctAnswers")}</dt>
               <dd>
-                {progress.reviews ? `${progress.accuracy}%` : "No answers yet"}
+                {progress.reviews
+                  ? t("progress.text", { accuracy: progress.accuracy })
+                  : t("progress.noAnswersYet")}
               </dd>
             </div>
           </dl>
           <section className="progress-section">
-            <h2>Practice this week</h2>
-            <p>
-              {weekAnswers} {weekAnswers === 1 ? "answer" : "answers"} saved
-              this week.
-            </p>
+            <h2>{t("progress.practiceThisWeek")}</h2>
+            <p>{t("progress.weekCount", { count: weekAnswers })}</p>
             <details className="progress-method">
-              <summary>Daily activity</summary>
+              <summary>{t("progress.dailyActivity")}</summary>
               <ol className="activity-list">
                 {progress.activity.map((day) => (
                   <li key={day.date}>
                     <time dateTime={day.date}>
-                      {new Date(`${day.date}T12:00:00Z`).toLocaleDateString(
-                        [],
-                        {
-                          weekday: "short",
-                          month: "short",
-                          day: "numeric",
-                          timeZone: "UTC",
-                        },
-                      )}
+                      {date(`${day.date}T12:00:00Z`, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        timeZone: "UTC",
+                      })}
                     </time>
                     <span className="activity-track" aria-hidden="true">
                       <span
@@ -123,32 +127,29 @@ export default function ProgressPanel(props: PanelProps) {
                       />
                     </span>
                     <span>
-                      {day.count} {day.count === 1 ? "answer" : "answers"}
+                      {t("progress.answerCount", { count: day.count })}
                     </span>
                   </li>
                 ))}
               </ol>
               <p className="hint">
-                Saved practice events, using UTC dates. Missed days never remove
-                an outfit.
+                {t("progress.savedPracticeEventsUsingUtcDatesMissed")}
               </p>
             </details>
           </section>
           <section className="progress-section">
-            <h2>Spaced recall</h2>
+            <h2>{t("progress.spacedRecall")}</h2>
             <p>
               <strong>
-                {companion.established}{" "}
-                {companion.established === 1 ? "word has" : "words have"}{" "}
-                reached this milestone.
+                {t("progress.milestoneCount", { count: companion.established })}
               </strong>{" "}
-              This records recall over time, not fluency.
+              {t("progress.thisRecordsRecallOverTimeNotFluency")}
             </p>
             <ul className="milestone-list">
               {[
-                [1, "Embroidered scarf", "embroidery"],
-                [5, "Book satchel", "satchel"],
-                [15, "Ribbon bonnet", "ribbon"],
+                [1, t("outfit.embroidery"), "embroidery"],
+                [5, t("outfit.satchel"), "satchel"],
+                [15, t("outfit.ribbon"), "ribbon"],
               ].map(([n, name, id]) => (
                 <li key={n}>
                   <strong>{name}</strong>
@@ -156,29 +157,25 @@ export default function ProgressPanel(props: PanelProps) {
                     {companion.available.includes(
                       id as "embroidery" | "satchel" | "ribbon",
                     )
-                      ? "Earned · yours to keep"
-                      : `${Math.min(companion.established, Number(n))} / ${n} words`}
+                      ? t("progress.earnedYoursToKeep")
+                      : t("progress.words", {
+                          value1: Math.min(companion.established, Number(n)),
+                          n: n,
+                        })}
                   </span>
                 </li>
               ))}
             </ul>
             <details className="progress-method">
-              <summary>How spaced-recall outfits are earned</summary>{" "}
-              <p>
-                A word qualifies after three correct typed reviews on three
-                different UTC dates, spanning at least seven days. Each review
-                must be due. An incorrect answer or “Again” starts that word’s
-                unearned count over.
-              </p>
+              <summary>{t("progress.howSpacedRecallOutfitsAreEarned")}</summary>{" "}
+              <p>{t("progress.aWordQualifiesAfterThreeCorrectTyped")}</p>
               <p className="hint">
-                Quizzes, imported words, XP and interval length do not earn
-                these outfits. Meaning edits start fresh; an already earned word
-                can never be counted twice. Evidence starts with this version.
+                {t("progress.quizzesImportedWordsXpAndIntervalLength")}
               </p>
             </details>
             {companion.milestones.length > 0 && (
               <details>
-                <summary>Words that earned a milestone</summary>
+                <summary>{t("progress.wordsThatEarnedAMilestone")}</summary>
                 <ul className="earned-words">
                   {companion.milestones.map((w, i) => (
                     <li key={`${w.earned_at}:${i}`}>
@@ -192,10 +189,11 @@ export default function ProgressPanel(props: PanelProps) {
           </section>
           {companion.expressionDays > 0 && (
             <section className="progress-section">
-              <h2>Past sentence practice</h2>
+              <h2>{t("progress.pastSentencePractice")}</h2>
               <p>
-                {companion.expressionDays} UTC days recorded. Saved history and
-                earned outfits are kept.
+                {t("progress.expressionCount", {
+                  count: companion.expressionDays,
+                })}
               </p>
             </section>
           )}

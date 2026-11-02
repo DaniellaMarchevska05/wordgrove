@@ -1,4 +1,7 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { MeaningDraft } from "./manual-meaning";
 
@@ -30,11 +33,13 @@ export function useMeaningSuggestions() {
   );
 }
 export function MeaningSuggestionsSetting() {
+  const { t, present, date, number } = useI18n();
+
   const enabled = useMeaningSuggestions();
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageValue>("");
   return (
     <section className="card">
-      <h2>Meaning suggestions</h2>
+      <h2>{t("meaning.meaningSuggestions")}</h2>
       <label className="inline-label">
         <input
           type="checkbox"
@@ -45,20 +50,20 @@ export function MeaningSuggestionsSetting() {
               window.dispatchEvent(new Event(changed));
               setError("");
             } catch {
-              setError("This browser couldn’t save the setting.");
+              setError(
+                message("meaningSettings.thisBrowserCouldnTSaveTheSetting"),
+              );
             }
           }}
         />
-        Suggestions on
+        {t("meaningSettings.suggestionsOn")}
       </label>
       <p className="hint">
-        Entering an empty Meaning field for a Word can send that word to OpenAI.
-        API charges apply to new lookups; saved suggestions are reused. This
-        setting applies on this device.
+        {t("meaningSettings.enteringAnEmptyMeaningFieldForA")}
       </p>
       {error && (
         <p className="error" role="alert">
-          {error}
+          {present(error)}
         </p>
       )}
     </section>
@@ -125,7 +130,22 @@ export function useMeaningIntent() {
       update({ active: true, activity: nonce, intent: { ...draft, nonce } });
     },
     blurMeaning: () => update({ active: false, intent: null }),
-    editMeaning: () => update({ intent: null, activity: ++sequence.current }),
+    editMeaning: (draft: MeaningDraft) =>
+      update({
+        activity: ++sequence.current,
+        // An actual edit may reopen cached choices, but never grants paid intent.
+        intent: null,
+        active: Boolean(
+          meaningSuggestionsEnabled() &&
+          draft.meaningFocused &&
+          !live.current.composing &&
+          !draft.blocked &&
+          !draft.meaning.trim() &&
+          draft.term.trim() &&
+          draft.term.trim().normalize("NFC").length <= 100,
+        ),
+        wordActive: false,
+      }),
     compositionStart: () => update({ composing: true, intent: null }),
     compositionEnd: () => update({ composing: false }),
     invalidate,

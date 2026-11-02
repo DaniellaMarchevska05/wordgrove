@@ -8,6 +8,17 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:3101",
     channel: process.env.PLAYWRIGHT_CHANNEL || "chrome",
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://127.0.0.1:3101",
+          localStorage: [
+            { name: "wordgrove-interface-language-v1", value: "en" },
+          ],
+        },
+      ],
+    },
     trace: "retain-on-failure",
   },
   webServer: {

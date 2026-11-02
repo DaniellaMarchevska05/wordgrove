@@ -1,4 +1,7 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { createSet } from "./quick-add";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
@@ -22,6 +25,8 @@ type Payload = {
   answer: SetAnswer;
 };
 export default function SetLessonPanel(props: PanelProps) {
+  const { t, present, date, number, language, inLanguage } = useI18n();
+
   const api = useProfileApi();
   const { state, go } = props,
     pair = state.preferences;
@@ -84,7 +89,7 @@ export default function SetLessonPanel(props: PanelProps) {
     >([]),
     [manual, setManual] = useState<Record<string, string>>({}),
     [definitionsLoading, setDefinitionsLoading] = useState(true),
-    [definitionsError, setDefinitionsError] = useState("");
+    [definitionsError, setDefinitionsError] = useState<MessageValue>("");
   const [definitionRetry, setDefinitionRetry] = useState(0);
   const [batchRetrying, setBatchRetrying] = useState(false);
   const batchRetry = useRef<BatchPayload | null>(null);
@@ -93,10 +98,10 @@ export default function SetLessonPanel(props: PanelProps) {
     [loading, setLoading] = useState(true),
     [legacy, setLegacy] = useState(false),
     [hasLegacy, setHasLegacy] = useState(false);
-  const [savedError, setSavedError] = useState(""),
+  const [savedError, setSavedError] = useState<MessageValue>(""),
     [savedRetry, setSavedRetry] = useState(0);
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [error, setError] = useState<MessageValue>(""),
     [source, setSource] = useState<string | null>(null),
     [drafts, setDrafts] = useState<Record<string, string>>({}),
     [reflection, setReflection] = useState(""),
@@ -132,7 +137,7 @@ export default function SetLessonPanel(props: PanelProps) {
         if (active) setDefinitionPreview(d);
       })
       .catch((e) => {
-        if (active) setDefinitionsError(e.message);
+        if (active) setDefinitionsError(e);
       })
       .finally(() => {
         if (active) setDefinitionsLoading(false);
@@ -153,7 +158,7 @@ export default function SetLessonPanel(props: PanelProps) {
         }
       })
       .catch((e) => {
-        if (active) setSavedError(e.message);
+        if (active) setSavedError(e);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -215,7 +220,7 @@ export default function SetLessonPanel(props: PanelProps) {
             localStorage.removeItem(storageKey);
             if (differs)
               setError(
-                "Another submission was already saved; your changes were not submitted.",
+                message("lesson.anotherSubmissionWasAlreadySavedYourChanges"),
               );
           }
         }
@@ -301,7 +306,7 @@ export default function SetLessonPanel(props: PanelProps) {
       );
       setOpen(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
       const active = await api<SetView | null>("set-lesson").catch(() => null);
       if (active) {
         setLesson(active);
@@ -330,7 +335,7 @@ export default function SetLessonPanel(props: PanelProps) {
         setRetrying(false);
       } else if (action === "resume") setOpen(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -344,7 +349,7 @@ export default function SetLessonPanel(props: PanelProps) {
       setLesson(await api<SetView>("set-prepare", { lessonId: lesson.id }));
       setOpen(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -391,12 +396,12 @@ export default function SetLessonPanel(props: PanelProps) {
           setLesson(view);
           accept(receipt);
         } else {
-          setError((e as Error).message);
+          setError(e as Error);
           focusIntent.current = "retry";
           setRetrying(true);
         }
       } catch {
-        setError((e as Error).message);
+        setError(e as Error);
         focusIntent.current = "retry";
         setRetrying(true);
       }
@@ -495,17 +500,17 @@ export default function SetLessonPanel(props: PanelProps) {
           storeWorksheet({}, null);
           setLast(null);
           setError(
-            "Another submission was already saved; your changes were not submitted.",
+            message("lesson.anotherSubmissionWasAlreadySavedYourChanges"),
           );
           focusIntent.current = "retry";
         } else {
           setBatchRetrying(true);
-          setError((e as Error).message);
+          setError(e as Error);
           focusIntent.current = "retry";
         }
       } catch {
         setBatchRetrying(true);
-        setError((e as Error).message);
+        setError(e as Error);
         focusIntent.current = "retry";
       }
     } finally {
@@ -539,7 +544,7 @@ export default function SetLessonPanel(props: PanelProps) {
       advanceRetry.current = null;
       setRetrying(false);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
       setRetrying(true);
     } finally {
       pending.current = false;
@@ -554,10 +559,10 @@ export default function SetLessonPanel(props: PanelProps) {
       >
         {r
           ? r.correct === false
-            ? `↺ Review · ${r.expected}`
+            ? t("lesson.review", { expected: r.expected ?? "" })
             : r.correct
-              ? "✓ Correct"
-              : "Saved"
+              ? t("lesson.correct")
+              : t("lesson.saved")
           : " "}
       </span>
     );
@@ -569,7 +574,7 @@ export default function SetLessonPanel(props: PanelProps) {
     return (
       <>
         <button className="silver-link" onClick={() => setLegacy(false)}>
-          Back to vocabulary sets
+          {t("lesson.backToVocabularySets")}
         </button>
         <LegacyLesson {...props} />
       </>
@@ -580,73 +585,76 @@ export default function SetLessonPanel(props: PanelProps) {
       aria-labelledby="set-heading"
     >
       <header className="practice-heading">
-        <h1 id="set-heading">Practice</h1>
+        <h1 id="set-heading">{t("nav.practice")}</h1>
         <p>
-          {pair.learning} → {pair.native}
+          {language(pair.learning)} → {language(pair.native)}
         </p>
       </header>
       <div className="practice-mode-row">
-        <nav className="practice-modes" aria-label="Practice mode">
-          <button onClick={() => go("Review")}>Review</button>
-          <button onClick={() => go("Quiz")}>Quiz</button>
-          <button aria-current="page">Lesson</button>
+        <nav
+          className="practice-modes"
+          aria-label={t("legacyLesson.practiceMode")}
+        >
+          <button onClick={() => go("Review")}>
+            {t("legacyLesson.review")}
+          </button>
+          <button onClick={() => go("Quiz")}>{t("legacyLesson.quiz")}</button>
+          <button aria-current="page">{t("legacyLesson.lesson")}</button>
         </nav>
       </div>
       {hasLegacy && !open && (
         <p className="set-legacy">
           <button className="silver-link" onClick={() => setLegacy(true)}>
-            Resume earlier saved lesson
+            {t("lesson.resumeEarlierSavedLesson")}
           </button>{" "}
-          · original progress preserved
+          {t("lesson.originalProgressPreserved")}
         </p>
       )}
       {lesson && lesson.matchingContract !== "definitions-v1" && (
         <div className="set-legacy" role="note">
           <p>
-            {lesson.matchingLabel}. These saved questions and first answers are
-            unchanged.
+            {lesson.matchingLabel}
+            {t("lesson.theseSavedQuestionsAndFirstAnswersAre")}
           </p>
           <button
             className="silver-link"
             disabled={busy}
             onClick={() => void control("abandon")}
           >
-            Start a new definition lesson
+            {t("lesson.startANewDefinitionLesson")}
           </button>
         </div>
       )}
       {loading ? (
-        <p role="status">Loading your set…</p>
+        <p role="status">{t("lesson.loadingYourSet")}</p>
       ) : savedError ? (
         <div>
-          <h2>Saved lesson status could not load</h2>
-          <p role="alert">{savedError}</p>
+          <h2>{t("lesson.savedLessonStatusCouldNotLoad")}</h2>
+          <p role="alert">{present(savedError)}</p>
           <button
             className="silver-primary"
             onClick={() => setSavedRetry((v) => v + 1)}
           >
-            Retry saved lesson
+            {t("lesson.retrySavedLesson")}
           </button>
         </div>
       ) : !lesson ? (
         <div className="set-selection">
-          <h2>Learn a vocabulary set</h2>
-          <p>Match definitions, fill a worksheet, then read and discuss.</p>
+          <h2>{t("lesson.learnAVocabularySet")}</h2>
+          <p>{t("lesson.matchDefinitionsFillAWorksheetThenRead")}</p>
           {handoffMissing && (
-            <p role="alert">
-              A selected word is no longer available. Your selection has not
-              been reduced; return to the set and review it.
-            </p>
+            <p role="alert">{t("lesson.aSelectedWordIsNoLongerAvailable")}</p>
           )}
           {selectionWords.length > 20 && (
-            <p>
-              Choose up to twenty words. No smaller subset will be picked for
-              you.
-            </p>
+            <p>{t("lesson.chooseUpToTwentyWordsNoSmaller")}</p>
           )}
           <details className="lesson-word-options" open={!handoff}>
-            <summary>Selected words ({selected.length}/20)</summary>
-            <p className="hint">Selection order is saved with this lesson.</p>
+            <summary>
+              {t("lesson.selectedCount", { count: selected.length })}
+            </summary>
+            <p className="hint">
+              {t("lesson.selectionOrderIsSavedWithThisLesson")}
+            </p>
             <div className="set-select-list">
               {selectionWords.map((w) => (
                 <label key={w.id}>
@@ -668,7 +676,11 @@ export default function SetLessonPanel(props: PanelProps) {
                     }
                   />
                   <span>
-                    <b>{w.term}</b>
+                    <b>
+                      {"unavailable" in w && w.unavailable
+                        ? t("lesson.wordUnavailable")
+                        : w.term}
+                    </b>
                     <span>{w.translation}</span>
                   </span>
                 </label>
@@ -680,35 +692,33 @@ export default function SetLessonPanel(props: PanelProps) {
               className="silver-primary"
               onClick={() => createSet({ state, go })}
             >
-              Create set
+              {t("importer.createSet")}
             </button>
           )}
           <details className="settings-details">
-            <summary>Options</summary>
+            <summary>{t("legacyLesson.options")}</summary>
             <label>
-              Content
+              {t("lesson.content")}
               <select
                 value={mode}
                 disabled={busy}
                 onChange={(e) => setMode(e.target.value as "free" | "live")}
               >
-                <option value="free">Saved content</option>
+                <option value="free">{t("legacyLesson.savedContent")}</option>
                 <option value="live" disabled={!state.liveConfigured}>
-                  AI content
+                  {t("legacyLesson.aiContent")}
                 </option>
               </select>
             </label>
           </details>
           {mode === "live" && (
             <p className="hint">
-              Start lesson sends the selected words to OpenAI to prepare
-              content. API charges apply.
+              {t("lesson.startLessonSendsTheSelectedWordsTo")}
             </p>
           )}
           {!state.liveConfigured && (
             <p className="hint">
-              AI content is unavailable. Use saved content or configure AI in
-              Settings.
+              {t("legacyLesson.aiContentIsUnavailableUseSavedContent")}
             </p>
           )}
           <details
@@ -716,9 +726,9 @@ export default function SetLessonPanel(props: PanelProps) {
             open={nameOpen}
             onToggle={(event) => setNameOpen(event.currentTarget.open)}
           >
-            <summary>Name this lesson (optional)</summary>
+            <summary>{t("lesson.nameThisLessonOptional")}</summary>
             <label>
-              Lesson name (optional)
+              {t("lesson.lessonNameOptional")}
               <input
                 maxLength={80}
                 value={name}
@@ -729,21 +739,22 @@ export default function SetLessonPanel(props: PanelProps) {
           </details>
           <div className="set-definitions">
             <p>
-              Matching uses {pair.learning} definitions. Translations appear in
-              the opening list.
+              {t("lesson.matchingDefinitionLanguage", {
+                inLanguage: inLanguage(pair.learning),
+              })}
             </p>
             {definitionsLoading && (
-              <p role="status">Checking saved definitions…</p>
+              <p role="status">{t("lesson.checkingSavedDefinitions")}</p>
             )}
             {definitionsError && (
               <div>
-                <p role="alert">{definitionsError}</p>
+                <p role="alert">{present(definitionsError)}</p>
                 <button
                   className="silver-secondary"
                   disabled={definitionsLoading || busy}
                   onClick={() => setDefinitionRetry((v) => v + 1)}
                 >
-                  Retry definitions
+                  {t("lesson.retryDefinitions")}
                 </button>
               </div>
             )}
@@ -753,8 +764,10 @@ export default function SetLessonPanel(props: PanelProps) {
               )
               .map((d) => (
                 <label key={d.wordId}>
-                  {words.find((w) => w.id === d.wordId)?.term} · {pair.learning}{" "}
-                  definition
+                  {words.find((w) => w.id === d.wordId)?.term} ·{" "}
+                  {t("lesson.definitionLanguage", {
+                    inLanguage: inLanguage(pair.learning),
+                  })}
                   <input
                     maxLength={180}
                     value={manual[d.wordId] || ""}
@@ -768,11 +781,7 @@ export default function SetLessonPanel(props: PanelProps) {
               ))}
             {mode === "free" &&
               definitionPreview.some((d) => !d.definition) && (
-                <p>
-                  Supply a short definition without the answer word, or choose
-                  AI content. Manual and model definitions are not
-                  dictionary-verified.
-                </p>
+                <p>{t("lesson.supplyAShortDefinitionWithoutTheAnswer")}</p>
               )}
           </div>
           <button
@@ -791,15 +800,32 @@ export default function SetLessonPanel(props: PanelProps) {
             onClick={() => void start()}
             onKeyDown={key}
           >
-            {busy ? "Preparing…" : `Start ${selected.length}-word lesson`}
+            {busy
+              ? t("legacyLesson.preparing")
+              : t("lesson.startWordLesson", { length: selected.length })}
           </button>
         </div>
       ) : !open ? (
         <div className="set-saved">
-          <h2>{lesson.name || "Your saved vocabulary set"}</h2>
+          <h2>{lesson.name || t("lesson.savedTitle")}</h2>
           <p>
-            {lesson.targets.length} words · stage{" "}
-            {Math.min(lesson.cursor + 1, 6)} of 6 · {lesson.status}
+            {t("lesson.stageSummary", {
+              count: lesson.targets.length,
+              stage: Math.min(lesson.cursor + 1, 6),
+            })}{" "}
+            ·
+            {present(
+              (
+                {
+                  active: message("lesson.statusActive"),
+                  paused: message("lesson.statusPaused"),
+                  complete: message("lesson.statusComplete"),
+                  unknown: message("lesson.statusUnknown"),
+                  abandoned: message("lesson.statusAbandoned"),
+                  preparing: message("lesson.statusPreparing"),
+                } as Record<string, MessageValue>
+              )[lesson.status] ?? message("lesson.statusUnknown"),
+            )}
           </p>
           <button
             className="silver-primary"
@@ -809,23 +835,28 @@ export default function SetLessonPanel(props: PanelProps) {
               else setOpen(true);
             }}
           >
-            Resume this set
+            {t("lesson.resumeThisSet")}
           </button>
           <button
             className="silver-link"
             disabled={busy}
             onClick={() => void control("abandon")}
           >
-            Abandon this set
+            {t("lesson.abandonThisSet")}
           </button>
         </div>
       ) : (
         <>
           <div className="lesson-status">
             <span>
-              {lesson.mode === "free" ? "Saved content" : "AI content"} ·{" "}
-              {lesson.targets.length} words · stage{" "}
-              {Math.min(lesson.cursor + 1, 6)}/6
+              {lesson.mode === "free"
+                ? t("legacyLesson.savedContent")
+                : t("legacyLesson.aiContent_15406")}{" "}
+              ·{" "}
+              {t("lesson.stageSummary", {
+                count: lesson.targets.length,
+                stage: Math.min(lesson.cursor + 1, 6),
+              })}
             </span>
             {lesson.status === "active" && (
               <button
@@ -833,37 +864,34 @@ export default function SetLessonPanel(props: PanelProps) {
                 disabled={locked}
                 onClick={() => void control("pause")}
               >
-                Pause
+                {t("legacyLesson.pause")}
               </button>
             )}
           </div>
           {lesson.stale ? (
             <>
-              <h2>A word in this set changed</h2>
-              <p>
-                Your saved first answers remain in history. Start a fresh set
-                with the current words.
-              </p>
+              <h2>{t("lesson.aWordInThisSetChanged")}</h2>
+              <p>{t("lesson.yourSavedFirstAnswersRemainInHistory")}</p>
               <button
                 className="silver-primary"
                 onClick={() => void control("abandon")}
               >
-                Abandon and choose again
+                {t("lesson.abandonAndChooseAgain")}
               </button>
             </>
           ) : lesson.status === "paused" ? (
             <>
-              <h2>Your whole set is saved</h2>
+              <h2>{t("lesson.yourWholeSetIsSaved")}</h2>
               <button
                 className="silver-primary"
                 onClick={() => void control("resume")}
               >
-                Resume this set
+                {t("lesson.resumeThisSet")}
               </button>
             </>
           ) : ["failed", "abandoned"].includes(lesson.status) ? (
             <>
-              <h2>This set was not prepared</h2>
+              <h2>{t("lesson.thisSetWasNotPrepared")}</h2>
               <button
                 className="silver-primary"
                 onClick={() => {
@@ -873,24 +901,24 @@ export default function SetLessonPanel(props: PanelProps) {
                   request.current = null;
                 }}
               >
-                New lesson
+                {t("legacyLesson.newLesson")}
               </button>
             </>
           ) : ["generating", "unknown"].includes(lesson.status) ? (
             <>
               <h2>
                 {lesson.status === "unknown"
-                  ? "Preparation not confirmed"
-                  : "Set preparation saved"}
+                  ? t("legacyLesson.preparationNotConfirmed")
+                  : t("lesson.setPreparationSaved")}
               </h2>
-              <p>Sent requests are never automatically billed again.</p>
+              <p>{t("lesson.sentRequestsAreNeverAutomaticallyBilledAgain")}</p>
               {lesson.preparation === "resume" && (
                 <button
                   className="silver-primary"
                   disabled={busy}
                   onClick={() => void prepare()}
                 >
-                  Resume preparation
+                  {t("legacyLesson.resumePreparation")}
                 </button>
               )}
               <button
@@ -898,7 +926,7 @@ export default function SetLessonPanel(props: PanelProps) {
                 disabled={busy}
                 onClick={() => void control("read")}
               >
-                Read saved status
+                {t("legacyLesson.readSavedStatus")}
               </button>
               <button
                 className="silver-link"
@@ -906,18 +934,19 @@ export default function SetLessonPanel(props: PanelProps) {
                 onClick={() => void control("abandon")}
               >
                 {lesson.preparation === "resume"
-                  ? "Cancel preparation"
-                  : "Abandon this set"}
+                  ? t("lesson.cancelPreparation")
+                  : t("lesson.abandonThisSet_0e867")}
               </button>
             </>
           ) : lesson.status === "complete" ? (
             <>
-              <h2>Set complete</h2>
+              <h2>{t("lesson.setComplete")}</h2>
               <p>
-                {lesson.receipts.filter((r) => r.correct).length} first answers
-                correct ·{" "}
-                {lesson.receipts.filter((r) => r.correct === false).length} to
-                revisit. Corrections never rewrite first answers.
+                {t("lesson.firstScore", {
+                  correct: lesson.receipts.filter((r) => r.correct).length,
+                  revisit: lesson.receipts.filter((r) => r.correct === false)
+                    .length,
+                })}
               </p>
               <button
                 className="silver-primary"
@@ -933,7 +962,7 @@ export default function SetLessonPanel(props: PanelProps) {
                   go("Tutor");
                 }}
               >
-                Discuss this set with Tutor
+                {t("lesson.discussThisSetWithTutor")}
               </button>
               <button
                 className="silver-link"
@@ -944,7 +973,7 @@ export default function SetLessonPanel(props: PanelProps) {
                   request.current = null;
                 }}
               >
-                Choose another set
+                {t("lesson.chooseAnotherSet")}
               </button>
             </>
           ) : (
@@ -958,23 +987,30 @@ export default function SetLessonPanel(props: PanelProps) {
                   </h2>
                   {board && (
                     <p aria-live="polite">
-                      {completed}/{stage.items.length} saved
+                      {t("lesson.savedScore", {
+                        completed,
+                        total: stage.items.length,
+                      })}
                     </p>
                   )}
                 </div>
                 {stage.kind === "overview" && (
                   <>
                     <p>
-                      Read every word and its{" "}
+                      {t("lesson.readEveryWordAndIts")}{" "}
                       {pair.learning === pair.native
-                        ? "meaning"
-                        : "translation"}
-                      . All exercises in this lesson are supported practice.
+                        ? t("practice.meaning")
+                        : t("practice.translation")}
+                      {t("lesson.allExercisesInThisLessonAreSupported")}
                     </p>
                     <ol className="set-overview">
                       {lesson.targets.map((w) => (
                         <li key={w.id}>
-                          <b>{w.term}</b>
+                          <b>
+                            {"unavailable" in w && w.unavailable
+                              ? t("lesson.wordUnavailable")
+                              : w.term}
+                          </b>
                           <span>{w.translation}</span>
                         </li>
                       ))}
@@ -983,12 +1019,9 @@ export default function SetLessonPanel(props: PanelProps) {
                 )}
                 {stage.kind === "match" && (
                   <>
-                    <p>
-                      Choose a word on the left, then its definition on the
-                      right. First answers save immediately.
-                    </p>
+                    <p>{t("lesson.chooseAWordOnTheLeftThen")}</p>
                     <div className="set-match-board">
-                      <div aria-label="Words">
+                      <div aria-label={t("lesson.words")}>
                         {stage.items.map((i, index) => {
                           const receipt = saved(i.id);
                           return (
@@ -1019,9 +1052,9 @@ export default function SetLessonPanel(props: PanelProps) {
                                 <span
                                   aria-label={
                                     receipt?.correct === false
-                                      ? "Review this word"
+                                      ? t("lesson.reviewThisWord")
                                       : receipt
-                                        ? "Correct"
+                                        ? t("lesson.correct_48e09")
                                         : undefined
                                   }
                                 >
@@ -1032,7 +1065,7 @@ export default function SetLessonPanel(props: PanelProps) {
                           );
                         })}
                       </div>
-                      <div aria-label="Meanings">
+                      <div aria-label={t("lesson.meanings")}>
                         {stage.choices.map((c) => {
                           const links = stage.items.flatMap((item, index) => {
                             const r = saved(item.id);
@@ -1056,7 +1089,9 @@ export default function SetLessonPanel(props: PanelProps) {
                                 className={`set-meaning ${links.length ? "is-paired" : ""}`}
                                 title={
                                   links.length
-                                    ? `Paired with word ${links.join(", ")}`
+                                    ? t("lesson.pairedWithWord", {
+                                        value1: links.join(", "),
+                                      })
                                     : undefined
                                 }
                                 disabled={locked || !source}
@@ -1086,18 +1121,26 @@ export default function SetLessonPanel(props: PanelProps) {
                     </div>
                     <p className="set-match-message" role="status">
                       {last
-                        ? `${lesson.targets.find((w) => w.id === last.wordId)?.term}: ${last.correct ? "✓ Correct, saved" : `↺ Review · ${last.expected}. Your first answer remains saved.`}`
-                        : "Paired meanings show the matching word number."}
+                        ? last.correct
+                          ? t("lesson.correctForWord", {
+                              term:
+                                lesson.targets.find((w) => w.id === last.wordId)
+                                  ?.term ?? "",
+                            })
+                          : t("lesson.reviewForWord", {
+                              term:
+                                lesson.targets.find((w) => w.id === last.wordId)
+                                  ?.term ?? "",
+                              expected: last.expected ?? "",
+                            })
+                        : t("lesson.pairedMeaningsShowTheMatchingWordNumber")}
                     </p>
                   </>
                 )}
                 {stage.kind === "gap" && (
                   <>
-                    <p>
-                      Complete every row. Use the shared word bank; some rows
-                      use a sentence form of the word.
-                    </p>
-                    <div className="set-bank" aria-label="Word bank">
+                    <p>{t("lesson.completeEveryRowUseTheSharedWord")}</p>
+                    <div className="set-bank" aria-label={t("lesson.wordBank")}>
                       {stage.choices.map((c) => (
                         <span key={c.id}>{c.label}</span>
                       ))}
@@ -1113,8 +1156,8 @@ export default function SetLessonPanel(props: PanelProps) {
                                 {" "}
                                 ·{" "}
                                 {i.definitionFallback
-                                  ? "definition cue"
-                                  : "translation practice"}
+                                  ? t("lesson.definitionCue")
+                                  : t("lesson.translationPractice")}
                               </span>
                             )}
                           </label>
@@ -1189,25 +1232,26 @@ export default function SetLessonPanel(props: PanelProps) {
                           if (e.detail <= 1) void checkWorksheet();
                         }}
                       >
-                        {batchRetrying ? "Retry same answers" : "Check answers"}
+                        {batchRetrying
+                          ? t("lesson.retrySameAnswers")
+                          : t("lesson.checkAnswers")}
                       </button>
                     )}
                     {ready && (
                       <p role="status">
-                        Worksheet checked.{" "}
-                        {stage.items.filter((i) => saved(i.id)?.correct).length}
-                        /{stage.items.length} correct. Your first answers are
-                        saved.
+                        {t("lesson.worksheetScore", {
+                          correct: stage.items.filter(
+                            (i) => saved(i.id)?.correct,
+                          ).length,
+                          total: stage.items.length,
+                        })}
                       </p>
                     )}
                   </>
                 )}
                 {stage.kind === "sort" && (
                   <>
-                    <p>
-                      Choose a word, then place it in a word-class column.
-                      “Other / unspecified” is used when a class isn’t known.
-                    </p>
+                    <p>{t("lesson.chooseAWordThenPlaceItIn")}</p>
                     <div className="set-bank">
                       {stage.items.map((i) => (
                         <button
@@ -1280,12 +1324,14 @@ export default function SetLessonPanel(props: PanelProps) {
                       disabled={!voice.available}
                       onClick={() => voice.speak(stage.text)}
                     >
-                      Listen to the whole set
+                      {t("lesson.listenToTheWholeSet")}
                     </button>
                     {!voice.available && (
-                      <p>No matching browser voice. Read along instead.</p>
+                      <p>
+                        {t("lesson.noMatchingBrowserVoiceReadAlongInstead")}
+                      </p>
                     )}
-                    {voice.note && <p role="status">{voice.note}</p>}
+                    {voice.note && <p role="status">{present(voice.note)}</p>}
                   </>
                 )}
                 {stage.kind === "discussion" && (
@@ -1297,7 +1343,7 @@ export default function SetLessonPanel(props: PanelProps) {
                     </div>
                     <p className="lesson-reading">{stage.items[0].prompt}</p>
                     <label>
-                      Your reflection (optional)
+                      {t("lesson.yourReflectionOptional")}
                       <textarea
                         maxLength={2000}
                         value={reflection}
@@ -1305,10 +1351,7 @@ export default function SetLessonPanel(props: PanelProps) {
                         onChange={(e) => setReflection(e.target.value)}
                       />
                     </label>
-                    <p>
-                      Write here or continue this set with Tutor after
-                      finishing. Speech and grammar advice remain optional.
-                    </p>
+                    <p>{t("lesson.writeHereOrContinueThisSetWith")}</p>
                   </>
                 )}
                 {retrying && retry.current && (
@@ -1322,7 +1365,7 @@ export default function SetLessonPanel(props: PanelProps) {
                         void submit(retry.current.itemId, retry.current.answer);
                     }}
                   >
-                    Retry same answer
+                    {t("legacyLesson.retrySameAnswer")}
                   </button>
                 )}
                 <div className="set-stage-action">
@@ -1345,17 +1388,26 @@ export default function SetLessonPanel(props: PanelProps) {
                     }}
                   >
                     {advanceRetry.current
-                      ? "Retry stage continuation"
+                      ? t("lesson.retryStageContinuation")
                       : stage.kind === "discussion"
-                        ? "Finish set"
-                        : "Continue"}
+                        ? t("lesson.finishSet")
+                        : t("legacyLesson.continue_2e026")}
                   </button>
                 </div>
                 <div className="sr-only" role="status">
                   {last?.itemId.endsWith(":worksheet")
-                    ? "Worksheet checked, answers saved"
+                    ? t("lesson.worksheetCheckedAnswersSaved")
                     : last
-                      ? `${lesson.targets.find((w) => w.id === last.wordId)?.term || ""}: ${last.correct ? "correct, saved" : "saved, review the correction"}`
+                      ? t(
+                          last.correct
+                            ? "lesson.correctForWord"
+                            : "lesson.correctionForWord",
+                          {
+                            term:
+                              lesson.targets.find((w) => w.id === last.wordId)
+                                ?.term ?? "",
+                          },
+                        )
                       : ""}
                 </div>
                 <Pippa
@@ -1376,7 +1428,7 @@ export default function SetLessonPanel(props: PanelProps) {
       )}
       {error && (
         <p className="error-text" role="alert">
-          {error}
+          {present(error)}
         </p>
       )}
     </section>

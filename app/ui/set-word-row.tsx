@@ -1,4 +1,6 @@
 "use client";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { useWordDictation, WordMic } from "./word-dictation";
 import ManualMeaning, { type MeaningDraft } from "./manual-meaning";
@@ -26,6 +28,8 @@ export default function SetWordRow({
   register: (id: string, active: (() => boolean) | null) => void;
   onActivity: () => void;
 }) {
+  const { t, present, date, number } = useI18n();
+
   const suggestions = useMeaningIntent();
   const field = useRef<HTMLInputElement>(null),
     meaning = useRef<HTMLInputElement>(null),
@@ -89,9 +93,12 @@ export default function SetWordRow({
       disabled={locked}
       {...speech.guards}
     >
-      <legend>Word {index + 1}</legend>
+      <legend>
+        {t("importer.word_51f06")}
+        {index + 1}
+      </legend>
       <div className="word-entry">
-        <label htmlFor={`${id}-word`}>Word</label>
+        <label htmlFor={`${id}-word`}>{t("importer.word")}</label>
         <div className="word-input-row">
           <input
             id={`${id}-word`}
@@ -112,14 +119,14 @@ export default function SetWordRow({
         </div>
       </div>
       <label>
-        {meaningLabel(props.state.preferences)}
+        {present(meaningLabel(props.state.preferences))}
         <input
           ref={meaning}
           maxLength={200}
           value={row.translation}
           onChange={(e) => {
-            suggestions.editMeaning();
             update("translation", e.target.value);
+            suggestions.editMeaning(draft());
           }}
           onFocus={() => suggestions.focusMeaning(draft())}
           onBlur={suggestions.blurMeaning}
@@ -129,8 +136,9 @@ export default function SetWordRow({
       </label>
       {existing && (
         <p className="hint">
-          Existing word reused: {existing.term} — {existing.translation}. Its
-          saved fields stay unchanged.
+          {t("importer.existingWordReused")}
+          {existing.term} — {existing.translation}
+          {t("setRow.itsSavedFieldsStayUnchanged")}
         </p>
       )}
       <ManualMeaning
@@ -169,16 +177,18 @@ export default function SetWordRow({
       />
       {(speech.listening || speech.finalizing) && (
         <p className="hint" role="status">
-          {speech.finalizing ? "Finishing dictation…" : "Listening…"}
+          {speech.finalizing
+            ? t("importer.finishingDictation")
+            : t("importer.listening")}
         </p>
       )}
       {speech.error && (
         <p className="hint" role="status">
-          {speech.error}
+          {present(speech.error)}
         </p>
       )}
       {row.term.length > 100 && (
-        <p role="alert">Keep the word to 100 characters or fewer.</p>
+        <p role="alert">{t("setRow.keepTheWordTo100CharactersOr")}</p>
       )}
       <button
         type="button"
@@ -188,9 +198,9 @@ export default function SetWordRow({
           speech.cancel();
           onRemove();
         }}
-        aria-label={`Remove new word ${index + 1}`}
+        aria-label={t("setRow.removeNewWord", { value1: index + 1 })}
       >
-        Remove row
+        {t("setRow.removeRow")}
       </button>
     </fieldset>
   );

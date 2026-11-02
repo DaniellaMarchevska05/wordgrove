@@ -1,4 +1,6 @@
 "use client";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useRef } from "react";
 import { Plus } from "lucide-react";
 import type { PanelProps } from "./types";
@@ -14,6 +16,8 @@ export function createSet(
   props.go("Library");
 }
 export default function QuickAdd(props: PanelProps) {
+  const { t, present, date, number } = useI18n();
+
   const held = useRef(new Set<string>());
   useEffect(() => {
     const release = (e: KeyboardEvent) => held.current.delete(e.key),
@@ -37,7 +41,8 @@ export default function QuickAdd(props: PanelProps) {
         if (e.detail <= 1) createSet(props);
       }}
     >
-      <Plus size={18} /> Create set
+      <Plus size={18} />
+      {t("sets.createSet")}
     </button>
   );
 }

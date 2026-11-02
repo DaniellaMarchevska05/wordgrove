@@ -1,4 +1,8 @@
 "use client";
+
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { languages, type Preferences } from "@/lib/validation";
@@ -17,6 +21,8 @@ export default function ProfileSwitcher({
   onSwitch: (id: string) => Promise<JourneyResult>;
   onCreate: (pair: Preferences) => Promise<JourneyResult>;
 }) {
+  const { t, present, date, number, language } = useI18n();
+
   const dialog = useRef<HTMLDialogElement>(null),
     first = useRef<HTMLSelectElement>(null),
     pending = useRef(false);
@@ -35,7 +41,7 @@ export default function ProfileSwitcher({
   const [learning, setLearning] = useState(""),
     [native, setNative] = useState(""),
     [saving, setSaving] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState<MessageValue>("");
   async function add() {
     if (pending.current || busy || !learning || !native) return;
     pending.current = true;
@@ -45,7 +51,9 @@ export default function ProfileSwitcher({
       const result = await onCreate({ learning, native } as Preferences);
       if (result === "not-opened") {
         setError(
-          `The ${learning} profile was not opened. Your choices are kept; try again.`,
+          message("profiles.theProfileWasNotOpenedYourChoices", {
+            learning: learning,
+          }),
         );
         return;
       }
@@ -55,7 +63,7 @@ export default function ProfileSwitcher({
         setNative("");
       }
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
     } finally {
       pending.current = false;
       setSaving(false);
@@ -63,7 +71,11 @@ export default function ProfileSwitcher({
   }
   return (
     <>
-      <div className="profile-bar" role="group" aria-label="Learning profiles">
+      <div
+        className="profile-bar"
+        role="group"
+        aria-label={t("profiles.learningProfiles")}
+      >
         {profiles.map((p) => {
           const ambiguous = profiles.some(
             (other) => other.id !== p.id && other.learning === p.learning,
@@ -73,8 +85,14 @@ export default function ProfileSwitcher({
               key={p.id}
               className="profile-button"
               aria-pressed={current?.id === p.id}
-              aria-label={`${p.learning} · meanings in ${p.native}`}
-              title={`${p.learning} · meanings in ${p.native}`}
+              aria-label={t("profiles.meaningsIn", {
+                learning: language(p.learning),
+                native: language(p.native),
+              })}
+              title={t("profiles.meaningsIn", {
+                learning: language(p.learning),
+                native: language(p.native),
+              })}
               ref={(node) => {
                 if (node) buttons.current.set(p.id, node);
                 else buttons.current.delete(p.id);
@@ -104,14 +122,14 @@ export default function ProfileSwitcher({
                   });
               }}
             >
-              {p.learning}
-              {ambiguous && <span> · {p.native}</span>}
+              {language(p.learning)}
+              {ambiguous && <span> · {language(p.native)}</span>}
             </button>
           );
         })}
         <button
           className="profile-add"
-          aria-label="Add learning profile"
+          aria-label={t("profiles.addLearningProfile")}
           disabled={busy}
           onClick={() => {
             setError("");
@@ -131,20 +149,17 @@ export default function ProfileSwitcher({
         }}
       >
         <div className="silver-dialog-heading">
-          <h2 id="profile-dialog-title">Add learning profile</h2>
+          <h2 id="profile-dialog-title">{t("profiles.addLearningProfile")}</h2>
           <button
             className="silver-close"
-            aria-label="Close add profile"
+            aria-label={t("profiles.closeAddProfile")}
             disabled={saving}
             onClick={() => dialog.current?.close()}
           >
             <X size={20} />
           </button>
         </div>
-        <p>
-          Keep separate words, lessons, conversations and Pippa’s wardrobe for
-          each journey.
-        </p>
+        <p>{t("profiles.keepSeparateWordsLessonsConversationsAndPippa")}</p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -152,7 +167,7 @@ export default function ProfileSwitcher({
           }}
         >
           <label>
-            Learning language
+            {t("profiles.learningLanguage")}
             <select
               ref={first}
               required
@@ -160,36 +175,39 @@ export default function ProfileSwitcher({
               disabled={saving}
               onChange={(e) => setLearning(e.target.value)}
             >
-              <option value="">Choose a language</option>
+              <option value="">{t("profiles.chooseALanguage")}</option>
               {languages.map((l) => (
-                <option key={l}>{l}</option>
+                <option key={l} value={l}>
+                  {language(l)}
+                </option>
               ))}
             </select>
           </label>
           <label>
-            Meanings in
+            {t("profiles.meaningsIn_000fa")}
             <select
               required
               value={native}
               disabled={saving}
               onChange={(e) => setNative(e.target.value)}
             >
-              <option value="">Choose a meaning language</option>
+              <option value="">{t("profiles.chooseAMeaningLanguage")}</option>
               {languages.map((l) => (
-                <option key={l}>{l}</option>
+                <option key={l} value={l}>
+                  {language(l)}
+                </option>
               ))}
             </select>
           </label>
           <p className="hint">
-            Choose translations or learn with meanings in the same language.
-            Existing profiles are reused.
+            {t("profiles.chooseTranslationsOrLearnWithMeaningsIn")}
           </p>
-          {error && <p role="alert">{error}</p>}
+          {error && <p role="alert">{present(error)}</p>}
           <button
             className="silver-primary"
             disabled={busy || saving || !learning || !native}
           >
-            {saving ? "Opening…" : "Add and open profile"}
+            {saving ? t("profiles.opening") : t("profiles.addAndOpenProfile")}
           </button>
         </form>
       </dialog>

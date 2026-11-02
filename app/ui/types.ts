@@ -1,3 +1,8 @@
+import {
+  message,
+  InterfaceError,
+  type MessageValue,
+} from "@/lib/i18n/messages";
 import type { LearningLevel } from "@/lib/learning-level";
 import type { Word } from "@/lib/db";
 import type { Preferences, WordInput } from "@/lib/validation";
@@ -52,7 +57,7 @@ export type Tab =
 export type PanelProps = {
   state: AppState;
   refresh: () => Promise<void>;
-  notify: (message: string) => void;
+  notify: (message: MessageValue) => void;
   go: (tab: Tab) => void;
   changePreferences: (pair: Preferences) => Promise<void>;
   acceptWord?: (id: string, word: Word | null) => void;
@@ -85,7 +90,7 @@ export async function api<T = Record<string, unknown>>(
   try {
     result = await response.json();
   } catch {
-    throw new Error("The server could not finish this request. Please retry.");
+    throw new InterfaceError("types.theServerCouldNotFinishThisRequest");
   }
   if (
     !response.ok &&
@@ -112,7 +117,11 @@ export class ApiError extends Error {
 }
 
 export const meaningLabel = (p: Preferences) =>
-  p.learning === p.native ? "Meaning" : "Translation";
+  message(
+    p.learning === p.native
+      ? "practice.meaning_19cd7"
+      : "practice.translation_ac26a",
+  );
 export const pairDescription = (p: Preferences) =>
   p.learning === p.native
     ? `${p.learning} · meanings in ${p.native}`

@@ -25,6 +25,18 @@ Fresh chats and lessons use configured AI as the initial choice; opening a page,
 
 Normal voice actions are **Create voice**, **Play** and **Check status**. **Settings → AI usage and privacy** explains OpenAI transfers and API charges centrally; short contextual notices remain before sending new content, and existing example consent and meaning-suggestion settings retain their authority. This is a local production build experience, not a public deployment or account service.
 
+## Interface language
+
+Menus, controls, recovery notices and accessibility labels are available in English, Ukrainian, Spanish, French, German, Polish and Czech. **Settings → App language** offers seven self-named choices and **Auto**, which follows the active profile’s confirmed meaning/native language. An unsaved language selection does not change the interface. The explicit interface choice is a device preference, persists across reloads and profiles, and synchronizes between tabs; it does not alter learning preferences. Before a profile loads, the interface uses the last confirmed display hint or a supported browser locale.
+
+Instructions use explicit contextual language phrases, such as Ukrainian **українською**, while standalone selectors retain **Українська**. These phrases are authored for all seven learning languages in each display language; they do not alter canonical language values.
+
+Changing the interface language preserves active panels, drafts and request identities. It makes no provider request and does not translate saved words, set titles, conversations, examples or historical lessons. Dates, numbers and plural forms use the display locale; dictation still uses the learning language. Known app errors have localized presentation while their original status, code and diagnostic remain available internally. The translations are initial authored drafts with mechanical coverage checks, not independently certified native editorial translations.
+
+Duolingo’s [Schools help describes interface language in terms of a course’s base language](https://duolingoschools.zendesk.com/hc/en-us/articles/6893022595341-Can-I-manually-reset-a-student-s-account). That is a conceptual reference for following the learner’s native language, not a claim about Duolingo’s internal implementation or current mobile settings. Wordgrove remains a local production build, not a public deployment.
+
+Clearing a chosen meaning or translation while keeping that field focused reopens cached choices for the unchanged word. This edit triggers only a cache read, including when no cached result exists; it does not authorize another paid lookup. The Suggestions toggle, composition/dictation guards and existing unknown-request protections still apply.
+
 ## Profiles and switching
 
 Adding a profile and opening it is atomic; choosing an existing pair reuses its ID. Existing durable language collections are discovered automatically. A lost or failed switch blocks learning until authoritative state is read; Retry synchronizes without resending the change. If the requested profile was not opened, the UI names the actual active journey and retains new-profile choices. Other tabs receive a notification and reconcile state; stale UI requests are rejected rather than redirected to another profile.

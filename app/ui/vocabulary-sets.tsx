@@ -1,4 +1,11 @@
 "use client";
+import {
+  message as uiMessage,
+  InterfaceError,
+  type MessageValue,
+} from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { profileKey, useProfileApi } from "./profile-context";
 import { type PanelProps, type Word, type AppState } from "./types";
@@ -42,11 +49,13 @@ function creationOwner(profile: string, requestId: unknown): SetCreation {
     : "blank";
 }
 export default function VocabularySets(props: PanelProps) {
+  const { t, present, date, number, language } = useI18n();
+
   const api = useProfileApi(),
     profile = props.state.profile.id;
   const [list, setList] = useState<Summary[]>([]),
     [loading, setLoading] = useState(true),
-    [loadError, setLoadError] = useState(""),
+    [loadError, setLoadError] = useState<MessageValue>(""),
     [set, setSet] = useState<VocabularySetView | null>(null),
     [opening, setOpening] = useState(false),
     [create, setCreate] = useState(false),
@@ -58,7 +67,7 @@ export default function VocabularySets(props: PanelProps) {
     [addingExisting, setAddingExisting] = useState(false),
     [addingRows, setAddingRows] = useState(false),
     [selected, setSelected] = useState<string[]>([]),
-    [message, setMessage] = useState(""),
+    [message, setMessage] = useState<MessageValue>(""),
     [editWord, setEditWord] = useState<Word | null>(null),
     [, setActivity] = useState(0);
   const current = useRef(set),
@@ -81,7 +90,7 @@ export default function VocabularySets(props: PanelProps) {
       const data = await api<Summary[]>("vocabulary-sets");
       if (mounted.current) setList(data);
     } catch (e) {
-      if (mounted.current) setLoadError((e as Error).message);
+      if (mounted.current) setLoadError(e as Error);
     } finally {
       if (mounted.current) setLoading(false);
     }
@@ -125,9 +134,7 @@ export default function VocabularySets(props: PanelProps) {
             part: r.part,
           }));
     } catch {
-      setMessage(
-        "Some saved draft rows could not be restored. Saved words are unchanged.",
-      );
+      setMessage(uiMessage("sets.someSavedDraftRowsCouldNotBe"));
     }
     rowsRef.current = value;
     setRows(value);
@@ -212,19 +219,19 @@ export default function VocabularySets(props: PanelProps) {
       }
       setMessage(
         value.current
-          ? "Words saved to the set."
-          : "Words were saved; the set was later removed.",
+          ? uiMessage("sets.wordsSavedToTheSet")
+          : uiMessage("sets.wordsWereSavedTheSetWasLater"),
       );
     } else
       setMessage(
         value.current
-          ? "Set saved."
-          : "Set deleted. Your saved words can be linked to another set.",
+          ? uiMessage("sets.setSaved")
+          : uiMessage("sets.setDeletedYourSavedWordsCanBe"),
       );
     void reloadList();
     void props
       .refresh()
-      .catch(() => props.notify("Change saved. Reload to refresh your sets."));
+      .catch(() => props.notify(uiMessage("sets.savedRefresh")));
   }
   const change = useSetMutation(profile, saved, () => {
     if (current.current) void openSet(current.current.id, false);
@@ -249,13 +256,10 @@ export default function VocabularySets(props: PanelProps) {
       setCreate(false);
       setAddingExisting(false);
       if (value && restore) restoreRows(id);
-      if (!value)
-        setMessage(
-          "This set was deleted. Create or open a set and choose Link saved words.",
-        );
+      if (!value) setMessage(uiMessage("sets.thisSetWasDeletedCreateOrOpen"));
     } catch (e) {
       if (mounted.current && op === generation.current)
-        setLoadError((e as Error).message);
+        setLoadError(e as Error);
     } finally {
       if (mounted.current && op === generation.current) setOpening(false);
     }
@@ -292,7 +296,7 @@ export default function VocabularySets(props: PanelProps) {
         if (intent && !pendingKind) setFocusCreate(true);
         if (intent && pendingKind)
           setMessage(
-            "Check the previous set creation before starting another set.",
+            uiMessage("sets.checkThePreviousSetCreationBeforeStarting"),
           );
       } else {
         const id = sessionStorage.getItem(`wordgrove-open-set:${profile}`);
@@ -337,7 +341,9 @@ export default function VocabularySets(props: PanelProps) {
       (props.state.preferences.learning !== "English" ||
         props.state.preferences.native !== "Ukrainian")
     ) {
-      setMessage("Choose English → Ukrainian before creating the sample set.");
+      setMessage(
+        uiMessage("sets.chooseEnglishUkrainianBeforeCreatingTheSample"),
+      );
       return;
     }
     change.start("vocabulary-set-mutate", body);
@@ -431,14 +437,13 @@ export default function VocabularySets(props: PanelProps) {
             )
           : undefined;
       if (!word) {
-        setMessage("This word is no longer available. Read the set again.");
+        setMessage(uiMessage("sets.thisWordIsNoLongerAvailableRead"));
         return;
       }
       props.acceptWord?.(id, word);
       setEditWord(word);
     } catch (e) {
-      if (mounted.current && generation.current === op)
-        setMessage((e as Error).message);
+      if (mounted.current && generation.current === op) setMessage(e as Error);
     } finally {
       if (mounted.current && generation.current === op) setOpening(false);
     }
@@ -449,7 +454,9 @@ export default function VocabularySets(props: PanelProps) {
     try {
       await props.refresh();
       if (selected.some((id) => !set.words.some((word) => word.id === id))) {
-        throw new Error("Review the changed selection before learning.");
+        throw new InterfaceError(
+          "sets.reviewTheChangedSelectionBeforeLearning",
+        );
       }
       sessionStorage.setItem(
         `wordgrove-lesson-selection:${profile}`,
@@ -463,9 +470,7 @@ export default function VocabularySets(props: PanelProps) {
       );
       props.go("Lesson");
     } catch (e) {
-      setMessage(
-        "Your set is saved. Could not open the lesson; try Learn again.",
-      );
+      setMessage(uiMessage("sets.yourSetIsSavedCouldNotOpen"));
     } finally {
       if (mounted.current) setOpening(false);
     }
@@ -503,10 +508,11 @@ export default function VocabularySets(props: PanelProps) {
         {!set && (
           <div className="page-heading row spread wrap">
             <div>
-              <h1>Sets</h1>
+              <h1>{t("nav.sets")}</h1>
               <p>
-                Sets · {props.state.preferences.learning} →{" "}
-                {props.state.preferences.native}
+                {t("sets.sets")}
+                {language(props.state.preferences.learning)} →{" "}
+                {language(props.state.preferences.native)}
               </p>
             </div>
             <div className="row wrap">
@@ -517,14 +523,14 @@ export default function VocabularySets(props: PanelProps) {
                   beginCreate();
                 }}
               >
-                Create set
+                {t("importer.createSet")}
               </button>
             </div>
           </div>
         )}
         {loadError && (
           <div className="error" role="alert">
-            {loadError}
+            {present(loadError)}
             <button
               className="secondary"
               onClick={() =>
@@ -533,12 +539,12 @@ export default function VocabularySets(props: PanelProps) {
                   : void reloadList()
               }
             >
-              Retry sets
+              {t("talk.retrySets")}
             </button>
           </div>
         )}
-        {message && <p role="status">{message}</p>}
-        {(loading || opening) && <p role="status">Loading sets…</p>}
+        {message && <p role="status">{present(message)}</p>}
+        {(loading || opening) && <p role="status">{t("sets.loadingSets")}</p>}
         {create && !set && (
           <form
             className="card"
@@ -548,7 +554,7 @@ export default function VocabularySets(props: PanelProps) {
             }}
           >
             <label>
-              Set title
+              {t("sets.setTitle")}
               <input
                 ref={createField}
                 maxLength={80}
@@ -568,7 +574,7 @@ export default function VocabularySets(props: PanelProps) {
                 className="primary"
                 disabled={change.locked || !title.trim()}
               >
-                Create
+                {t("sets.create")}
               </button>
               <button
                 type="button"
@@ -580,7 +586,7 @@ export default function VocabularySets(props: PanelProps) {
                   );
                 }}
               >
-                Cancel
+                {t("sets.cancel")}
               </button>
             </div>
           </form>
@@ -591,53 +597,50 @@ export default function VocabularySets(props: PanelProps) {
               {list.map((s) => (
                 <article className="card" key={s.id}>
                   <h2>{s.title}</h2>
-                  <p>
-                    {s.wordCount} word{s.wordCount === 1 ? "" : "s"}
-                  </p>
+                  <p>{t("sets.wordCount", { count: s.wordCount })}</p>
                   <button
                     className="secondary"
                     onClick={() => void openSet(s.id)}
                   >
-                    Open {s.title}
+                    {t("sets.openTitle", { title: s.title })}
                   </button>
                 </article>
               ))}
             </div>
             {currentWords.length > 0 && (
               <div className="card">
-                <p>
-                  {currentWords.length} saved{" "}
-                  {currentWords.length === 1 ? "word is" : "words are"}{" "}
-                  available to link, including words kept after removing a set.
-                </p>
+                <p>{t("sets.recoverCount", { count: currentWords.length })}</p>
                 <button
                   className="secondary"
                   disabled={change.locked}
                   onClick={() => beginCreate("link")}
                 >
-                  Link saved words
+                  {t("sets.linkSavedWords")}
                 </button>
-                <p>Open a set to link them there, or create a new set.</p>
+                <p>{t("sets.openASetToLinkThemThere")}</p>
               </div>
             )}
             {!list.length && !loading && !loadError && (
               <div className="card empty">
-                <h2>Create your first set</h2>
-                <p>Group words you want to learn together.</p>
+                <h2>{t("sets.createYourFirstSet")}</h2>
+                <p>{t("sets.groupWordsYouWantToLearnTogether")}</p>
                 <button
                   className="primary"
                   onClick={() => {
                     beginCreate();
                   }}
                 >
-                  Create a set
+                  {t("sets.createASet")}
                 </button>
               </div>
             )}
           </>
         )}
         {set && (
-          <section className="set-detail" aria-label={`Set ${set.title}`}>
+          <section
+            className="set-detail"
+            aria-label={t("sets.set", { title: set.title })}
+          >
             <button
               className="text-link"
               onClick={() => {
@@ -650,17 +653,20 @@ export default function VocabularySets(props: PanelProps) {
                 setAddingRows(false);
               }}
             >
-              Back to sets
+              {t("sets.backToSets")}
             </button>
             <div className="page-heading row spread wrap">
               <div>
                 <h1>{set.title}</h1>
                 <p>
-                  {props.state.preferences.learning} →{" "}
-                  {props.state.preferences.native} ·{" "}
+                  {language(props.state.preferences.learning)} →{" "}
+                  {language(props.state.preferences.native)} ·{" "}
                   {set.words.length
-                    ? `${selected.length} of ${set.words.length} selected`
-                    : "Add your first words below."}
+                    ? t("sets.ofSelected", {
+                        length: selected.length,
+                        length2: set.words.length,
+                      })
+                    : t("sets.addYourFirstWordsBelow")}
                 </p>
               </div>
               {set.words.length > 0 && (
@@ -679,7 +685,7 @@ export default function VocabularySets(props: PanelProps) {
                     }
                     onClick={() => void learn()}
                   >
-                    Learn {selected.length} words
+                    {t("sets.learnCount", { count: selected.length })}
                   </button>
                   <button
                     className="secondary"
@@ -693,12 +699,12 @@ export default function VocabularySets(props: PanelProps) {
                         props.go("Tutor");
                       } catch {
                         setMessage(
-                          "Could not open Talk with this set. Try again after allowing local storage.",
+                          uiMessage("sets.couldNotOpenTalkWithThisSet"),
                         );
                       }
                     }}
                   >
-                    Talk with Pippa
+                    {t("sets.talkWithPippa")}
                   </button>
                 </div>
               )}
@@ -706,12 +712,12 @@ export default function VocabularySets(props: PanelProps) {
             {set.words.length > 0 && (
               <details className="set-selection-details">
                 <summary>
-                  Choose lesson words ({selected.length} of {set.words.length})
+                  {t("sets.selectionCount", {
+                    selected: selected.length,
+                    total: set.words.length,
+                  })}
                 </summary>
-                <p>
-                  Default up to 10. Choose 1–20 for this lesson; every selected
-                  word stays included.
-                </p>
+                <p>{t("sets.defaultUpTo10Choose120")}</p>
                 <div className="set-selection">
                   {set.words.map((w) => (
                     <label className="checkbox" key={w.id}>
@@ -733,8 +739,7 @@ export default function VocabularySets(props: PanelProps) {
                 </div>
                 {selected.some((id) => !set.words.some((w) => w.id === id)) && (
                   <p role="alert">
-                    A selected word was removed. Review your selection; no words
-                    will be dropped automatically.
+                    {t("sets.aSelectedWordWasRemovedReviewYour")}
                   </p>
                 )}
                 <button
@@ -743,19 +748,19 @@ export default function VocabularySets(props: PanelProps) {
                     setSelected(set.words.slice(0, 10).map((w) => w.id))
                   }
                 >
-                  Use first {Math.min(10, set.words.length)} words
+                  {t("sets.firstCount", {
+                    count: Math.min(10, set.words.length),
+                  })}
                 </button>
                 {selected.length > 20 && (
-                  <p role="alert">
-                    Choose at most 20; none will be dropped automatically.
-                  </p>
+                  <p role="alert">{t("sets.chooseAtMost20NoneWillBe")}</p>
                 )}
               </details>
             )}
             <details className="set-options">
-              <summary>Set options</summary>
+              <summary>{t("sets.setOptions")}</summary>
               <label>
-                Set title
+                {t("sets.setTitle")}
                 <input
                   maxLength={80}
                   value={rename}
@@ -778,7 +783,7 @@ export default function VocabularySets(props: PanelProps) {
                     })
                   }
                 >
-                  Save title
+                  {t("sets.saveTitle")}
                 </button>
                 <button
                   className="text-link"
@@ -791,15 +796,13 @@ export default function VocabularySets(props: PanelProps) {
                     })
                   }
                 >
-                  Delete set · keep words
+                  {t("sets.deleteSetKeepWords")}
                 </button>
               </div>
             </details>
             <div className="card">
-              <h2>Words in this set</h2>
-              {!set.words.length && (
-                <p>No words yet. Add a word below or link an existing word.</p>
-              )}
+              <h2>{t("sets.wordsInThisSet")}</h2>
+              {!set.words.length && <p>{t("sets.noWordsYetAddAWordBelow")}</p>}
               <ol className="set-member-list">
                 {set.words.map((w, i) => (
                   <li key={w.id}>
@@ -808,8 +811,10 @@ export default function VocabularySets(props: PanelProps) {
                       <span>{w.translation}</span>
                     </div>
                     <details>
-                      <summary aria-label={`Options for ${w.term}`}>
-                        Options
+                      <summary
+                        aria-label={t("sets.optionsFor", { term: w.term })}
+                      >
+                        {t("sets.options")}
                       </summary>
                       <div className="row wrap">
                         <button
@@ -825,9 +830,9 @@ export default function VocabularySets(props: PanelProps) {
                                 .map((v) => v.id),
                             })
                           }
-                          aria-label={`Remove ${w.term} from set`}
+                          aria-label={t("sets.removeFromSet", { term: w.term })}
                         >
-                          Remove from set
+                          {t("sets.removeFromSet_e0c75")}
                         </button>
                         <button
                           className="text-link"
@@ -836,13 +841,13 @@ export default function VocabularySets(props: PanelProps) {
                             void editShared(w.id);
                           }}
                         >
-                          Edit shared word {w.term}
+                          {t("sets.editWord", { term: w.term })}
                         </button>
                         {i > 0 && (
                           <button
                             className="text-link"
                             disabled={change.locked}
-                            aria-label={`Move ${w.term} up`}
+                            aria-label={t("sets.moveUp", { term: w.term })}
                             onClick={() => {
                               const ids = set.words.map((v) => v.id);
                               [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
@@ -854,7 +859,7 @@ export default function VocabularySets(props: PanelProps) {
                               });
                             }}
                           >
-                            Move up
+                            {t("sets.moveUp_77173")}
                           </button>
                         )}
                       </div>
@@ -871,7 +876,7 @@ export default function VocabularySets(props: PanelProps) {
                   setAddingRows(e.currentTarget.open);
               }}
             >
-              <summary>Add words</summary>
+              <summary>{t("importer.addWords")}</summary>
               {addingRows && (
                 <div ref={firstNew}>
                   {rows.map((row, i) => (
@@ -906,7 +911,7 @@ export default function VocabularySets(props: PanelProps) {
                       disabled={change.locked || rows.length >= 100}
                       onClick={addRow}
                     >
-                      Add another word
+                      {t("sets.addAnotherWord")}
                     </button>
                     <button
                       className="primary"
@@ -923,14 +928,14 @@ export default function VocabularySets(props: PanelProps) {
                       }
                       onClick={saveRows}
                     >
-                      Save words
+                      {t("sets.saveWords")}
                     </button>
                     <button
                       className="text-link"
                       disabled={change.locked || hasSpeech()}
                       onClick={() => writeRows([])}
                     >
-                      Clear new rows
+                      {t("sets.clearNewRows")}
                     </button>
                   </div>
                 </div>
@@ -945,11 +950,8 @@ export default function VocabularySets(props: PanelProps) {
                 if (e.currentTarget.open) setLinks(set.words.map((w) => w.id));
               }}
             >
-              <summary>Link saved words</summary>
-              <p>
-                Shared words keep one meaning and review schedule. Editing one
-                affects every set.
-              </p>
+              <summary>{t("sets.linkSavedWords_e7001")}</summary>
+              <p>{t("sets.sharedWordsKeepOneMeaningAndReview")}</p>
               {currentWords.map((w) => (
                 <label className="checkbox" key={w.id}>
                   <input
@@ -968,7 +970,7 @@ export default function VocabularySets(props: PanelProps) {
                 </label>
               ))}
               {links.length > 100 && (
-                <p role="alert">Choose at most 100 words.</p>
+                <p role="alert">{t("sets.chooseAtMost100Words")}</p>
               )}
               <button
                 className="secondary"
@@ -982,7 +984,7 @@ export default function VocabularySets(props: PanelProps) {
                   })
                 }
               >
-                Save membership ({links.length})
+                {t("sets.membershipCount", { count: links.length })}
               </button>
             </details>
             <button
@@ -1000,7 +1002,7 @@ export default function VocabularySets(props: PanelProps) {
                 props.go("Import");
               }}
             >
-              Import image or PDF to set
+              {t("sets.importImageOrPdfToSet")}
             </button>
           </section>
         )}

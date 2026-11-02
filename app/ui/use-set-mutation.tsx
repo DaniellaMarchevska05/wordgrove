@@ -1,4 +1,7 @@
 "use client";
+import { message, type MessageValue } from "@/lib/i18n/messages";
+import { useI18n } from "./i18n/provider";
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useProfileApi } from "./profile-context";
 import { ApiError } from "./types";
@@ -30,7 +33,7 @@ export function useSetMutation(
     errorElement = useRef<HTMLParagraphElement>(null);
   const [payload, setPayload] = useState<PendingSetChange | null>(null),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
+    [error, setError] = useState<MessageValue>(""),
     [blockedRestore, setBlockedRestore] = useState(false);
   const [focusIntent, setFocusIntent] = useState<{
     op: number;
@@ -92,11 +95,10 @@ export function useSetMutation(
       if (value) accept(value, p, op);
       else if (mounted.current && epoch.current === op) {
         missing = true;
-        setError("No saved result yet. Retry the same change to confirm it.");
+        setError(message("setRecovery.noSavedResultYetRetryTheSame"));
       }
     } catch (e) {
-      if (mounted.current && epoch.current === op)
-        setError((e as Error).message);
+      if (mounted.current && epoch.current === op) setError(e as Error);
     } finally {
       if (mounted.current && epoch.current === op) {
         inFlight.current = false;
@@ -136,8 +138,7 @@ export function useSetMutation(
       } catch {
         /* Unknown outcome retains the exact payload. */
       }
-      if (mounted.current && epoch.current === op)
-        setError((e as Error).message);
+      if (mounted.current && epoch.current === op) setError(e as Error);
     } finally {
       if (mounted.current && epoch.current === op) {
         inFlight.current = false;
@@ -168,9 +169,7 @@ export function useSetMutation(
       if (raw) {
         if (raw.length > 128000) {
           setBlockedRestore(true);
-          setError(
-            "Saved change is too large to restore safely. Its pending record is kept; new changes are blocked.",
-          );
+          setError(message("setRecovery.savedChangeIsTooLargeToRestore"));
         } else {
           const v = JSON.parse(raw);
           if (
@@ -184,16 +183,14 @@ export function useSetMutation(
           } else {
             setBlockedRestore(true);
             setError(
-              "Saved change could not be restored safely. Its record is kept; new changes are blocked.",
+              message("setRecovery.savedChangeCouldNotBeRestoredSafely"),
             );
           }
         }
       }
     } catch {
       setBlockedRestore(true);
-      setError(
-        "Saved change status is unavailable. Keep your drafts and retry reading the set.",
-      );
+      setError(message("setRecovery.savedChangeStatusIsUnavailableKeepYour"));
     }
     return () => {
       mounted.current = false;
@@ -226,6 +223,8 @@ export function SetChangeStatus({
 }: {
   change: ReturnType<typeof useSetMutation>;
 }) {
+  const { t, present, date, number } = useI18n();
+
   return (
     <>
       {change.error && (
@@ -235,13 +234,13 @@ export function SetChangeStatus({
           ref={change.errorElement}
           tabIndex={-1}
         >
-          {change.error}
+          {present(change.error)}
         </p>
       )}
       {change.payload && !change.busy && (
         <div className="row wrap">
           <p role="status">
-            This change is not confirmed. Your exact draft is kept.
+            {t("setRecovery.thisChangeIsNotConfirmedYourExact")}
           </p>
           <button
             type="button"
@@ -249,7 +248,7 @@ export function SetChangeStatus({
             ref={change.recovery}
             onClick={() => void change.read()}
           >
-            Read saved change
+            {t("setRecovery.readSavedChange")}
           </button>
           <button
             ref={change.retryButton}
@@ -257,7 +256,7 @@ export function SetChangeStatus({
             className="secondary"
             onClick={change.retry}
           >
-            Retry same change
+            {t("setRecovery.retrySameChange")}
           </button>
         </div>
       )}
