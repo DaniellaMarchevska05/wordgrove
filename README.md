@@ -35,6 +35,8 @@ Changing the interface language preserves active panels, drafts and request iden
 
 Duolingo’s [Schools help describes interface language in terms of a course’s base language](https://duolingoschools.zendesk.com/hc/en-us/articles/6893022595341-Can-I-manually-reset-a-student-s-account). That is a conceptual reference for following the learner’s native language, not a claim about Duolingo’s internal implementation or current mobile settings. Wordgrove remains a local production build, not a public deployment.
 
+Clearing a chosen meaning or translation while keeping that field focused reopens cached choices for the unchanged word. This edit triggers only a cache read, including when no cached result exists; it does not authorize another paid lookup. The Suggestions toggle, composition/dictation guards and existing unknown-request protections still apply.
+
 ## Profiles and switching
 
 Adding a profile and opening it is atomic; choosing an existing pair reuses its ID. Existing durable language collections are discovered automatically. A lost or failed switch blocks learning until authoritative state is read; Retry synchronizes without resending the change. If the requested profile was not opened, the UI names the actual active journey and retains new-profile choices. Other tabs receive a notification and reconcile state; stale UI requests are rejected rather than redirected to another profile.

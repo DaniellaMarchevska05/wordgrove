@@ -130,7 +130,22 @@ export function useMeaningIntent() {
       update({ active: true, activity: nonce, intent: { ...draft, nonce } });
     },
     blurMeaning: () => update({ active: false, intent: null }),
-    editMeaning: () => update({ intent: null, activity: ++sequence.current }),
+    editMeaning: (draft: MeaningDraft) =>
+      update({
+        activity: ++sequence.current,
+        // An actual edit may reopen cached choices, but never grants paid intent.
+        intent: null,
+        active: Boolean(
+          meaningSuggestionsEnabled() &&
+          draft.meaningFocused &&
+          !live.current.composing &&
+          !draft.blocked &&
+          !draft.meaning.trim() &&
+          draft.term.trim() &&
+          draft.term.trim().normalize("NFC").length <= 100,
+        ),
+        wordActive: false,
+      }),
     compositionStart: () => update({ composing: true, intent: null }),
     compositionEnd: () => update({ composing: false }),
     invalidate,

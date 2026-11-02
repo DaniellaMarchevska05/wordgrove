@@ -125,8 +125,8 @@ export default function SetWordRow({
           maxLength={200}
           value={row.translation}
           onChange={(e) => {
-            suggestions.editMeaning();
             update("translation", e.target.value);
+            suggestions.editMeaning(draft());
           }}
           onFocus={() => suggestions.focusMeaning(draft())}
           onBlur={suggestions.blurMeaning}

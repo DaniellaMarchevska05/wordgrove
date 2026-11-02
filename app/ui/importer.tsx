@@ -593,8 +593,8 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   ref={meaningField}
                   value={manual.translation}
                   onChange={(e) => {
-                    suggestions.editMeaning();
                     changeManual("translation", e.target.value);
+                    suggestions.editMeaning(meaningDraft());
                   }}
                   onFocus={() => suggestions.focusMeaning(meaningDraft())}
                   onBlur={suggestions.blurMeaning}
