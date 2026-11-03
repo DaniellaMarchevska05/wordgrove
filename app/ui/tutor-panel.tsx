@@ -402,12 +402,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     localStorage.removeItem(conversationKey);
     composer.current?.focus();
   }
-  function usePrompt(value: string) {
-    if (changingBlocked || dictation.isActive()) return;
-    setText(value);
-    setTranscriptSource(false);
-    composer.current?.focus();
-  }
 
   useEffect(() => {
     const focus =
@@ -877,13 +871,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         <p className="talk-state" role="status">
           {talkState}
         </p>
-        {!latestReply && (
-          <p className="talk-purpose">
-            {!state.progress.total
-              ? t("talk.addAFewWordsThenPractiseThem")
-              : t("talk.practiseYourWordsOneQuestionAtA")}
-          </p>
-        )}
         {!state.progress.total && (
           <button
             className="silver-primary"
@@ -977,34 +964,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                   : t("talk.tryAShortConversationWithYourSaved")}
               </p>
             </div>
-            <details className="talk-starters">
-              <summary>{t("talk.tryAPrompt")}</summary>
-              <div className="tutor-prompts">
-                {[
-                  "Help me practise my saved words.",
-                  "Ask me about my day.",
-                  "Help me write a sentence.",
-                ].map((prompt) => (
-                  <button
-                    key={prompt}
-                    className="tutor-prompt"
-                    disabled={changingBlocked}
-                    onClick={() => usePrompt(prompt)}
-                  >
-                    {t(
-                      (
-                        {
-                          "Help me practise my saved words.":
-                            "talk.promptWords",
-                          "Ask me about my day.": "talk.promptDay",
-                          "Help me write a sentence.": "talk.promptSentence",
-                        } as const
-                      )[prompt as "Help me practise my saved words."],
-                    )}
-                  </button>
-                ))}
-              </div>
-            </details>
           </div>
         ) : (
           <details

@@ -193,12 +193,22 @@ test("late recording history after leaving Settings is ignored", async ({
 test("status completion does not reclaim focus after outside pointer departure", async ({
   page,
 }) => {
-  await page.route("**/api/coaching", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/coaching", (route) =>
+    route.fulfill({
+      json: [
+        { id: "pending-history", state: "unknown", result: null, created: 1 },
+      ],
+    }),
+  );
   let release!: () => void;
   const pending = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/api/coaching-status", async (route) => {
     await pending;
-    await route.fulfill({ json: [] });
+    await route.fulfill({
+      json: [
+        { id: "pending-history", state: "unknown", result: null, created: 1 },
+      ],
+    });
   });
   await page.goto("/");
   await settings(page);

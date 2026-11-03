@@ -301,18 +301,21 @@ export default function ReplyVoice({
         held.current.add(e.key);
       }}
     >
-      <label>
-        {t("replyVoice.aiVoice")}
-        <select
-          aria-label={t("replyVoice.aiVoice_955dd")}
-          value={v.voice}
-          disabled={v.busy || blocked}
-          onChange={(e) => v.setVoice(e.target.value as "marin" | "cedar")}
-        >
-          <option value="marin">{t("replyVoice.marin")}</option>
-          <option value="cedar">{t("replyVoice.cedar")}</option>
-        </select>
-      </label>
+      <details className="voice-options">
+        <summary>{t("replyVoice.aiVoice")}</summary>
+        <label>
+          {t("replyVoice.aiVoice")}
+          <select
+            aria-label={t("replyVoice.aiVoice_955dd")}
+            value={v.voice}
+            disabled={v.busy || blocked}
+            onChange={(e) => v.setVoice(e.target.value as "marin" | "cedar")}
+          >
+            <option value="marin">{t("replyVoice.marin")}</option>
+            <option value="cedar">{t("replyVoice.cedar")}</option>
+          </select>
+        </label>
+      </details>
       {v.status &&
         ["missing", "reserved"].includes(v.status.state) &&
         v.status.resumable !== false && (

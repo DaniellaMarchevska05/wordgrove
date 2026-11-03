@@ -971,5 +971,21 @@
   "languageIn.czech": "po czesku",
   "lesson.matchingDefinitionLanguage": "Dopasowywanie korzysta z definicji {inLanguage}. Tłumaczenia znajdują się na liście początkowej.",
   "lesson.definitionLanguage": "Definicja {inLanguage}",
-  "importer.languageLabels": "Język nauki: {learning} · Język znaczeń: {native}"
+  "importer.languageLabels": "Język nauki: {learning} · Język znaczeń: {native}",
+  "sets.addMethod": "Dodawanie słów",
+  "sets.newWords": "Nowe",
+  "sets.savedWords": "Zapisane",
+  "sets.importWords": "Importuj",
+  "sets.searchSavedWords": "Szukaj zapisanych słów",
+  "sets.savedWordsEmptyHint": "Utwórz zestaw i dodaj do niego wcześniej zapisane słowa.",
+  "sets.deletedKeepWords": "Zestaw usunięty. Twoje słowa są nadal dostępne w Dodaj słowa → Zapisane.",
+  "settings.levelHint": "Dotyczy nowych przykładów i lekcji AI. Zapisane treści pozostają bez zmian.",
+  "sets.addSavedCount": {
+    "one": "Dodaj {count} słowo",
+    "few": "Dodaj {count} słowa",
+    "many": "Dodaj {count} słów",
+    "other": "Dodaj {count} słowa"
+  },
+  "meaningSettings.automatic": "Automatycznie sugeruj znaczenia",
+  "meaningSettings.shortNotice": "Ustawienie kursora w pustym polu może wysłać słowo do OpenAI. Nowe zapytania wiążą się z opłatami API."
 }

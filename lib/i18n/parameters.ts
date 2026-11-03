@@ -902,6 +902,17 @@ export type MessageParameters = {
     learning: ParameterValue;
     native: ParameterValue;
   };
+  "sets.addMethod": undefined;
+  "sets.newWords": undefined;
+  "sets.savedWords": undefined;
+  "sets.importWords": undefined;
+  "sets.searchSavedWords": undefined;
+  "sets.savedWordsEmptyHint": undefined;
+  "sets.deletedKeepWords": undefined;
+  "settings.levelHint": undefined;
+  "sets.addSavedCount": { count: number };
+  "meaningSettings.automatic": undefined;
+  "meaningSettings.shortNotice": undefined;
 };
 import type { MessageRef } from "./messages";
 export type ParameterValue = string | number | MessageRef;

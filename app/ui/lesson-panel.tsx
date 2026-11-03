@@ -334,7 +334,7 @@ export default function LessonPanel(props: PanelProps) {
           ) : !lesson ? (
             <>
               <h2>{t("legacyLesson.aLittleContextThenPractice")}</h2>
-              <p>{t("legacyLesson.workWithUpToThreeWordsRevisit")}</p>
+
               {!state.progress.total ? (
                 <>
                   <h3>{t("legacyLesson.createASetToBegin")}</h3>

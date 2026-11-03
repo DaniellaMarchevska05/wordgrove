@@ -861,13 +861,13 @@ test("restoring a hundred rows, IME and setting changes never arm paid lookup; f
   expect(posts).toBe(0);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const toggle = page.getByRole("checkbox", {
-    name: "Suggestions on",
+    name: "Suggest meanings automatically",
     exact: true,
   });
   await expect(toggle).not.toBeChecked();
   await expect(
     page.getByText(
-      /API charges apply to new lookups; saved suggestions are reused/,
+      /Focusing an empty field can send its word to OpenAI. New lookups incur API charges./,
     ),
   ).toHaveCount(1);
   await toggle.check();

@@ -39,7 +39,6 @@ export function MeaningSuggestionsSetting() {
   const [error, setError] = useState<MessageValue>("");
   return (
     <section className="card">
-      <h2>{t("meaning.meaningSuggestions")}</h2>
       <label className="inline-label">
         <input
           type="checkbox"
@@ -56,11 +55,9 @@ export function MeaningSuggestionsSetting() {
             }
           }}
         />
-        {t("meaningSettings.suggestionsOn")}
+        {t("meaningSettings.automatic")}
       </label>
-      <p className="hint">
-        {t("meaningSettings.enteringAnEmptyMeaningFieldForA")}
-      </p>
+      <p className="hint">{t("meaningSettings.shortNotice")}</p>
       {error && (
         <p className="error" role="alert">
           {present(error)}

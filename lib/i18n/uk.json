@@ -971,5 +971,21 @@
   "languageIn.czech": "чеською",
   "lesson.matchingDefinitionLanguage": "Для зіставлення використовуються визначення {inLanguage}. Переклади наведено в початковому списку.",
   "lesson.definitionLanguage": "Визначення {inLanguage}",
-  "importer.languageLabels": "Мова навчання: {learning} · Мова значень: {native}"
+  "importer.languageLabels": "Мова навчання: {learning} · Мова значень: {native}",
+  "sets.addMethod": "Додавання слів",
+  "sets.newWords": "Нові",
+  "sets.savedWords": "Збережені",
+  "sets.importWords": "Імпорт",
+  "sets.searchSavedWords": "Пошук збережених слів",
+  "sets.savedWordsEmptyHint": "Створіть набір і додайте до нього раніше збережені слова.",
+  "sets.deletedKeepWords": "Набір видалено. Ваші слова доступні через Додати слова → Збережені.",
+  "settings.levelHint": "Для нових прикладів і уроків ШІ. Збережений вміст не змінюється.",
+  "sets.addSavedCount": {
+    "one": "Додати {count} слово",
+    "few": "Додати {count} слова",
+    "many": "Додати {count} слів",
+    "other": "Додати {count} слова"
+  },
+  "meaningSettings.automatic": "Автоматично пропонувати значення",
+  "meaningSettings.shortNotice": "Перехід у порожнє поле може надіслати слово до OpenAI. Нові запити оплачуються за тарифами API."
 }

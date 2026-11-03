@@ -641,7 +641,7 @@ export default function SetLessonPanel(props: PanelProps) {
       ) : !lesson ? (
         <div className="set-selection">
           <h2>{t("lesson.learnAVocabularySet")}</h2>
-          <p>{t("lesson.matchDefinitionsFillAWorksheetThenRead")}</p>
+
           {handoffMissing && (
             <p role="alert">{t("lesson.aSelectedWordIsNoLongerAvailable")}</p>
           )}
@@ -652,9 +652,7 @@ export default function SetLessonPanel(props: PanelProps) {
             <summary>
               {t("lesson.selectedCount", { count: selected.length })}
             </summary>
-            <p className="hint">
-              {t("lesson.selectionOrderIsSavedWithThisLesson")}
-            </p>
+
             <div className="set-select-list">
               {selectionWords.map((w) => (
                 <label key={w.id}>
