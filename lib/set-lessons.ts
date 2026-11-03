@@ -47,7 +47,6 @@ export async function startSet(
   manualDefinitions?: ManualDefinition[],
   requestedContext: LevelSnapshot = captureLevel(db, p),
 ) {
-  if (mode === "live") requireKey();
   const saved = reserveSet(
       db,
       requestId,
@@ -60,7 +59,9 @@ export async function startSet(
       requestedContext,
     ),
     current = readSet(db, saved.id, p);
-  if (current.status !== "generating") return current;
+  if (current.status !== "generating" || current.preparation !== "resume")
+    return current;
+  if (mode === "live") requireKey();
   const context = savedLevel(db, saved.id);
   const targets = setTargets(db, saved.id, p),
     manifest = definitionManifest(db, saved.id),

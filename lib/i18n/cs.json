@@ -987,5 +987,21 @@
     "other": "Přidat {count} slov"
   },
   "meaningSettings.automatic": "Automaticky navrhovat významy",
-  "meaningSettings.shortNotice": "Přechod do prázdného pole může odeslat slovo do OpenAI. Nové dotazy podléhají poplatkům za API."
+  "meaningSettings.shortNotice": "Přechod do prázdného pole může odeslat slovo do OpenAI. Nové dotazy podléhají poplatkům za API.",
+  "setFirst.set": "Sada",
+  "setFirst.choose": "Vyberte sadu",
+  "setFirst.unavailable": "Sada není dostupná",
+  "setFirst.changed": "Tato sada se změnila nebo není dostupná. Před zahájením vyberte sadu znovu.",
+  "setFirst.limit": "Lekce a konverzace používají celé sady s nejvýše 20 slovy. Upravte tuto sadu nebo vyberte menší.",
+  "setFirst.practiceBatch": "Nejvýše 10 slov na procvičování, pouze z této sady.",
+  "setFirst.editSet": "Upravit sadu",
+  "setFirst.history": "Historie",
+  "setFirst.loadFailed": "Sady se nepodařilo načíst. Před zahájením je načtěte znovu.",
+  "setFirst.unconfirmed": "Výsledek není potvrzen. Zkontrolujte uložený stav; nezahajujte další požadavek.",
+  "setFirst.historyReadOnly": "Tuto dřívější konverzaci lze pouze číst. Zahajte novou s pojmenovanou sadou.",
+  "setFirst.chooseToStart": "Před zahájením vyberte pojmenovanou sadu.",
+  "setFirst.boundConversation": "Tato konverzace patří k původní sadě. Pro změnu sady zahajte novou konverzaci.",
+  "setFirst.requestConflict": "Tento požadavek již patří k jinému uloženému kontextu. Zkontrolujte jeho původní stav.",
+  "setFirst.oneDefinition": "Každé slovo může mít pouze jednu definici.",
+  "setFirst.notStarted": "Žádná lekce nebyla zahájena. Zkontrolujte sadu a definice a potom začněte znovu."
 }

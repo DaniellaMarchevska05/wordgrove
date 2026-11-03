@@ -31,7 +31,6 @@ export async function startLesson(
   pair: Preferences,
   requestedContext: LevelSnapshot = captureLevel(db, pair),
 ) {
-  if (mode === "live") requireKey();
   const reservation = reserveLesson(
     db,
     requestId,
@@ -41,7 +40,9 @@ export async function startLesson(
     requestedContext,
   );
   const current = readLesson(db, reservation.id, pair);
-  if (current.status !== "generating") return current;
+  if (current.status !== "generating" || current.preparation !== "resume")
+    return current;
+  if (mode === "live") requireKey();
   const context = savedLevel(db, reservation.id);
   const targets = lessonTargets(db, reservation.id, pair);
   const recognized = new Set(

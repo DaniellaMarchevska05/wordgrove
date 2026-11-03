@@ -15,7 +15,10 @@ export function useReplyVoice(
   profile: string,
   messageId: string | undefined,
   isBlocked: () => boolean,
+  canGenerate: () => boolean = () => true,
 ) {
+  const generateAllowed = useRef(canGenerate);
+  generateAllowed.current = canGenerate;
   const blockedNow = useRef(isBlocked);
   blockedNow.current = isBlocked;
   const api = useProfileApi();
@@ -118,6 +121,7 @@ export function useReplyVoice(
   }
   async function generate() {
     if (
+      !generateAllowed.current() ||
       blockedNow.current() ||
       !messageId ||
       inFlight.current ||
@@ -236,10 +240,12 @@ export default function ReplyVoice({
   controller: v,
   configured,
   blocked,
+  generationAllowed = true,
 }: {
   controller: ReturnType<typeof useReplyVoice>;
   configured: boolean;
   blocked: boolean;
+  generationAllowed?: boolean;
 }) {
   const { t, present, date, number } = useI18n();
 
@@ -316,14 +322,16 @@ export default function ReplyVoice({
           </select>
         </label>
       </details>
-      {v.status &&
+      {generationAllowed &&
+        v.status &&
         ["missing", "reserved"].includes(v.status.state) &&
         v.status.resumable !== false && (
           <p className="hint">
             {t("replyVoice.createVoiceSendsThisReplyToOpenai")}
           </p>
         )}
-      {v.status &&
+      {generationAllowed &&
+        v.status &&
         v.status.resumable !== false &&
         ["missing", "reserved"].includes(v.status.state) && (
           <button
@@ -337,7 +345,8 @@ export default function ReplyVoice({
               : t("replyVoice.createVoice")}
           </button>
         )}
-      {!configured &&
+      {generationAllowed &&
+        !configured &&
         v.status &&
         ["missing", "reserved"].includes(v.status.state) &&
         v.status.resumable !== false && (

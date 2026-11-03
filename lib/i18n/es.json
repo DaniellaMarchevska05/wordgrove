@@ -969,5 +969,21 @@
     "other": "Añadir {count} palabras"
   },
   "meaningSettings.automatic": "Sugerir significados automáticamente",
-  "meaningSettings.shortNotice": "Al enfocar un campo vacío, su palabra puede enviarse a OpenAI. Las nuevas consultas generan cargos de API."
+  "meaningSettings.shortNotice": "Al enfocar un campo vacío, su palabra puede enviarse a OpenAI. Las nuevas consultas generan cargos de API.",
+  "setFirst.set": "Conjunto",
+  "setFirst.choose": "Elige un conjunto",
+  "setFirst.unavailable": "Conjunto no disponible",
+  "setFirst.changed": "Este conjunto cambió o no está disponible. Vuelve a elegir un conjunto antes de empezar.",
+  "setFirst.limit": "Las lecciones y conversaciones usan conjuntos completos de hasta 20 palabras. Edita este conjunto o elige uno más pequeño.",
+  "setFirst.practiceBatch": "Hasta 10 palabras por sesión, solo de este conjunto.",
+  "setFirst.editSet": "Editar conjunto",
+  "setFirst.history": "Historial",
+  "setFirst.loadFailed": "No se pudieron cargar tus conjuntos. Vuelve a consultarlos antes de empezar.",
+  "setFirst.unconfirmed": "El resultado no está confirmado. Consulta su estado guardado; no inicies otra solicitud.",
+  "setFirst.historyReadOnly": "Esta conversación anterior es de solo lectura. Inicia una nueva con un conjunto con nombre.",
+  "setFirst.chooseToStart": "Elige un conjunto con nombre antes de empezar.",
+  "setFirst.boundConversation": "Esta conversación pertenece a su conjunto original. Inicia una nueva para cambiar de conjunto.",
+  "setFirst.requestConflict": "Esta solicitud ya pertenece a otro contexto guardado. Consulta su estado original.",
+  "setFirst.oneDefinition": "Cada palabra solo puede tener una definición.",
+  "setFirst.notStarted": "No se inició ninguna lección. Revisa el conjunto y las definiciones antes de volver a empezar."
 }

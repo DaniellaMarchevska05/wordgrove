@@ -16,15 +16,21 @@ const app = await import("../lib/db"),
   transport = await import("../lib/reply-speech-transport"),
   service = await import("../lib/reply-voice"),
   profiles = await import("../lib/profiles"),
-  tutor = await import("../lib/tutor"),
   jobs = await import("../lib/lesson-store"),
   audio = await import("../lib/reply-voice-audio");
 const pair = { learning: "English", native: "Ukrainian" } as const;
 function fixture() {
   app.setPreferences(pair);
   const profile = profiles.currentProfile(app.db).id,
-    conversation = tutor.newConversation("demo", pair),
+    conversation = { id: randomUUID() },
     message = randomUUID();
+  // Historical unbound reply owners remain readable/playable without a new chat.
+  app.db
+    .prepare("INSERT INTO conversations VALUES(?,?,?)")
+    .run(conversation.id, "demo", Date.now());
+  app.db
+    .prepare("INSERT INTO conversation_profiles VALUES(?,?)")
+    .run(conversation.id, profile);
   app.db
     .prepare("INSERT INTO messages VALUES(?,?,?,?,?)")
     .run(message, conversation.id, "assistant", "Hello there.", Date.now());

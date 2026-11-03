@@ -45,7 +45,7 @@ for (const version of [5, 6, 7, 8, 9])
     assert.deepEqual(up.original, seed.snapshot);
     assert.deepEqual(up.unchangedCheckpoints, seed.checkpoints);
     assert.equal(up.denied, true);
-    assert.match(up.reply, /blue notebook/);
+    assert.equal(up.legacyReadOnly, true);
     assert.equal(restart.version, 10);
     assert.deepEqual(restart.levelRecovery, {
       before: "reserved",
@@ -63,7 +63,7 @@ for (const version of [5, 6, 7, 8, 9])
     assert.equal(restart.legacyDenied, true);
     assert.equal(restart.unownedDenied, true);
     assert.equal(restart.czechMessages, 2);
-    assert.equal(restart.legacyMessages, 4);
+    assert.equal(restart.legacyMessages, 2);
     assert.equal(restart.cursor, 1);
     assert.equal(restart.receipts, version >= 6 ? 2 : 1);
     assert.equal(restart.firstCorrect, false);

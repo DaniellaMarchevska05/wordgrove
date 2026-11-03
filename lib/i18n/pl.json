@@ -987,5 +987,21 @@
     "other": "Dodaj {count} słowa"
   },
   "meaningSettings.automatic": "Automatycznie sugeruj znaczenia",
-  "meaningSettings.shortNotice": "Ustawienie kursora w pustym polu może wysłać słowo do OpenAI. Nowe zapytania wiążą się z opłatami API."
+  "meaningSettings.shortNotice": "Ustawienie kursora w pustym polu może wysłać słowo do OpenAI. Nowe zapytania wiążą się z opłatami API.",
+  "setFirst.set": "Zestaw",
+  "setFirst.choose": "Wybierz zestaw",
+  "setFirst.unavailable": "Zestaw niedostępny",
+  "setFirst.changed": "Ten zestaw zmienił się lub jest niedostępny. Przed rozpoczęciem wybierz zestaw ponownie.",
+  "setFirst.limit": "Lekcje i rozmowy obejmują całe zestawy do 20 słów. Edytuj ten zestaw lub wybierz mniejszy.",
+  "setFirst.practiceBatch": "Do 10 słów na sesję, tylko z tego zestawu.",
+  "setFirst.editSet": "Edytuj zestaw",
+  "setFirst.history": "Historia",
+  "setFirst.loadFailed": "Nie udało się wczytać zestawów. Odczytaj je ponownie przed rozpoczęciem.",
+  "setFirst.unconfirmed": "Wynik nie jest potwierdzony. Sprawdź zapisany stan; nie rozpoczynaj kolejnego żądania.",
+  "setFirst.historyReadOnly": "Tę wcześniejszą rozmowę można tylko czytać. Rozpocznij nową rozmowę z nazwanym zestawem.",
+  "setFirst.chooseToStart": "Przed rozpoczęciem wybierz nazwany zestaw.",
+  "setFirst.boundConversation": "Ta rozmowa należy do pierwotnego zestawu. Aby zmienić zestaw, rozpocznij nową rozmowę.",
+  "setFirst.requestConflict": "To żądanie należy już do innego zapisanego kontekstu. Sprawdź jego pierwotny stan.",
+  "setFirst.oneDefinition": "Każde słowo może mieć tylko jedną definicję.",
+  "setFirst.notStarted": "Nie rozpoczęto lekcji. Sprawdź zestaw i definicje, a następnie rozpocznij ponownie."
 }

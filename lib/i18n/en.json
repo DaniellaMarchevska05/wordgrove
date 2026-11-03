@@ -951,5 +951,21 @@
     "other": "Add {count} words"
   },
   "meaningSettings.automatic": "Suggest meanings automatically",
-  "meaningSettings.shortNotice": "Focusing an empty field can send its word to OpenAI. New lookups incur API charges."
+  "meaningSettings.shortNotice": "Focusing an empty field can send its word to OpenAI. New lookups incur API charges.",
+  "setFirst.set": "Set",
+  "setFirst.choose": "Choose a set",
+  "setFirst.unavailable": "Set unavailable",
+  "setFirst.changed": "This set changed or is unavailable. Select a set again before starting.",
+  "setFirst.limit": "Lessons and Talk use complete sets of up to 20 words. Edit this set or choose a smaller one.",
+  "setFirst.practiceBatch": "Up to 10 words per practice session, from this set only.",
+  "setFirst.editSet": "Edit set",
+  "setFirst.history": "History",
+  "setFirst.loadFailed": "Your sets could not load. Read them again before starting.",
+  "setFirst.unconfirmed": "The result is not confirmed. Check its saved status; do not start another request.",
+  "setFirst.historyReadOnly": "This earlier conversation is read-only. Start a new chat with a named set.",
+  "setFirst.chooseToStart": "Choose a named set before starting.",
+  "setFirst.boundConversation": "This conversation belongs to its original set. Start a new chat to change sets.",
+  "setFirst.requestConflict": "This request already belongs to a different saved context. Read its original saved status.",
+  "setFirst.oneDefinition": "Each word can have only one definition.",
+  "setFirst.notStarted": "No lesson was started. Check the set and definitions, then start again."
 }

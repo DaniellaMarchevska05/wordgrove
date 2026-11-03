@@ -45,10 +45,7 @@ for (const version of [1, 2, 3, 4])
       "Checkpoint records remain unchanged before new tutor interaction.",
     );
     assert.equal(upgraded.history.length, 2);
-    assert.match(
-      upgraded.reply,
-      /Earlier you said: “The little chicken remembers the blue notebook\./,
-    );
+    assert.equal(upgraded.legacyReadOnly, true);
     assert.equal(
       upgraded.initial.established,
       version >= 3 ? 1 : 0,
@@ -61,7 +58,7 @@ for (const version of [1, 2, 3, 4])
     assert.equal(upgraded.xp, 65);
     assert.equal(restarted.xp, 65);
     assert.equal(restarted.words, version === 4 ? 3 : 2);
-    assert.equal(restarted.history, 4);
+    assert.equal(restarted.history, 2);
     assert.equal(restarted.legacyExtra.length, version >= 2 ? 2 : 0);
     assert.deepEqual(restarted.resumed, {
       cursor: 1,
@@ -75,6 +72,6 @@ for (const version of [1, 2, 3, 4])
       version === 4 ? "legacy-recall" : null,
     );
     console.log(
-      `v${version} -> v10: three separate Node processes, all legacy rows/checkpoints preserved, checkpoint-only phrase recalled, outfit/rewards survive deletion/restart; no bonus XP.`,
+      `v${version} -> v10: three separate Node processes, all legacy rows/checkpoints preserved, unbound history stays read-only with unchanged checkpoints, outfit/rewards survive deletion/restart; no bonus XP.`,
     );
   });

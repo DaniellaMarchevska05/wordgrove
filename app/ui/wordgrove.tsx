@@ -20,6 +20,7 @@ import {
   MessagesSquare,
   ChartNoAxesColumn,
 } from "lucide-react";
+import { ActiveSetProvider } from "./active-set";
 import Importer from "./importer";
 import Library from "./vocabulary-sets";
 import Practice from "./practice";
@@ -359,68 +360,73 @@ export default function Wordgrove() {
           }
           value={state?.profile?.id}
         >
-          {synchronizing ? (
-            <section className="silver-loading" aria-live="polite">
-              <h1>{t("app.synchronizingLanguages")}</h1>
-              <p>
-                {present(syncMessage)}
-                {t("app.practiceWillBeAvailableAsSoonAs")}
-              </p>
-              <button
-                className="silver-primary"
-                id="profile-sync-retry"
-                disabled={syncBusy}
-                onClick={() => void synchronizePair()}
-              >
-                {syncBusy
-                  ? t("app.synchronizing")
-                  : t("app.retrySynchronization")}
-              </button>
-            </section>
-          ) : !state ? (
-            <section className="silver-loading" aria-live="polite">
-              <h1>
-                {error
-                  ? t("app.couldNotLoadYourWords")
-                  : t("app.loadingYourWords")}
-              </h1>
-              {error && (
-                <>
-                  <p role="alert">{present(error)}</p>
-                  <button
-                    className="silver-primary"
-                    onClick={() =>
-                      void refresh()
-                        .then(() => setError(""))
-                        .catch((e) => setError(e as Error))
-                    }
-                  >
-                    {t("app.tryAgain")}
-                  </button>
-                </>
-              )}
-            </section>
-          ) : tab === "Lesson" ? (
-            <LessonPanel
-              key={`lesson:${state.preferences.learning}:${state.preferences.native}`}
-              {...props!}
-            />
-          ) : practice ? (
-            <Practice
-              key={`${tab}:${state.preferences.learning}:${state.preferences.native}`}
-              kind={tab === "Review" ? "review" : "quiz"}
-              {...props!}
-            />
-          ) : tab === "Garden" ? (
-            <ProgressPanel {...props!} />
-          ) : (
-            <div className="silver-existing">
-              {tab === "Library" && <Library {...props!} />}
-              {tab === "Import" && <Importer {...props!} />}
-              {tab === "Tutor" && <TutorPanel {...props!} />}
-              {tab === "Settings" && <Settings {...props!} />}
-            </div>
-          )}
+          <ActiveSetProvider
+            key={state?.profile.id || "loading"}
+            profile={state?.profile.id || "loading"}
+          >
+            {synchronizing ? (
+              <section className="silver-loading" aria-live="polite">
+                <h1>{t("app.synchronizingLanguages")}</h1>
+                <p>
+                  {present(syncMessage)}
+                  {t("app.practiceWillBeAvailableAsSoonAs")}
+                </p>
+                <button
+                  className="silver-primary"
+                  id="profile-sync-retry"
+                  disabled={syncBusy}
+                  onClick={() => void synchronizePair()}
+                >
+                  {syncBusy
+                    ? t("app.synchronizing")
+                    : t("app.retrySynchronization")}
+                </button>
+              </section>
+            ) : !state ? (
+              <section className="silver-loading" aria-live="polite">
+                <h1>
+                  {error
+                    ? t("app.couldNotLoadYourWords")
+                    : t("app.loadingYourWords")}
+                </h1>
+                {error && (
+                  <>
+                    <p role="alert">{present(error)}</p>
+                    <button
+                      className="silver-primary"
+                      onClick={() =>
+                        void refresh()
+                          .then(() => setError(""))
+                          .catch((e) => setError(e as Error))
+                      }
+                    >
+                      {t("app.tryAgain")}
+                    </button>
+                  </>
+                )}
+              </section>
+            ) : tab === "Lesson" ? (
+              <LessonPanel
+                key={`lesson:${state.preferences.learning}:${state.preferences.native}`}
+                {...props!}
+              />
+            ) : practice ? (
+              <Practice
+                key={`${tab}:${state.preferences.learning}:${state.preferences.native}`}
+                kind={tab === "Review" ? "review" : "quiz"}
+                {...props!}
+              />
+            ) : tab === "Garden" ? (
+              <ProgressPanel {...props!} />
+            ) : (
+              <div className="silver-existing">
+                {tab === "Library" && <Library {...props!} />}
+                {tab === "Import" && <Importer {...props!} />}
+                {tab === "Tutor" && <TutorPanel {...props!} />}
+                {tab === "Settings" && <Settings {...props!} />}
+              </div>
+            )}
+          </ActiveSetProvider>
         </ProfileContext.Provider>
       </main>
       {notice && (

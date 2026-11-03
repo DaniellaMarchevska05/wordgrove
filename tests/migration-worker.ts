@@ -1,3 +1,6 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mutateVocabularySet } from "../lib/vocabulary-sets";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import Database from "better-sqlite3";
@@ -396,12 +399,37 @@ if (["v1", "v2", "v3", "v4"].includes(process.argv[2])) {
     const before = snapshot(db);
     const checkpoints = checkpointSnapshot();
     const history = conversationHistory(thread);
-    const reply = await tutorTurn(thread, "What was my earlier notebook?");
+    await assert.rejects(
+      tutorTurn(thread, "What was my earlier notebook?"),
+      /read-only/,
+    );
+    assert.deepEqual(checkpointSnapshot(), checkpoints);
+    assert.deepEqual(conversationHistory(thread), history);
+    const historicalSet = mutateVocabularySet(
+      db,
+      {
+        operation: "create",
+        requestId: randomUUID(),
+        title: "Historical migration fixture",
+      },
+      pair,
+    ).current!;
+    // Preserve this known pre-UUID historical ID and every original row. Only
+    // the isolated fixture membership bypasses today's new-input UUID schema.
+    db.prepare("INSERT INTO vocabulary_set_members VALUES(?,?,?)").run(
+      historicalSet.id,
+      "legacy-word",
+      0,
+    );
+    const selection = {
+      vocabularySetId: historicalSet.id,
+      expectedRevision: historicalSet.revision,
+    };
     const initial = companionState(db, pair);
     const T = Date.UTC(2033, 0, 1, 12),
       DAY = 86400000;
     for (const offset of [0, 8, 16]) {
-      const session = startPractice("review", T + offset * DAY);
+      const session = startPractice("review", T + offset * DAY, selection);
       submitPractice(
         session.id,
         session.items[0].id,
@@ -524,7 +552,7 @@ if (["v1", "v2", "v3", "v4"].includes(process.argv[2])) {
         snapshot: before,
         checkpoints,
         history,
-        reply: reply.reply,
+        legacyReadOnly: true,
         initial,
         companion: companionState(db, pair),
         xp,

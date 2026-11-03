@@ -2,6 +2,7 @@
 import { message, type MessageValue } from "@/lib/i18n/messages";
 import { useI18n } from "./i18n/provider";
 
+import { useActiveSet, SetChoice } from "./active-set";
 import { useProfileApi } from "./profile-context";
 
 import { useEffect, useRef, useState } from "react";
@@ -37,6 +38,7 @@ export default function Practice(
   const { t, present, date, number, language, inLanguage } = useI18n();
 
   const api = useProfileApi();
+  const selectedSet = useActiveSet();
   const { state, refresh, notify, go, kind } = props;
   const inFlight = useRef(false);
   const retryPayload = useRef<Attempt | null>(null);
@@ -62,14 +64,12 @@ export default function Practice(
   const item = session?.items[index];
   const multipleChoice =
     kind === "quiz" && Boolean(item && item.options.length > 1);
-  const noWords = state.progress.total === 0;
+  const currentWords = selectedSet.set?.words ?? [];
+  const noWords = !currentWords.length;
   const available =
-    kind === "review" ? state.progress.due : state.progress.total;
-  const currentWords = state.words.filter(
-    (w) =>
-      w.learning === state.preferences.learning &&
-      w.native === state.preferences.native,
-  );
+    kind === "review"
+      ? currentWords.filter((w) => w.due <= Date.now()).length
+      : currentWords.length;
   const nextDue = currentWords.length
     ? Math.min(...currentWords.map((w) => w.due))
     : null;
@@ -105,6 +105,7 @@ export default function Practice(
   async function updateCounts() {
     try {
       await refresh();
+      await selectedSet.reload();
       setRefreshNote("");
     } catch {
       setRefreshNote(message("practice.yourAnswerIsSavedCountsCouldNot"));
@@ -117,7 +118,12 @@ export default function Practice(
     setBusy(true);
     setError("");
     try {
-      const value = await api<Session>("practice", { kind });
+      if (!selectedSet.set || selectedSet.loading) return;
+      const value = await api<Session>("practice", {
+        kind,
+        vocabularySetId: selectedSet.set.id,
+        expectedRevision: selectedSet.set.revision,
+      });
       retryPayload.current = null;
       advancedItem.current = null;
       setSession(value);
@@ -264,6 +270,12 @@ export default function Practice(
           </button>
         </nav>
       </div>
+      {!active && (
+        <>
+          <SetChoice disabled={busy} />
+          <p className="hint">{t("setFirst.practiceBatch")}</p>
+        </>
+      )}
       <div
         className={`practice-layout ${active ? "quiz-active" : ""} ${kind === "review" && active && !result ? "review-answering" : ""}`}
       >
@@ -271,32 +283,41 @@ export default function Practice(
           {!session ? (
             <div className="practice-ready">
               {noWords ? (
-                <>
-                  <h2>{t("legacyLesson.createASetToBegin")}</h2>
-                  <p>
-                    {t(
-                      state.preferences.learning === state.preferences.native
-                        ? "practice.addMeanings"
-                        : "practice.addTranslations",
-                    )}
-                  </p>
-                  <QuickAdd {...props} />
-                  <div className="practice-demo-option">
-                    <button
-                      className="silver-link"
-                      disabled={busy}
-                      onClick={() => void sample()}
-                    >
-                      {busy
-                        ? t("practice.addingSamples")
-                        : state.preferences.learning === "English" &&
-                            state.preferences.native === "Ukrainian"
-                          ? t("practice.createSampleSet")
-                          : t("practice.switchToSampleLanguages")}
+                selectedSet.list.length > 0 ? (
+                  <>
+                    <h2>{t("setFirst.chooseToStart")}</h2>
+                    <button onClick={() => go("Library")}>
+                      {t("setFirst.editSet")}
                     </button>
-                    <span>{t("practice.englishUkrainianSamples")}</span>
-                  </div>
-                </>
+                  </>
+                ) : (
+                  <>
+                    <h2>{t("legacyLesson.createASetToBegin")}</h2>
+                    <p>
+                      {t(
+                        state.preferences.learning === state.preferences.native
+                          ? "practice.addMeanings"
+                          : "practice.addTranslations",
+                      )}
+                    </p>
+                    <QuickAdd {...props} />
+                    <div className="practice-demo-option">
+                      <button
+                        className="silver-link"
+                        disabled={busy}
+                        onClick={() => void sample()}
+                      >
+                        {busy
+                          ? t("practice.addingSamples")
+                          : state.preferences.learning === "English" &&
+                              state.preferences.native === "Ukrainian"
+                            ? t("practice.createSampleSet")
+                            : t("practice.switchToSampleLanguages")}
+                      </button>
+                      <span>{t("practice.englishUkrainianSamples")}</span>
+                    </div>
+                  </>
+                )
               ) : available > 0 ? (
                 <>
                   <h2>

@@ -1,3 +1,4 @@
+import { namedSetFixture } from "./fixtures/named-set";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -22,7 +23,7 @@ const {
 } = store;
 function reset() {
   db.exec(
-    "DELETE FROM attempts; DELETE FROM items; DELETE FROM sessions; DELETE FROM words; DELETE FROM events;",
+    "DELETE FROM practice_session_contexts; DELETE FROM attempts; DELETE FROM items; DELETE FROM sessions; DELETE FROM words; DELETE FROM events;",
   );
   setPreferences({ learning: "English", native: "Ukrainian" });
 }
@@ -50,7 +51,8 @@ test("dedupe, authoritative answers, idempotent and conflicting replay", () => {
     addWords([seed, { ...seed, term: " NURTURE " }], "manual").added,
     1,
   );
-  const session = startPractice("review");
+  const selection = namedSetFixture(db, store.preferences(), [words()[0].id]);
+  const session = startPractice("review", Date.now(), selection);
   const item = session.items[0];
   const answer = submitPractice(session.id, item.id, "wrong", "Easy");
   assert.equal(answer.correct, false);
@@ -80,8 +82,9 @@ test("dedupe, authoritative answers, idempotent and conflicting replay", () => {
 test("overlapping sessions cannot review a stale word; edits invalidate snapshots", () => {
   reset();
   addWords([seed], "manual");
-  const a = startPractice("quiz"),
-    b = startPractice("review");
+  const selection = namedSetFixture(db, store.preferences(), [words()[0].id]);
+  const a = startPractice("quiz", Date.now(), selection),
+    b = startPractice("review", Date.now(), selection);
   assert.equal(
     submitPractice(a.id, a.items[0].id, "ПЛЕКАТИ.", "Easy").correct,
     true,
@@ -90,7 +93,7 @@ test("overlapping sessions cannot review a stale word; edits invalidate snapshot
     () => submitPractice(b.id, b.items[0].id, "плекати", "Good"),
     /another session/,
   );
-  const c = startPractice("quiz");
+  const c = startPractice("quiz", Date.now(), selection);
   updateWord(words()[0].id, { ...seed, translation: "вирощувати" });
   assert.throws(
     () => submitPractice(c.id, c.items[0].id, "плекати", "Good"),
@@ -101,9 +104,10 @@ test("due is inclusive at exact timestamp and bounded; expired sessions rejected
   reset();
   addWords([seed], "manual");
   const word = words()[0];
+  const selection = namedSetFixture(db, store.preferences(), [word.id]);
   db.prepare("UPDATE words SET due=? WHERE id=?").run(5000, word.id);
-  assert.throws(() => startPractice("review", 4999), /No words/);
-  const s = startPractice("review", 5000);
+  assert.throws(() => startPractice("review", 4999, selection), /No words/);
+  const s = startPractice("review", 5000, selection);
   assert.equal(s.items.length, 1);
   assert.throws(
     () =>
@@ -114,7 +118,8 @@ test("due is inclusive at exact timestamp and bounded; expired sessions rejected
 test("history remains after deletion and progress follows selected pair", () => {
   reset();
   addWords([seed], "manual");
-  const s = startPractice("quiz");
+  const selection = namedSetFixture(db, store.preferences(), [words()[0].id]);
+  const s = startPractice("quiz", Date.now(), selection);
   submitPractice(s.id, s.items[0].id, "плекати", "Good");
   deleteWord(words()[0].id);
   assert.equal(progress().reviews, 1);

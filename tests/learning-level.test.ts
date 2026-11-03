@@ -1,3 +1,4 @@
+import { namedSetFixture } from "./fixtures/named-set";
 import { unchangedFixture } from "./fixtures/assessed-words";
 import o200k from "js-tiktoken/ranks/o200k_base";
 import cl100k from "js-tiktoken/ranks/cl100k_base";
@@ -382,7 +383,11 @@ test("provider stubs see one frozen level across extraction, set/legacy lesson p
     // Reset current metadata; the stub changes it between graph rounds.
     setProfileLevel(app.db, a1.profileId, "A1", 2);
     const turnContext = captureLevel(app.db, pair),
-      thread = tutor.newConversation("live");
+      thread = tutor.newConversation(
+        "live",
+        pair,
+        namedSetFixture(app.db, pair, [app.words()[0].id]),
+      );
     await tutor.tutorTurn(
       thread.id,
       "Please practise this word.",
