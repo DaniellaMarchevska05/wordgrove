@@ -1,3 +1,4 @@
+import { openAddWords, openSetImport } from "./set-paths";
 import {
   test,
   expect,
@@ -57,8 +58,10 @@ async function enter(page: Page, title?: string) {
 }
 async function addRow(page: Page) {
   const details = page.locator(".set-add");
-  if ((await details.getAttribute("open")) === null)
-    await details.locator("summary").click();
+  const count = await page.locator(".set-editor-row").count();
+  await openAddWords(page);
+  if (count === 0 && (await page.locator(".set-editor-row").count()) === 1)
+    return page.locator(".set-editor-row").first();
   await details
     .getByRole("button", { name: "Add another word", exact: true })
     .click();
@@ -491,9 +494,7 @@ test("destination import links saved nonmembers, disables members, keeps canonic
     (w: any) => w.term === existingTerm,
   );
   await enter(page, s.title);
-  await page
-    .getByRole("button", { name: "Import image or PDF to set", exact: true })
-    .click();
+  await openSetImport(page);
   await expect(
     page.getByRole("combobox", { name: "Destination set", exact: true }),
   ).toHaveValue(s.id);

@@ -56,11 +56,33 @@ for (const locale of locales)
         exact: true,
       }),
     ).toHaveValue(locale);
+    const privacy = page.locator(".privacy-card > details");
+    const summary = privacy.locator(":scope > summary");
+    await expect(summary).toHaveText(
+      translate(locale, "settings.aiUsageAndPrivacy"),
+    );
+    await expect(privacy).not.toHaveAttribute("open");
     await expect(
-      page.getByRole("heading", {
-        name: translate(locale, "settings.aiUsageAndPrivacy"),
+      page.getByRole("checkbox", {
+        name: translate(locale, "meaningSettings.automatic"),
         exact: true,
       }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(translate(locale, "meaningSettings.shortNotice"), {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await summary.click();
+    await expect(privacy).toHaveAttribute("open", "");
+    await expect(
+      page.getByText(
+        translate(
+          locale,
+          "settings.conversationsVoiceCreationFileImportGeneratedLessons",
+        ),
+        { exact: true },
+      ),
     ).toBeVisible();
     await expect(page.locator("body")).not.toContainText("diagnostic.");
   });

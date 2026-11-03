@@ -99,6 +99,7 @@ export default function RecordingHistory() {
       }
     }
   }
+  if (!reading && !error && history.length === 0) return null;
   return (
     <details className="progress-section settings-details audio-coach">
       <summary>{t("recordings.pastRecordingFeedback")}</summary>

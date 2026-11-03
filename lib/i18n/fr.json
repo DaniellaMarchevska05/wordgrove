@@ -954,5 +954,20 @@
   "languageIn.czech": "en tchèque",
   "lesson.matchingDefinitionLanguage": "L’exercice d’association utilise des définitions {inLanguage}. Les traductions figurent dans la liste initiale.",
   "lesson.definitionLanguage": "Définition {inLanguage}",
-  "importer.languageLabels": "Langue étudiée : {learning} · Langue des significations : {native}"
+  "importer.languageLabels": "Langue étudiée : {learning} · Langue des significations : {native}",
+  "sets.addMethod": "Ajouter des mots",
+  "sets.newWords": "Nouveaux",
+  "sets.savedWords": "Enregistrés",
+  "sets.importWords": "Importer",
+  "sets.searchSavedWords": "Rechercher des mots enregistrés",
+  "sets.savedWordsEmptyHint": "Créez un ensemble, puis ajoutez vos mots déjà enregistrés.",
+  "sets.deletedKeepWords": "Ensemble supprimé. Vos mots restent disponibles dans Ajouter des mots → Enregistrés.",
+  "settings.levelHint": "Utilisé pour les nouveaux exemples et leçons IA. Le contenu enregistré ne change pas.",
+  "sets.addSavedCount": {
+    "one": "Ajouter {count} mot",
+    "many": "Ajouter {count} mots",
+    "other": "Ajouter {count} mots"
+  },
+  "meaningSettings.automatic": "Suggérer automatiquement des sens",
+  "meaningSettings.shortNotice": "Sélectionner un champ vide peut envoyer le mot à OpenAI. Les nouvelles recherches entraînent des frais API."
 }

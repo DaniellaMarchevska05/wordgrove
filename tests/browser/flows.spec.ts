@@ -1,3 +1,4 @@
+import { openAddWords, openSetImport } from "./set-paths";
 import { openImport, openSavedWords, editSharedWord } from "./set-paths";
 import { demoWords } from "../../lib/demo";
 import { test, expect, type Page } from "@playwright/test";
@@ -61,9 +62,7 @@ test("image preview (stubbed extraction) → select/save/dedupe → edit → rev
   ).toBeVisible();
   await expect(page.locator(".set-member-list > li")).toHaveCount(6);
   await go(page, "Words");
-  await page
-    .getByRole("button", { name: "Import image or PDF to set", exact: true })
-    .click();
+  await openSetImport(page);
   await page.getByRole("button", { name: "Image or PDF", exact: true }).click();
   await page
     .locator("input[type=file]")
@@ -851,7 +850,7 @@ test("quiz Space/held Enter do not answer and advance twice; mobile reduced moti
   ).toBeVisible();
 });
 
-test("typed Review ratings and single-choice typed quiz fallback remain functional", async ({
+test("typed Review automatic grading and single-choice typed quiz fallback remain functional", async ({
   page,
   request,
 }) => {
@@ -864,12 +863,12 @@ test("typed Review ratings and single-choice typed quiz fallback remain function
   await page
     .getByLabel("Your translation", { exact: true })
     .fill(word.translation);
-  await page.getByRole("radio", { name: "Hard", exact: true }).check();
+  await expect(page.getByRole("radio")).toHaveCount(0);
   await page.getByRole("button", { name: "Check answer", exact: true }).click();
   await expect(
     page.getByText("Correct · saved", { exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".recall-result")).toContainText("Hard");
+  await expect(page.locator(".recall-result")).not.toContainText("Hard");
   await page
     .getByRole("button", { name: "Finish practice", exact: true })
     .click();

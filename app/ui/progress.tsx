@@ -72,15 +72,19 @@ export default function ProgressPanel(props: PanelProps) {
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               </div>
-              <p className="reward-explanation">
-                {t("progress.buildRecallOverTimeWithDueTyped")}
-              </p>
             </section>
           ) : (
             <p className="reward-complete">
               {t("progress.allSpacedRecallOutfitsAreYoursTo")}
             </p>
           )}
+          <details className="progress-method reward-method">
+            <summary>{t("progress.howSpacedRecallOutfitsAreEarned")}</summary>{" "}
+            <p>{t("progress.aWordQualifiesAfterThreeCorrectTyped")}</p>
+            <p className="hint">
+              {t("progress.quizzesImportedWordsXpAndIntervalLength")}
+            </p>
+          </details>
           <dl className="progress-summary">
             <div>
               <dt>{t("progress.savedWords")}</dt>
@@ -137,56 +141,21 @@ export default function ProgressPanel(props: PanelProps) {
               </p>
             </details>
           </section>
-          <section className="progress-section">
-            <h2>{t("progress.spacedRecall")}</h2>
-            <p>
-              <strong>
-                {t("progress.milestoneCount", { count: companion.established })}
-              </strong>{" "}
-              {t("progress.thisRecordsRecallOverTimeNotFluency")}
-            </p>
-            <ul className="milestone-list">
-              {[
-                [1, t("outfit.embroidery"), "embroidery"],
-                [5, t("outfit.satchel"), "satchel"],
-                [15, t("outfit.ribbon"), "ribbon"],
-              ].map(([n, name, id]) => (
-                <li key={n}>
-                  <strong>{name}</strong>
-                  <span>
-                    {companion.available.includes(
-                      id as "embroidery" | "satchel" | "ribbon",
-                    )
-                      ? t("progress.earnedYoursToKeep")
-                      : t("progress.words", {
-                          value1: Math.min(companion.established, Number(n)),
-                          n: n,
-                        })}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <details className="progress-method">
-              <summary>{t("progress.howSpacedRecallOutfitsAreEarned")}</summary>{" "}
-              <p>{t("progress.aWordQualifiesAfterThreeCorrectTyped")}</p>
-              <p className="hint">
-                {t("progress.quizzesImportedWordsXpAndIntervalLength")}
-              </p>
+
+          {companion.milestones.length > 0 && (
+            <details>
+              <summary>{t("progress.wordsThatEarnedAMilestone")}</summary>
+              <ul className="earned-words">
+                {companion.milestones.map((w, i) => (
+                  <li key={`${w.earned_at}:${i}`}>
+                    <strong>{w.term}</strong>
+                    <span>{w.translation}</span>
+                  </li>
+                ))}
+              </ul>
             </details>
-            {companion.milestones.length > 0 && (
-              <details>
-                <summary>{t("progress.wordsThatEarnedAMilestone")}</summary>
-                <ul className="earned-words">
-                  {companion.milestones.map((w, i) => (
-                    <li key={`${w.earned_at}:${i}`}>
-                      <strong>{w.term}</strong>
-                      <span>{w.translation}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </section>
+          )}
+
           {companion.expressionDays > 0 && (
             <section className="progress-section">
               <h2>{t("progress.pastSentencePractice")}</h2>

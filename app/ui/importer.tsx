@@ -433,7 +433,6 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
     <>
       <div className="page-heading">
         <h1>{t("importer.addWords")}</h1>
-        <p>{t("importer.typeOrDictateAWordOrImport")}</p>
       </div>
       <section className="card import-card" {...speech.guards}>
         <fieldset disabled={busy || change.locked} className="import-fields">
@@ -662,9 +661,6 @@ export default function Importer({ state, refresh, notify, go }: PanelProps) {
                   {t("importer.keepTheWordTo100CharactersOr")}
                 </p>
               )}
-              <p className="hint full-width">
-                {t("importer.savedOnThisDevice")}
-              </p>
             </div>
           )}
           {tab === "file" && (

@@ -1,3 +1,4 @@
+import { openAddWords, openSetImport } from "./set-paths";
 import {
   test,
   expect,
@@ -98,7 +99,7 @@ for (const width of [320, 390])
     );
   });
 
-test("saved words are explicitly linked and remain recoverable with original progress after unlink and set deletion", async ({
+test("saved words are explicitly added and remain recoverable with original progress after unlink and set deletion", async ({
   page,
   request,
 }) => {
@@ -114,24 +115,14 @@ test("saved words are explicitly linked and remain recoverable with original pro
   const before = (await state(request)).words.find((w: any) => w.term === term);
   await page.goto("/");
   await setsNav(page).click();
-  await expect(
-    page.getByText(/saved words? (is|are) available to link/),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Link saved words", exact: true })
-    .click();
-  await page
-    .getByRole("textbox", { name: "Set title", exact: true })
-    .fill(`Recovery ${term}`);
-  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await createSetUI(page, `Recovery ${term}`);
+  await page.getByRole("button", { name: "Saved words", exact: true }).click();
   const links = page.locator(".set-existing");
-  await expect(links).toHaveAttribute("open", "");
+  await expect(links).toBeVisible();
   await links
     .getByRole("checkbox", { name: `${term} — збережено`, exact: true })
     .check();
-  await links
-    .getByRole("button", { name: "Save membership (1)", exact: true })
-    .click();
+  await links.getByRole("button", { name: "Add 1 word", exact: true }).click();
   await expect(page.locator(".set-member-list > li")).toHaveCount(1);
   let set = (await (await request.get("/api/vocabulary-sets")).json()).find(
     (s: any) => s.title === `Recovery ${term}`,
@@ -148,12 +139,11 @@ test("saved words are explicitly linked and remain recoverable with original pro
   expect(
     (await state(request)).words.find((w: any) => w.id === before.id),
   ).toEqual(before);
+  await page.getByRole("button", { name: "Saved words", exact: true }).click();
   await links
     .getByRole("checkbox", { name: `${term} — збережено`, exact: true })
     .check();
-  await links
-    .getByRole("button", { name: "Save membership (1)", exact: true })
-    .click();
+  await links.getByRole("button", { name: "Add 1 word", exact: true }).click();
   await expect(page.locator(".set-member-list > li")).toHaveCount(1);
   await page.locator(".set-options summary").click();
   await page
@@ -165,6 +155,11 @@ test("saved words are explicitly linked and remain recoverable with original pro
   ).toEqual(before);
   await expect(
     page.getByRole("button", { name: "Link saved words", exact: true }),
+  ).toHaveCount(0);
+  await createSetUI(page, `Recovered again ${term}`);
+  await page.getByRole("button", { name: "Saved words", exact: true }).click();
+  await expect(
+    links.getByRole("checkbox", { name: `${term} — збережено`, exact: true }),
   ).toBeVisible();
 });
 
@@ -191,7 +186,7 @@ test("shared editing stays inside the set, preserves new row draft, identity and
   const before = (await state(request)).words.find((w: any) => w.term === term);
   await page.goto("/");
   await openSet(page, s.title);
-  await page.locator(".set-add summary").click();
+  await openAddWords(page);
   await page
     .getByRole("button", { name: "Add another word", exact: true })
     .click();
@@ -263,9 +258,7 @@ test("deleted import destination stays blocked with preview retained; explicit n
   });
   await page.goto("/");
   await openSet(page, s.title);
-  await page
-    .getByRole("button", { name: "Import image or PDF to set", exact: true })
-    .click();
+  await openSetImport(page);
   const destination = page.getByRole("combobox", {
     name: "Destination set",
     exact: true,
@@ -464,7 +457,7 @@ test("shared editor reads authoritative word then delayed close refresh cannot r
     },
   });
   await openSet(page, s.title);
-  await page.locator(".set-add summary").click();
+  await openAddWords(page);
   await page
     .getByRole("button", { name: "Add another word", exact: true })
     .click();

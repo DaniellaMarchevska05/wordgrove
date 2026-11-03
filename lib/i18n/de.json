@@ -937,5 +937,19 @@
   "languageIn.czech": "auf Tschechisch",
   "lesson.matchingDefinitionLanguage": "Die Zuordnung verwendet Definitionen {inLanguage}. Übersetzungen stehen in der Liste am Anfang.",
   "lesson.definitionLanguage": "Definition {inLanguage}",
-  "importer.languageLabels": "Lernsprache: {learning} · Sprache der Bedeutungen: {native}"
+  "importer.languageLabels": "Lernsprache: {learning} · Sprache der Bedeutungen: {native}",
+  "sets.addMethod": "Wörter hinzufügen",
+  "sets.newWords": "Neu",
+  "sets.savedWords": "Gespeichert",
+  "sets.importWords": "Importieren",
+  "sets.searchSavedWords": "Gespeicherte Wörter suchen",
+  "sets.savedWordsEmptyHint": "Erstelle ein Set und füge deine bereits gespeicherten Wörter hinzu.",
+  "sets.deletedKeepWords": "Set gelöscht. Deine Wörter findest du weiterhin unter Wörter hinzufügen → Gespeichert.",
+  "settings.levelHint": "Für neue KI-Beispiele und Lektionen. Gespeicherte Inhalte bleiben unverändert.",
+  "sets.addSavedCount": {
+    "one": "{count} Wort hinzufügen",
+    "other": "{count} Wörter hinzufügen"
+  },
+  "meaningSettings.automatic": "Bedeutungen automatisch vorschlagen",
+  "meaningSettings.shortNotice": "Beim Fokussieren eines leeren Feldes kann das Wort an OpenAI gesendet werden. Neue Abfragen verursachen API-Kosten."
 }

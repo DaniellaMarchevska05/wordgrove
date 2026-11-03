@@ -332,55 +332,9 @@ p {
   min-height: 120px;
   padding-top: 24px;
 }
-.recall-rating {
-  margin: 0;
-}
-.recall-rating legend {
-  font-size: 14px;
-  color: var(--silver-muted);
-  margin-bottom: 8px;
-  padding: 0;
-}
-.recall-rating > div {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.recall-rating label {
-  position: relative;
-  margin: 0;
-  cursor: pointer;
-  font-weight: 500;
-}
-.recall-rating input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  opacity: 0;
-}
-.recall-rating span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  font-size: 14px;
-  border: 1px solid var(--silver-line);
-  border-radius: 8px;
-  background: transparent;
-}
-.recall-rating input:checked + span {
-  background: var(--silver-tint);
-  border-color: #819586;
-  color: var(--silver-sage);
-  font-weight: 700;
-}
-.recall-rating input:focus-visible + span {
-  outline: 2px solid var(--silver-sage);
-  outline-offset: 3px;
-}
-.recall-rating:disabled label {
-  cursor: default;
+.recall-response:empty {
+  min-height: 0;
+  padding-top: 0;
 }
 .recall-result strong,
 .quiz-feedback-shape strong {
@@ -681,9 +635,6 @@ p {
   }
   .silver-primary:hover:not(:disabled) {
     background: #354f41;
-  }
-  .recall-rating label:hover span {
-    border-color: #819586;
   }
 }
 @media (max-width: 900px) {
@@ -1169,7 +1120,6 @@ p {
   .practice-modes button,
   .practice-pair,
   .silver-link,
-  .recall-rating span,
   .silver-existing .text-link,
   .silver-existing .prompt-chip,
   .lesson-tokens button,
@@ -1284,8 +1234,7 @@ p {
     grid-column: 1 / -1;
   }
   .review-answering .pippa {
-    visibility: hidden;
-    pointer-events: none;
+    display: none;
   }
 }
 
@@ -1305,4 +1254,49 @@ p {
   .tutor-page .tutor-mic {
     min-width: 48px;
   }
+}
+
+/* Keep secondary controls quiet while preserving generous touch targets. */
+.settings-page {
+  max-width: 800px;
+}
+.settings-page > .card {
+  padding: 24px 0;
+  margin: 0;
+}
+.settings-page .page-heading {
+  margin-bottom: 16px;
+}
+.settings-page .privacy-card {
+  margin-top: 16px;
+}
+.set-add .segmented {
+  margin-bottom: 16px;
+}
+.set-add .segmented button,
+.set-existing .checkbox {
+  min-height: 48px;
+}
+.set-existing > label:first-child {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.set-existing > .primary {
+  margin-top: 16px;
+}
+.voice-options > summary {
+  min-height: 48px;
+  align-content: center;
+  cursor: pointer;
+}
+.voice-options[open] {
+  margin-bottom: 12px;
+}
+
+.reward-method {
+  margin-bottom: 24px;
+}
+.settings-page .inline-label {
+  min-height: 48px;
 }

@@ -29,7 +29,7 @@ async function stateWithHistory(page: Page) {
   });
 }
 
-test("compact mobile Tutor has draft-only prompts, explicit paid mode, multiline/IME-safe Enter and saved reply after refresh failure", async ({
+test("compact mobile Tutor has one composer, explicit paid mode, multiline/IME-safe Enter and saved reply after refresh failure", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -74,10 +74,8 @@ test("compact mobile Tutor has draft-only prompts, explicit paid mode, multiline
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  await page.getByText("Try a prompt", { exact: true }).click();
-  await page
-    .getByRole("button", { name: "Ask me about my day.", exact: true })
-    .click();
+  await expect(page.getByText("Try a prompt", { exact: true })).toHaveCount(0);
+  await field.fill("Ask me about my day.");
   await expect(field).toHaveValue("Ask me about my day.");
   await expect(field).toBeFocused();
   expect(creations).toBe(0);
@@ -106,7 +104,9 @@ test("compact mobile Tutor has draft-only prompts, explicit paid mode, multiline
   });
   expect(turns).toHaveLength(0);
   await field.press("Enter");
-  await expect(page.locator(".tutor-error")).toContainText("draft retained");
+  await expect(page.locator(".tutor-error")).toHaveText(
+    "This action could not finish.",
+  );
   await expect(field).toHaveValue("First line\nSecond line");
   await expect(field).toBeFocused();
   await page.keyboard.type("!");
@@ -182,8 +182,8 @@ test("saved history opens at newest message; reading older messages is not scrol
   await page
     .getByRole("combobox", { name: "Continue a conversation", exact: true })
     .selectOption("22222222-2222-4222-8222-222222222222");
-  await expect(page.locator(".tutor-error")).toContainText(
-    "History unavailable",
+  await expect(page.locator(".tutor-error")).toHaveText(
+    "This action could not finish.",
   );
   await expect(page.getByLabel("Message tutor")).toHaveValue(
     "Keep this draft.",

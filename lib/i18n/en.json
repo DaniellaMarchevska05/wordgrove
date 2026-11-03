@@ -937,5 +937,19 @@
   "languageIn.czech": "in Czech",
   "lesson.matchingDefinitionLanguage": "Matching uses definitions {inLanguage}. Translations appear in the opening list.",
   "lesson.definitionLanguage": "Definition {inLanguage}",
-  "importer.languageLabels": "Learning language: {learning} · Meaning language: {native}"
+  "importer.languageLabels": "Learning language: {learning} · Meaning language: {native}",
+  "sets.addMethod": "Add words",
+  "sets.newWords": "New",
+  "sets.savedWords": "Saved words",
+  "sets.importWords": "Import",
+  "sets.searchSavedWords": "Search saved words",
+  "sets.savedWordsEmptyHint": "Create a set, then add your previously saved words.",
+  "sets.deletedKeepWords": "Set deleted. Your words remain available in Add words → Saved words.",
+  "settings.levelHint": "Used for new AI examples and lessons. Saved content stays unchanged.",
+  "sets.addSavedCount": {
+    "one": "Add {count} word",
+    "other": "Add {count} words"
+  },
+  "meaningSettings.automatic": "Suggest meanings automatically",
+  "meaningSettings.shortNotice": "Focusing an empty field can send its word to OpenAI. New lookups incur API charges."
 }

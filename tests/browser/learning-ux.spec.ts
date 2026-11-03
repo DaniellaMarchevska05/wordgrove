@@ -33,9 +33,16 @@ for (const width of [320, 390, 1440]) {
     await expect(
       page.getByRole("heading", { name: "Book satchel", exact: true }),
     ).toBeVisible();
-    await expect(page.locator(".milestone-list li").first()).toContainText(
-      "Earned · yours to keep",
-    );
+    await expect(page.locator(".milestone-list")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Pippa’s wardrobe", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: /Embroidered scarf/ }),
+    ).toBeEnabled();
+    await page
+      .getByRole("button", { name: "Close wardrobe", exact: true })
+      .click();
     await expect(
       page.getByRole("progressbar", { name: "Progress toward Book satchel" }),
     ).toHaveAttribute("value", "0");
@@ -62,6 +69,10 @@ for (const width of [320, 390, 1440]) {
       ).toBe(true);
     }
     await page.getByRole("button", { name: "Settings", exact: true }).click();
+    await expect(
+      page.getByText("AI not configured", { exact: true }),
+    ).toBeVisible();
+    await page.getByText("AI usage and privacy", { exact: true }).click();
     await expect(
       page.getByText("Server setup and data storage", { exact: true }),
     ).toBeVisible();
@@ -143,12 +154,13 @@ test("typed review reacts only to confirmed results and totals confirmed XP thro
   await page
     .getByRole("button", { name: "Start practice", exact: true })
     .click();
-  for (const rating of await page.locator(".recall-rating label span").all()) {
-    const box = await rating.boundingBox();
-    expect(box!.width).toBeGreaterThanOrEqual(48);
-    expect(box!.height).toBeGreaterThanOrEqual(48);
-  }
+  await expect(page.locator(".recall-rating")).toHaveCount(0);
   await page.getByRole("textbox").fill("сад");
+  const fieldBox = await page.getByRole("textbox").boundingBox();
+  const actionBox = await page
+    .getByRole("button", { name: "Check answer", exact: true })
+    .boundingBox();
+  expect(actionBox!.y - (fieldBox!.y + fieldBox!.height)).toBeLessThan(64);
   await page.getByRole("button", { name: "Check answer", exact: true }).click();
   expect(
     await page.evaluate(() => (window as unknown as { seen: string[] }).seen),

@@ -20,11 +20,19 @@ export async function createSetUI(
   ).toBeVisible();
   return title;
 }
+export async function openAddWords(page: Page) {
+  const trigger = page.getByRole("button", { name: "Add words", exact: true });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true")
+    await trigger.click();
+  await expect(page.locator(".set-add")).toBeVisible();
+}
+export async function openSetImport(page: Page) {
+  await openAddWords(page);
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+}
 export async function openImport(page: Page) {
   const title = await createSetUI(page);
-  await page
-    .getByRole("button", { name: "Import image or PDF to set", exact: true })
-    .click();
+  await openSetImport(page);
   await expect(
     page.getByRole("combobox", { name: "Destination set", exact: true }),
   ).not.toHaveValue("");

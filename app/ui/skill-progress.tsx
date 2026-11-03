@@ -47,6 +47,7 @@ export default function SkillProgress() {
     group.skills.push(r);
     grouped.set(key, group);
   }
+  if (!loading && !error && rows?.length === 0) return null;
   return (
     <section className="progress-section">
       <h2>{t("skills.lessonSkills")}</h2>

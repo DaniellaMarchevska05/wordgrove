@@ -954,5 +954,20 @@
   "languageIn.czech": "en checo",
   "lesson.matchingDefinitionLanguage": "El ejercicio de emparejar usa definiciones {inLanguage}. Las traducciones aparecen en la lista inicial.",
   "lesson.definitionLanguage": "Definición {inLanguage}",
-  "importer.languageLabels": "Idioma de aprendizaje: {learning} · Idioma de los significados: {native}"
+  "importer.languageLabels": "Idioma de aprendizaje: {learning} · Idioma de los significados: {native}",
+  "sets.addMethod": "Añadir palabras",
+  "sets.newWords": "Nuevas",
+  "sets.savedWords": "Guardadas",
+  "sets.importWords": "Importar",
+  "sets.searchSavedWords": "Buscar palabras guardadas",
+  "sets.savedWordsEmptyHint": "Crea un conjunto y añade las palabras que ya tienes guardadas.",
+  "sets.deletedKeepWords": "Conjunto eliminado. Tus palabras siguen disponibles en Añadir palabras → Guardadas.",
+  "settings.levelHint": "Se usa en los nuevos ejemplos y lecciones de IA. El contenido guardado no cambia.",
+  "sets.addSavedCount": {
+    "one": "Añadir {count} palabra",
+    "many": "Añadir {count} palabras",
+    "other": "Añadir {count} palabras"
+  },
+  "meaningSettings.automatic": "Sugerir significados automáticamente",
+  "meaningSettings.shortNotice": "Al enfocar un campo vacío, su palabra puede enviarse a OpenAI. Las nuevas consultas generan cargos de API."
 }

@@ -971,5 +971,21 @@
   "languageIn.czech": "česky",
   "lesson.matchingDefinitionLanguage": "Přiřazování používá definice {inLanguage}. Překlady najdete v úvodním seznamu.",
   "lesson.definitionLanguage": "Definice {inLanguage}",
-  "importer.languageLabels": "Jazyk studia: {learning} · Jazyk významů: {native}"
+  "importer.languageLabels": "Jazyk studia: {learning} · Jazyk významů: {native}",
+  "sets.addMethod": "Přidávání slov",
+  "sets.newWords": "Nová",
+  "sets.savedWords": "Uložená",
+  "sets.importWords": "Importovat",
+  "sets.searchSavedWords": "Hledat uložená slova",
+  "sets.savedWordsEmptyHint": "Vytvořte sadu a přidejte do ní dříve uložená slova.",
+  "sets.deletedKeepWords": "Sada byla odstraněna. Vaše slova jsou nadále dostupná přes Přidat slova → Uložená.",
+  "settings.levelHint": "Používá se pro nové příklady a lekce AI. Uložený obsah se nemění.",
+  "sets.addSavedCount": {
+    "one": "Přidat {count} slovo",
+    "few": "Přidat {count} slova",
+    "many": "Přidat {count} slova",
+    "other": "Přidat {count} slov"
+  },
+  "meaningSettings.automatic": "Automaticky navrhovat významy",
+  "meaningSettings.shortNotice": "Přechod do prázdného pole může odeslat slovo do OpenAI. Nové dotazy podléhají poplatkům za API."
 }

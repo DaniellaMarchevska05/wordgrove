@@ -162,6 +162,7 @@ test("unknown readback restores cached play and unsent owner resumes explicitly"
   await expect(page.getByRole("button", { name: "Play" })).toBeFocused();
   expect(paid).toBe(0);
   state = "reserved";
+  await page.locator(".voice-options > summary").click();
   await page.getByLabel("AI voice", { exact: true }).selectOption("cedar");
   const resume = page.getByRole("button", {
     name: "Continue voice creation",

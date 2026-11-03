@@ -50,7 +50,6 @@ export default function Practice(
   const [session, setSession] = useState<Session | null>(null);
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState("");
-  const [rating, setRating] = useState<Rating>("Good");
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageValue>("");
@@ -130,7 +129,6 @@ export default function Practice(
       setDone(false);
       setResult(null);
       setAnswer("");
-      setRating("Good");
       setRefreshNote("");
     } catch (e) {
       setError(e as Error);
@@ -152,7 +150,7 @@ export default function Practice(
         sessionId: session.id,
         itemId: item.id,
         answer: clickedAnswer ?? answer,
-        rating,
+        rating: "Good" as const,
       });
     setAnswer(payload.answer);
     retryPayload.current = payload;
@@ -192,7 +190,6 @@ export default function Practice(
       setIndex((i) => i + 1);
       setResult(null);
       setAnswer("");
-      setRating("Good");
       setError("");
     }
   }
@@ -266,7 +263,6 @@ export default function Practice(
             {t("legacyLesson.lesson")}
           </button>
         </nav>
-        <span>{t("practice.dueCount", { count: state.progress.due })}</span>
       </div>
       <div
         className={`practice-layout ${active ? "quiz-active" : ""} ${kind === "review" && active && !result ? "review-answering" : ""}`}
@@ -337,11 +333,6 @@ export default function Practice(
                         : t("practice.startQuiz")}
                     <ArrowRight size={18} />
                   </button>
-                  <p className="practice-ready-note">
-                    {t("practice.sessionCount", {
-                      count: Math.min(available, 10),
-                    })}
-                  </p>
                 </>
               ) : (
                 <>
@@ -580,18 +571,7 @@ export default function Practice(
                           : t("practice.translation_ac26a")}
                         : <b>{result.expected}</b>
                       </p>
-                      <span>
-                        {t("practice.nextReview")}{" "}
-                        {date(result.due, {
-                          month: "short",
-                          day: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                        {kind === "review"
-                          ? t("practice.text", { rating: result.rating })
-                          : ""}
-                      </span>
+
                       {Boolean(result.earned?.length) && (
                         <p className="earned-note">
                           {t("practice.earnedNames", {
@@ -616,40 +596,6 @@ export default function Practice(
                           ? t("practice.savingYourAnswer")
                           : t("practice.chooseAnAnswerAbove")}
                     </p>
-                  ) : kind === "review" ? (
-                    <fieldset
-                      className="recall-rating"
-                      disabled={busy || Boolean(retryPayload.current)}
-                    >
-                      <legend>{t("practice.howDidRecallFeel")}</legend>
-                      <div>
-                        {(["Again", "Hard", "Good", "Easy"] as const).map(
-                          (value) => (
-                            <label key={value}>
-                              <input
-                                type="radio"
-                                name="rating"
-                                value={value}
-                                checked={rating === value}
-                                onChange={() => setRating(value)}
-                              />
-                              <span>
-                                {t(
-                                  (
-                                    {
-                                      Again: "practice.ratingAgain",
-                                      Hard: "practice.ratingHard",
-                                      Good: "practice.ratingGood",
-                                      Easy: "practice.ratingEasy",
-                                    } as const
-                                  )[value],
-                                )}
-                              </span>
-                            </label>
-                          ),
-                        )}
-                      </div>
-                    </fieldset>
                   ) : null}
                 </div>
                 {error && !multipleChoice && (
