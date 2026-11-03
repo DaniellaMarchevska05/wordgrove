@@ -1,4 +1,11 @@
 import {
+  ownedLearningSet,
+  learningProfile,
+  memberProgress,
+  LearningContextError,
+  type SetSelection,
+} from "./learning-context";
+import {
   tutorVocabulary,
   type NamedTutorContext,
   type TutorVocabulary,
@@ -65,38 +72,26 @@ export function turnTools(
     snapshot ??
     (namedContext ? tutorVocabulary(db, p, namedContext) : undefined);
   const completeSet = named?.words ?? (setId ? setTargets(db, setId, p) : []);
+  if (!completeSet.length)
+    throw new LearningContextError(409, "Choose a named set before talking.");
   // One small shared set, selected by authority before serialization or display limits.
   const vocabulary = words().filter(
     (w) => w.learning === p.learning && w.native === p.native,
   );
-  const focus = focusWordId
-    ? vocabulary.find((w) => w.id === focusWordId)
-    : undefined;
-  if (focusWordId && !focus)
-    throw new HttpError(
-      409,
-      "The focus word is not in the current language pair.",
-    );
-  const now = Date.now(),
-    ranked = selectTargets(db, p, now);
-  let selected = named
-    ? named.words.map((word) => ({
-        ...vocabulary.find((saved) => saved.id === word.id)!,
-        ...word,
-        example: "",
-      }))
-    : [
-        ...(focus ? [focus] : []),
-        ...ranked.map((w) => vocabulary.find((v) => v.id === w.id)!),
-      ]
-        .filter((w, i, a) => a.findIndex((v) => v.id === w.id) === i)
-        .slice(0, 3);
-  const stats = progress(now, p);
-  const compactProgress = {
-    reviews: stats.reviews,
-    accuracy: stats.accuracy,
-    due: stats.due,
-  };
+  if (focusWordId)
+    throw new LearningContextError(400, "Choose a complete set, not one word.");
+  const now = Date.now();
+  const selected = completeSet.map((word) => ({
+    ...vocabulary.find((saved) => saved.id === word.id),
+    ...word,
+    example: "",
+  }));
+  const compactProgress = memberProgress(
+    db,
+    p,
+    completeSet.map((w) => w.id),
+    now,
+  );
   const summarize = () =>
     selected.map((w, index) => {
       const rows = db
@@ -142,14 +137,6 @@ export function turnTools(
       translation,
       example: preview(example),
     }));
-  // Full term/meaning stay intact. If multibyte content is large, use fewer words.
-  while (
-    !named &&
-    selected.length > 1 &&
-    Buffer.byteLength(JSON.stringify([saved(), summarize(), compactProgress])) >
-      4800
-  )
-    selected = selected.slice(0, -1);
   const readonly = (name: string, description: string, value: unknown) =>
     tool(async () => JSON.stringify(value), {
       name,
@@ -183,7 +170,7 @@ export function turnTools(
     ),
     readonly(
       "read_progress",
-      "Read actual pair-specific review accuracy and due counts.",
+      "Read review accuracy and due counts for this selected set only.",
       compactProgress,
     ),
     readonly(
@@ -194,7 +181,7 @@ export function turnTools(
     readonly(
       "focus_word",
       "If requested, focus on the first indexed saved word.",
-      { requested: !!focus, index: focus ? 0 : null },
+      { requested: false, index: null },
     ),
   ];
 }
@@ -216,33 +203,13 @@ export function conversationHistory(id: string, p = preferences()) {
 }
 export async function conversationVocabulary(id: string, p = preferences()) {
   conversationOwner(db, id, p);
-  // SqliteSaver.getTuple lazily creates its schema. A GET must not initialize it.
-  const tables = saver.db
+  const binding = db
     .prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('checkpoints','writes')",
+      "SELECT snapshot,profile_id FROM conversation_set_bindings WHERE conversation_id=?",
     )
-    .all();
-  if (tables.length !== 2) return null;
-  // Older saver schemas are upgraded only by an explicit turn, never this read.
-  const writeColumns = saver.db.pragma("table_info(writes)") as {
-    name: string;
-  }[];
-  if (!writeColumns.some((column) => column.name === "task_path")) return null;
-  const checkpoint = await saver.getTuple({ configurable: { thread_id: id } });
-  conversationOwner(db, id, p);
-  const messages = checkpoint?.checkpoint.channel_values.messages as
-    BaseMessage[] | undefined;
-  const latest = messages
-    ?.filter((message) => message._getType?.() === "human")
-    .at(-1);
-  const context = latest?.additional_kwargs.wordgrove_vocabulary as
-    (TutorVocabulary & { levelContext?: LevelSnapshot }) | undefined;
-  if (
-    !context ||
-    context.version !== 1 ||
-    context.profileId !== profileForPair(db, p)?.id
-  )
-    return null;
+    .get(id) as { snapshot: string; profile_id: string } | undefined;
+  if (!binding || binding.profile_id !== learningProfile(db, p)) return null;
+  const context = JSON.parse(binding.snapshot) as TutorVocabulary;
   return {
     id: context.setId,
     title: context.title,
@@ -250,10 +217,21 @@ export async function conversationVocabulary(id: string, p = preferences()) {
     words: context.words,
   };
 }
-export function newConversation(mode: "demo" | "live", p = preferences()) {
+
+export function newConversation(
+  mode: "demo" | "live",
+  p = preferences(),
+  selection?: SetSelection,
+) {
   if (mode === "live") requireKey();
   return db
     .transaction(() => {
+      if (!selection)
+        throw new LearningContextError(
+          400,
+          "Choose a named set before talking.",
+        );
+      const snapshot = tutorVocabulary(db, p, selection);
       const profile = registerProfile(db, p),
         id = randomUUID();
       db.prepare("INSERT INTO conversations VALUES(?,?,?)").run(
@@ -264,6 +242,13 @@ export function newConversation(mode: "demo" | "live", p = preferences()) {
       db.prepare("INSERT INTO conversation_profiles VALUES(?,?)").run(
         id,
         profile.id,
+      );
+      db.prepare("INSERT INTO conversation_set_bindings VALUES(?,?,?,?,?)").run(
+        id,
+        profile.id,
+        snapshot.setId,
+        snapshot.revision,
+        JSON.stringify(snapshot),
       );
       return { id, mode };
     })
@@ -288,17 +273,50 @@ export async function tutorTurn(
 ) {
   const conversation = conversationOwner(db, id, p);
   const levelContext = requestedContext ?? captureLevel(db, p);
-  if (setId && namedContext)
-    throw new HttpError(400, "Choose one vocabulary context.");
-  if (namedContext && focusWordId)
-    throw new HttpError(400, "Choose a set or one focus word.");
-  const namedSnapshot = namedContext
-    ? tutorVocabulary(db, p, namedContext)
-    : undefined;
-  const tools = turnTools(p, focusWordId, setId, namedContext, namedSnapshot);
-  const completeTerms =
-    namedSnapshot?.words.map((word) => word.term) ??
-    (setId ? setTargets(db, setId, p).map((word) => word.term) : []);
+  const binding = db
+    .prepare("SELECT * FROM conversation_set_bindings WHERE conversation_id=?")
+    .get(id) as
+    | { profile_id: string; set_id: string; revision: number; snapshot: string }
+    | undefined;
+  if (!binding || binding.profile_id !== learningProfile(db, p))
+    throw new LearningContextError(
+      409,
+      "This earlier conversation is read-only. Start a new chat with a named set.",
+    );
+  if (
+    setId ||
+    focusWordId ||
+    (namedContext &&
+      (namedContext.vocabularySetId !== binding.set_id ||
+        namedContext.expectedRevision !== binding.revision))
+  )
+    throw new LearningContextError(
+      409,
+      "This conversation belongs to its original set. Start a new chat to change sets.",
+    );
+  const namedSnapshot = JSON.parse(binding.snapshot) as TutorVocabulary;
+  const boundSelection = {
+    vocabularySetId: binding.set_id,
+    expectedRevision: binding.revision,
+  };
+  const validateContext = () => {
+    assertProfile(db, binding.profile_id);
+    const current = tutorVocabulary(db, p, boundSelection);
+    if (JSON.stringify(current) !== binding.snapshot)
+      throw new LearningContextError(
+        409,
+        "This set changed. Start a new chat with the current set.",
+      );
+  };
+  validateContext();
+  const tools = turnTools(
+    p,
+    undefined,
+    undefined,
+    boundSelection,
+    namedSnapshot,
+  );
+  const completeTerms = namedSnapshot.words.map((word) => word.term);
   if (busy.has(id))
     throw new HttpError(
       409,
@@ -349,7 +367,7 @@ export async function tutorTurn(
                 400,
                 "Tutor context limit reached. Start a new conversation.",
               );
-            if (namedSnapshot) assertProfile(db, namedSnapshot.profileId);
+            validateContext();
             response = await model.invoke(messages, { signal });
             input = response.usage_metadata?.input_tokens || 0;
             output = response.usage_metadata?.output_tokens || 0;
@@ -362,18 +380,18 @@ export async function tutorTurn(
               ],
             });
           } else {
-            const list = words().filter(
-              (w) => w.learning === p.learning && w.native === p.native,
+            const stats = memberProgress(
+              db,
+              p,
+              namedSnapshot.words.map((w) => w.id),
             );
-            const stats = progress(Date.now(), p);
             const earlier = state.messages
               .filter((m) => m._getType() === "human")
               .map(textContent);
-            const focus = namedSnapshot
-              ? namedSnapshot.words[
-                  (earlier.length - 1) % namedSnapshot.words.length
-                ]
-              : list.find((w) => w.id === focusWordId) || list[0];
+            const focus =
+              namedSnapshot.words[
+                (earlier.length - 1) % namedSnapshot.words.length
+              ];
             response = new AIMessage(
               `[Free demo · scripted practice, no AI call] ${
                 completeTerms.length
@@ -430,6 +448,7 @@ export async function tutorTurn(
       )
       .addEdge("tools", "model")
       .compile({ checkpointer: saver });
+    validateContext();
     const result = await graph.invoke(
       {
         messages: [

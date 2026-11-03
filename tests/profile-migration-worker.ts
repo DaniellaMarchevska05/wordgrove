@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { namedSetFixture } from "./fixtures/named-set";
 import Database from "better-sqlite3";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -405,7 +407,6 @@ if (phase.startsWith("seed")) {
     } catch {
       denied = true;
     }
-    const newThread = tutor.newConversation("demo");
     app.addWords(
       [
         {
@@ -418,12 +419,24 @@ if (phase.startsWith("seed")) {
       "manual",
       { learning: "Czech", native: "English" },
     );
+    const newThread = tutor.newConversation(
+      "demo",
+      other,
+      namedSetFixture(app.db, other, [
+        app.words().find((w) => w.term === "strom" && w.learning === "Czech")!
+          .id,
+      ]),
+    );
     await tutor.tutorTurn(newThread.id, "A Czech practice message.");
     p.switchProfile(app.db, owner.id);
-    const reply = await tutor.tutorTurn(
-      thread,
-      "What was my earlier notebook?",
+    const oldHistory = tutor.conversationHistory(thread);
+    const beforeDenied = checkpoints();
+    await assert.rejects(
+      tutor.tutorTurn(thread, "What was my earlier notebook?"),
+      /read-only/,
     );
+    assert.deepEqual(tutor.conversationHistory(thread), oldHistory);
+    assert.deepEqual(checkpoints(), beforeDenied);
     p.switchProfile(app.db, other.id);
     app.db
       .prepare("INSERT INTO conversations VALUES(?,?,?)")
@@ -491,7 +504,7 @@ if (phase.startsWith("seed")) {
         original,
         unchangedCheckpoints,
         denied,
-        reply: reply.reply,
+        legacyReadOnly: true,
         profiles: p.profiles(app.db),
       }),
     );

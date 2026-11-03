@@ -1,4 +1,5 @@
-import { addWords, words, progress } from "../lib/db";
+import { namedSetFixture } from "./fixtures/named-set";
+import { db, preferences, addWords, words, progress } from "../lib/db";
 import { newConversation, tutorTurn, conversationHistory } from "../lib/tutor";
 if (process.argv[2] === "first") {
   addWords(
@@ -12,7 +13,11 @@ if (process.argv[2] === "first") {
     ],
     "manual",
   );
-  const conversation = newConversation("demo");
+  const conversation = newConversation(
+    "demo",
+    preferences(),
+    namedSetFixture(db, preferences(), [words()[0].id]),
+  );
   await tutorTurn(conversation.id, "I love quiet gardens.");
   console.log(
     JSON.stringify({

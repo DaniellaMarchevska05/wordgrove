@@ -1,6 +1,7 @@
 // Finite app-owned diagnostics. Raw Error objects retain their original identity.
 // This table never receives saved lesson, user, assistant, or provider content.
 export const diagnosticCodes = {
+  NAMED_LESSON_NOT_RESERVED: "setFirst.notStarted",
   PROFILE_CHANGED: "error.profileChanged",
   IMPORT_AUTH: "diagnostic.f29e2f3040c5",
   IMPORT_ACCESS: "diagnostic.9df11753314f",
@@ -17,6 +18,27 @@ export const diagnosticCodes = {
   IMPORT_RESPONSE_TRUNCATED: "diagnostic.d8379314e2b1",
 } as const;
 export const ownedDiagnostics = {
+  "Choose an available set in this profile.": "setFirst.changed",
+  "This set changed. Select it again before starting.": "setFirst.changed",
+  "Add words to this set before starting.": "talk.thisSetIsEmptyAddWordsIn",
+  "Lessons and Talk use complete sets of up to 20 words. Edit this set or choose a smaller one.":
+    "setFirst.limit",
+  "Choose a named set before starting practice.": "setFirst.chooseToStart",
+  "Choose a named set before talking.": "setFirst.chooseToStart",
+  "Choose a named set to start a new lesson.": "setFirst.chooseToStart",
+  "Choose a complete set, not one word.": "setFirst.chooseToStart",
+  "This earlier conversation is read-only. Start a new chat with a named set.":
+    "setFirst.historyReadOnly",
+  "This conversation belongs to its original set. Start a new chat to change sets.":
+    "setFirst.boundConversation",
+  "This set changed. Start a new chat with the current set.":
+    "setFirst.changed",
+  "This lesson request already belongs to a different saved context.":
+    "setFirst.requestConflict",
+  "This request belongs to an earlier lesson. Read its saved status.":
+    "setFirst.requestConflict",
+  "Each word can have only one definition.": "setFirst.oneDefinition",
+
   "This set is no longer available in these languages. Choose a set again.":
     "diagnostic.2b414843c303",
   "This set changed. Choose it again before talking.":

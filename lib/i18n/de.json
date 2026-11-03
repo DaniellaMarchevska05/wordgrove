@@ -951,5 +951,21 @@
     "other": "{count} Wörter hinzufügen"
   },
   "meaningSettings.automatic": "Bedeutungen automatisch vorschlagen",
-  "meaningSettings.shortNotice": "Beim Fokussieren eines leeren Feldes kann das Wort an OpenAI gesendet werden. Neue Abfragen verursachen API-Kosten."
+  "meaningSettings.shortNotice": "Beim Fokussieren eines leeren Feldes kann das Wort an OpenAI gesendet werden. Neue Abfragen verursachen API-Kosten.",
+  "setFirst.set": "Wortgruppe",
+  "setFirst.choose": "Wortgruppe auswählen",
+  "setFirst.unavailable": "Wortgruppe nicht verfügbar",
+  "setFirst.changed": "Diese Wortgruppe wurde geändert oder ist nicht verfügbar. Wähle vor dem Start erneut eine Wortgruppe aus.",
+  "setFirst.limit": "Lektionen und Gespräche verwenden vollständige Wortgruppen mit bis zu 20 Wörtern. Bearbeite diese Wortgruppe oder wähle eine kleinere.",
+  "setFirst.practiceBatch": "Bis zu 10 Wörter pro Übung, nur aus dieser Wortgruppe.",
+  "setFirst.editSet": "Wortgruppe bearbeiten",
+  "setFirst.history": "Verlauf",
+  "setFirst.loadFailed": "Deine Wortgruppen konnten nicht geladen werden. Lade sie vor dem Start erneut.",
+  "setFirst.unconfirmed": "Das Ergebnis ist nicht bestätigt. Prüfe den gespeicherten Status, ohne eine weitere Anfrage zu starten.",
+  "setFirst.historyReadOnly": "Dieses frühere Gespräch kann nur gelesen werden. Starte ein neues Gespräch mit einer benannten Wortgruppe.",
+  "setFirst.chooseToStart": "Wähle vor dem Start eine benannte Wortgruppe aus.",
+  "setFirst.boundConversation": "Dieses Gespräch gehört zu seiner ursprünglichen Wortgruppe. Starte ein neues Gespräch, um die Wortgruppe zu wechseln.",
+  "setFirst.requestConflict": "Diese Anfrage gehört bereits zu einem anderen gespeicherten Kontext. Prüfe ihren ursprünglichen Status.",
+  "setFirst.oneDefinition": "Jedes Wort darf nur eine Definition haben.",
+  "setFirst.notStarted": "Es wurde keine Lektion gestartet. Prüfe die Wortgruppe und die Definitionen und starte dann erneut."
 }

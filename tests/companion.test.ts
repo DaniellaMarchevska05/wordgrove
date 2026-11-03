@@ -1,3 +1,4 @@
+import { namedSetFixture } from "./fixtures/named-set";
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -35,14 +36,16 @@ const seed = {
 };
 beforeEach(() => {
   db.exec(
-    "DELETE FROM attempts; DELETE FROM items; DELETE FROM sessions; DELETE FROM words; DELETE FROM events; DELETE FROM recall_cycles; DELETE FROM recall_evidence; DELETE FROM recall_milestones; DELETE FROM companion_unlocks; DELETE FROM companion_settings; DELETE FROM expression_challenges; DELETE FROM expression_days;",
+    "DELETE FROM practice_session_contexts; DELETE FROM attempts; DELETE FROM items; DELETE FROM sessions; DELETE FROM words; DELETE FROM events; DELETE FROM recall_cycles; DELETE FROM recall_evidence; DELETE FROM recall_milestones; DELETE FROM companion_unlocks; DELETE FROM companion_settings; DELETE FROM expression_challenges; DELETE FROM expression_days;",
   );
   setPreferences(pair);
 });
+let selection: ReturnType<typeof namedSetFixture>;
 function plant(term = "art") {
   addWords([{ ...seed, term }], "manual");
   const w = words().find((w) => w.term === term)!;
   db.prepare("UPDATE words SET due=? WHERE id=?").run(T, w.id);
+  selection = namedSetFixture(db, pair, [w.id]);
   return w;
 }
 function answer(
@@ -51,7 +54,7 @@ function answer(
   rating: Rating = "Hard",
   kind: "review" | "quiz" = "review",
 ) {
-  const s = startPractice(kind, now),
+  const s = startPractice(kind, now, selection),
     i = s.items[0];
   return {
     s,
@@ -109,7 +112,7 @@ test("three distinct eligible dates spanning seven days earn once; quizzes and i
 });
 test("due boundary captured before schedule; not-yet-due answers cannot earn", () => {
   const w = plant();
-  const s = startPractice("review", T);
+  const s = startPractice("review", T, selection);
   db.prepare("UPDATE words SET due=? WHERE id=?").run(T + 1, w.id);
   submitPractice(s.id, s.items[0].id, seed.translation, "Hard", T);
   const row = db.prepare("SELECT due,eligible FROM recall_evidence").get() as {
@@ -161,7 +164,7 @@ test("meaning edits, including edit-back, cannot borrow old recall; stale pair a
   updateWord(w.id, seed);
   answer(T + 7 * DAY);
   assert.equal(companionState(db, pair).established, 0);
-  const session = startPractice("quiz", T + 8 * DAY);
+  const session = startPractice("quiz", T + 8 * DAY, selection);
   setPreferences(other);
   assert.throws(
     () =>
@@ -172,7 +175,7 @@ test("meaning edits, including edit-back, cannot borrow old recall; stale pair a
         "Good",
         T + 8 * DAY,
       ),
-    /different languages/,
+    /different languages|profile/,
   );
   assert.equal(companionState(db, other).established, 0);
 });
@@ -198,8 +201,8 @@ test("award and schedule roll back atomically; overlapping sessions cannot doubl
   plant();
   answer(T);
   answer(T + DAY);
-  const a = startPractice("review", T + 7 * DAY),
-    b = startPractice("review", T + 7 * DAY);
+  const a = startPractice("review", T + 7 * DAY, selection),
+    b = startPractice("review", T + 7 * DAY, selection);
   db.exec(
     "CREATE TEMP TRIGGER reject_attempt BEFORE INSERT ON attempts BEGIN SELECT RAISE(ABORT,'fixture failure'); END;",
   );

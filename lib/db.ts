@@ -1,3 +1,9 @@
+import {
+  migrateLearningContexts,
+  ownedLearningSet,
+  learningProfile,
+  type SetSelection,
+} from "./learning-context";
 import { migrateReplyVoice } from "./reply-voice-store";
 import { migrateVocabularySets } from "./vocabulary-sets";
 import { migrateManualMeanings } from "./manual-meaning-store";
@@ -68,6 +74,7 @@ migrateLevels(db);
 migrateManualMeanings(db);
 migrateVocabularySets(db);
 migrateReplyVoice(db);
+migrateLearningContexts(db);
 export type Word = WordInput & {
   id: string;
   learning: string;
@@ -226,63 +233,79 @@ export function progress(now = Date.now(), p = preferences()) {
     }),
   };
 }
-export function startPractice(kind: "review" | "quiz", now = Date.now()) {
-  return db.transaction(() => {
-    const p = preferences();
-    const selected = db
-      .prepare(
-        `SELECT * FROM words WHERE learning=? AND native=? ${kind === "review" ? "AND due<=?" : ""} ORDER BY due,created LIMIT 10`,
-      )
-      .all(
-        ...(kind === "review"
-          ? [p.learning, p.native, now]
-          : [p.learning, p.native]),
-      ) as Word[];
-    if (!selected.length)
-      throw new HttpError(
-        400,
-        kind === "review"
-          ? "No words are due for these languages."
-          : "Save some words in these languages first.",
-      );
-    const id = randomUUID();
-    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(id, kind, now);
-    const translations = [
-      ...new Set(
-        words()
-          .filter((w) => w.learning === p.learning && w.native === p.native)
-          .map((w) => w.translation),
-      ),
-    ];
-    const items = selected.map((w) => {
-      const itemId = randomUUID();
-      const options = [
-        w.translation,
-        ...translations
-          .filter((t) => t !== w.translation)
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3),
-      ].sort(() => Math.random() - 0.5);
+export function startPractice(
+  kind: "review" | "quiz",
+  now = Date.now(),
+  selection?: SetSelection,
+  p: Preferences = preferences(),
+) {
+  return db
+    .transaction(() => {
+      if (!selection)
+        throw new HttpError(
+          400,
+          "Choose a named set before starting practice.",
+        );
+      const set = ownedLearningSet(db, p, selection);
+      const selected = set.words
+        .filter((w) => kind !== "review" || w.due <= now)
+        .sort((a, b) => a.due - b.due || a.created - b.created)
+        .slice(0, 10);
+      if (!selected.length)
+        throw new HttpError(
+          400,
+          kind === "review"
+            ? "No words are due for these languages."
+            : "Save some words in these languages first.",
+        );
+      const id = randomUUID();
+      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(id, kind, now);
       db.prepare(
-        "INSERT INTO items(id,session_id,word_id,version,expected,prompt,options) VALUES(?,?,?,?,?,?,?)",
+        "INSERT INTO practice_session_contexts VALUES(?,?,?,?,?,?)",
       ).run(
-        itemId,
         id,
-        w.id,
-        w.reviews,
-        w.translation,
-        w.term,
-        JSON.stringify(options),
+        set.profile_id,
+        set.id,
+        set.revision,
+        set.title,
+        JSON.stringify(set.words.map((w) => w.id)),
       );
+      const translations = [...new Set(set.words.map((w) => w.translation))];
+      const items = selected.map((w) => {
+        const itemId = randomUUID();
+        const options = [
+          w.translation,
+          ...translations
+            .filter((t) => t !== w.translation)
+            .sort(() => Math.random() - 0.5)
+            .slice(0, 3),
+        ].sort(() => Math.random() - 0.5);
+        db.prepare(
+          "INSERT INTO items(id,session_id,word_id,version,expected,prompt,options) VALUES(?,?,?,?,?,?,?)",
+        ).run(
+          itemId,
+          id,
+          w.id,
+          w.reviews,
+          w.translation,
+          w.term,
+          JSON.stringify(options),
+        );
+        return {
+          id: itemId,
+          term: w.term,
+          example: w.example,
+          options: kind === "quiz" ? options : [],
+        };
+      });
       return {
-        id: itemId,
-        term: w.term,
-        example: w.example,
-        options: kind === "quiz" ? options : [],
+        id,
+        kind,
+        items,
+        context: { id: set.id, revision: set.revision, title: set.title },
       };
-    });
-    return { id, kind, items };
-  })();
+    })
+    .immediate();
 }
 export function submitPractice(
   sessionId: string,
@@ -308,6 +331,32 @@ export function submitPractice(
           }
         | undefined;
       if (!item) throw new HttpError(400, "Practice item not found.");
+      const pair = preferences();
+      const binding = db
+        .prepare("SELECT * FROM practice_session_contexts WHERE session_id=?")
+        .get(sessionId) as { profile_id: string; word_ids: string } | undefined;
+      if (
+        binding &&
+        (binding.profile_id !== learningProfile(db, pair) ||
+          !(JSON.parse(binding.word_ids) as string[]).includes(item.word_id))
+      )
+        throw new HttpError(
+          404,
+          "Practice session not found for this profile.",
+        );
+      // Historical receipts still carry their original pair even if their word was deleted.
+      const receiptOwner = db
+        .prepare("SELECT learning,native FROM attempts WHERE id=?")
+        .get(itemId) as Preferences | undefined;
+      if (
+        receiptOwner &&
+        (receiptOwner.learning !== pair.learning ||
+          receiptOwner.native !== pair.native)
+      )
+        throw new HttpError(
+          404,
+          "Practice session not found for this profile.",
+        );
       const prior = db
         .prepare(
           "SELECT result,answer,requested_rating FROM attempts WHERE id=?",
@@ -336,7 +385,6 @@ export function submitPractice(
           400,
           "This word was deleted. Start a fresh session.",
         );
-      const pair = preferences();
       if (w.learning !== pair.learning || w.native !== pair.native)
         throw new HttpError(
           400,

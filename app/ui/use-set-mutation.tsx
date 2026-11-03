@@ -3,6 +3,7 @@ import { message, type MessageValue } from "@/lib/i18n/messages";
 import { useI18n } from "./i18n/provider";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useActiveSet } from "./active-set";
 import { useProfileApi } from "./profile-context";
 import { ApiError } from "./types";
 import type { SetMutationResult } from "@/lib/vocabulary-sets";
@@ -17,6 +18,7 @@ export function useSetMutation(
   onRejected?: () => void,
   scope = "sets",
 ) {
+  const activeSet = useActiveSet();
   const api = useProfileApi(),
     callback = useRef(onSaved),
     reject = useRef(onRejected);
@@ -68,6 +70,7 @@ export function useSetMutation(
     if (!mounted.current || epoch.current !== op) return;
     clear();
     setError("");
+    activeSet.confirm(value);
     callback.current(value, p);
   }
   function focusAfter(

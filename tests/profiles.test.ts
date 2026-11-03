@@ -1,3 +1,4 @@
+import { namedSetFixture } from "./fixtures/named-set";
 import { unchangedFixture } from "./fixtures/assessed-words";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -96,7 +97,11 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
     a,
   );
   const word = app.words()[0],
-    conversation = tutor.newConversation("demo");
+    selection = namedSetFixture(app.db, a, [word.id]),
+    conversation = tutor.newConversation("demo", a, selection);
+  const meaning = app.db
+    .prepare("SELECT generation,revision FROM word_meanings WHERE word_id=?")
+    .get(word.id) as { generation: number; revision: number };
   const headers = (profile: string) => ({
     Host: "127.0.0.1:3900",
     Origin: "http://127.0.0.1:3900",
@@ -116,6 +121,9 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
       [
         "words",
         "sessions",
+        "practice_session_contexts",
+        "named_lesson_bindings",
+        "conversation_set_bindings",
         "items",
         "attempts",
         "events",
@@ -134,7 +142,7 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
   };
   try {
     for (const [path, body] of [
-      ["practice", { kind: "review" }],
+      ["practice", { kind: "review", ...selection }],
       [
         "save",
         {
@@ -150,16 +158,23 @@ test("modern profile routes reject wrong objects and delayed-body switching befo
           preferences: { learning: a.learning, native: a.native },
         },
       ],
-      ["new-conversation", { mode: "live" }],
+      ["new-conversation", { mode: "demo", ...selection }],
       ["extract", null],
       ["tutor", { id: conversation.id, text: "Hello" }],
       [
         "set-start",
         {
           requestId: randomUUID(),
-          mode: "live",
-          wordIds: [word.id],
-          manualDefinitions: [],
+          contract: "named-set-v1",
+          mode: "free",
+          ...selection,
+          manualDefinitions: [
+            {
+              wordId: word.id,
+              ...meaning,
+              definition: "To help something grow and develop.",
+            },
+          ],
         },
       ],
     ] as const) {

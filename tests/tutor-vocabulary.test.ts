@@ -30,7 +30,15 @@ test("named Talk context is owned/revision guarded, complete and immutable befor
   const beforeTables = beforeSaver.db
     .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
     .all();
-  const emptyConversation = tutor.newConversation("demo", pair);
+  // Genuine historical unbound conversation: reading it must not infer a binding.
+  const emptyConversation = { id: randomUUID() };
+  app.db
+    .prepare("INSERT INTO conversations VALUES(?,?,?)")
+    .run(emptyConversation.id, "demo", Date.now());
+  const { currentProfile } = await import("../lib/profiles");
+  app.db
+    .prepare("INSERT INTO conversation_profiles VALUES(?,?)")
+    .run(emptyConversation.id, currentProfile(app.db).id);
   assert.equal(
     await tutor.conversationVocabulary(emptyConversation.id, pair),
     null,
@@ -172,7 +180,7 @@ test("named Talk context is owned/revision guarded, complete and immutable befor
   const original = globalThis.fetch;
   let calls = 0;
   process.env.OPENAI_API_KEY = "stub-key";
-  const thread = tutor.newConversation("live");
+  const thread = tutor.newConversation("live", pair, input);
   try {
     globalThis.fetch = async (_url, init) => {
       if (!init?.body)
@@ -196,17 +204,6 @@ test("named Talk context is owned/revision guarded, complete and immutable befor
         /wordgrove_vocabulary/,
       );
       if (calls === 1) {
-        sets.mutateVocabularySet(
-          app.db,
-          {
-            operation: "members",
-            requestId: randomUUID(),
-            setId,
-            expectedRevision: input.expectedRevision,
-            wordIds: [words.find((word) => word.term === "unrelated")!.id],
-          },
-          pair,
-        );
         return Response.json({
           id: "tool-stub",
           object: "chat.completion",
@@ -291,6 +288,17 @@ test("named Talk context is owned/revision guarded, complete and immutable befor
       { encoding: "utf8", env: { ...process.env, OPENAI_API_KEY: "" } },
     );
     assert.match(output, /checkpoint-preserved/);
+    sets.mutateVocabularySet(
+      app.db,
+      {
+        operation: "members",
+        requestId: randomUUID(),
+        setId,
+        expectedRevision: input.expectedRevision,
+        wordIds: [words.find((word) => word.term === "unrelated")!.id],
+      },
+      pair,
+    );
     await assert.rejects(
       tutor.tutorTurn(
         thread.id,
@@ -397,7 +405,10 @@ test("named context refuses more than twenty complete members and profile change
       calls++;
       throw new Error("No provider call expected.");
     };
-    const thread = tutor.newConversation("live", pair);
+    const thread = tutor.newConversation("live", pair, {
+      vocabularySetId: small.id,
+      expectedRevision: small.revision,
+    });
     await assert.rejects(
       tutor.tutorTurn(
         thread.id,
@@ -416,5 +427,97 @@ test("named context refuses more than twenty complete members and profile change
     globalThis.fetch = fetch;
     process.env.OPENAI_API_KEY = "";
     profiles.switchProfile(app.db, owner.id);
+  }
+});
+
+test("membership changed after a tool-call response blocks the next model dispatch without rebinding", async () => {
+  const app = await import("../lib/db"),
+    tutor = await import("../lib/tutor"),
+    sets = await import("../lib/vocabulary-sets"),
+    { namedSetFixture } = await import("./fixtures/named-set"),
+    { ChatOpenAI } = await import("@langchain/openai");
+  app.setPreferences(pair);
+  const word = app.words().find((word) => word.term === "harvest")!;
+  const selection = namedSetFixture(app.db, pair, [word.id]);
+  const originalFetch = globalThis.fetch;
+  const originalTokens = ChatOpenAI.prototype.getNumTokensFromMessages;
+  let calls = 0;
+  process.env.OPENAI_API_KEY = "stub-key";
+  const thread = tutor.newConversation("live", pair, selection);
+  const binding = app.db
+    .prepare("SELECT * FROM conversation_set_bindings WHERE conversation_id=?")
+    .get(thread.id);
+  try {
+    ChatOpenAI.prototype.getNumTokensFromMessages = async () => ({
+      totalCount: 1,
+      countPerMessage: [],
+    });
+    globalThis.fetch = async () => {
+      calls++;
+      assert.equal(
+        calls,
+        1,
+        "no second provider dispatch after membership changes",
+      );
+      sets.mutateVocabularySet(
+        app.db,
+        {
+          operation: "members",
+          requestId: randomUUID(),
+          setId: selection.vocabularySetId,
+          expectedRevision: selection.expectedRevision,
+          wordIds: [],
+        },
+        pair,
+      );
+      return Response.json({
+        id: "changed-set-tool-stub",
+        object: "chat.completion",
+        created: 1,
+        model: "gpt-4.1-mini",
+        choices: [
+          {
+            index: 0,
+            finish_reason: "tool_calls",
+            message: {
+              role: "assistant",
+              content: null,
+              tool_calls: [
+                {
+                  id: "read-bound-set",
+                  type: "function",
+                  function: { name: "saved_vocabulary", arguments: "{}" },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 },
+      });
+    };
+    await assert.rejects(
+      tutor.tutorTurn(
+        thread.id,
+        "Practise the saved set.",
+        undefined,
+        undefined,
+        pair,
+      ),
+      /changed/,
+    );
+    assert.equal(calls, 1);
+    assert.deepEqual(
+      app.db
+        .prepare(
+          "SELECT * FROM conversation_set_bindings WHERE conversation_id=?",
+        )
+        .get(thread.id),
+      binding,
+    );
+    assert.deepEqual(tutor.conversationHistory(thread.id, pair), []);
+  } finally {
+    globalThis.fetch = originalFetch;
+    ChatOpenAI.prototype.getNumTokensFromMessages = originalTokens;
+    process.env.OPENAI_API_KEY = "";
   }
 });

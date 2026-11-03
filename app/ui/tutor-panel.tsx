@@ -6,11 +6,12 @@ import {
 } from "@/lib/i18n/messages";
 import { useI18n } from "./i18n/provider";
 
+import { useActiveSet } from "./active-set";
 import { createSet } from "./quick-add";
 import ReplyVoice, { useReplyVoice } from "./reply-voice";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Mic, Plus, Square, SlidersHorizontal } from "lucide-react";
+import { ArrowUp, Mic, Plus, Square, History } from "lucide-react";
 import { useDictation } from "./browser-speech";
 import { ApiError, type PanelProps } from "./types";
 type Message = { id?: string; role: "user" | "assistant"; content: string };
@@ -18,6 +19,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const { t, present, date, number, language } = useI18n();
 
   const api = useProfileApi();
+  const activeSet = useActiveSet();
   const scope =
     state.profile?.id ??
     `${state.preferences.learning}:${state.preferences.native}`;
@@ -32,15 +34,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     legacySet = useRef(false),
     verifiedSet = useRef(false);
 
-  const [setPointer, setSetPointer] = useState(() => {
-    if (typeof window === "undefined") return "";
-    if (sessionStorage.getItem(talkKey)) return "";
-    const own = sessionStorage.getItem(setKey);
-    if (own) return own;
-    const old = sessionStorage.getItem("wordgrove-set-focus") || "";
-    legacySet.current = !!old;
-    return old && sessionStorage.getItem(dismissKey) !== old ? old : "";
-  });
+  const [setPointer, setSetPointer] = useState("");
   const [contextState, setContextState] = useState<
     "none" | "pending" | "failed" | "ready"
   >(() => (setPointer ? "pending" : "none"));
@@ -64,10 +58,25 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     revision: number;
     words: { term: string }[];
   } | null>(null);
-  const [namedPointer, setNamedPointer] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return sessionStorage.getItem(namedKey) || "";
+  const [handoff] = useState<{ id: string; revision: number } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(namedKey);
+      if (!raw) return null;
+      const value = JSON.parse(raw);
+      return typeof value?.id === "string" && Number.isInteger(value.revision)
+        ? value
+        : null;
+    } catch {
+      return null;
+    }
   });
+  const [namedPointer, setNamedPointer] = useState(
+    () =>
+      handoff?.id ||
+      (localStorage.getItem(conversationKey)
+        ? ""
+        : activeSet.pointer?.id || ""),
+  );
   const [namedLoading, setNamedLoading] = useState(Boolean(namedPointer));
   const [namedError, setNamedError] = useState<MessageValue>("");
   const [sets, setSets] = useState<
@@ -142,6 +151,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       changingBlocked ||
       contextBlocked ||
       namedBlocked,
+    () => Boolean(id && namedSet),
   );
   const loading = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -255,7 +265,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       if (mounted.current && current === setsGeneration.current) setSets(value);
     } catch {
       if (mounted.current && current === setsGeneration.current)
-        setSetsError(message("talk.yourSetsCouldNotLoadGeneralConversation"));
+        setSetsError(message("setFirst.loadFailed"));
     } finally {
       if (mounted.current && current === setsGeneration.current)
         setSetsLoading(false);
@@ -267,8 +277,13 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       setsGeneration.current++;
     };
   }, []);
-  async function chooseSet(value: string, preserveConversation = false) {
-    if (loading.current || dictation.isActive()) return;
+  async function chooseSet(
+    value: string,
+    preserveConversation = false,
+    expected?: number,
+  ) {
+    if (loading.current || dictation.isActive() || (preserveConversation && id))
+      return;
     voice.stop();
     setReplyAcknowledged(false);
     const current = ++namedGeneration.current;
@@ -306,13 +321,23 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       setAnnouncement("");
     }
     try {
-      if (!preserveConversation) sessionStorage.setItem(namedKey, value);
+      if (!preserveConversation)
+        sessionStorage.setItem(
+          namedKey,
+          JSON.stringify({
+            id: value,
+            revision:
+              expected ?? sets.find((s) => s.id === value)?.revision ?? 0,
+          }),
+        );
       const set = await api<typeof namedSet>(
         `vocabulary-set?id=${encodeURIComponent(value)}`,
       );
       if (!mounted.current || current !== namedGeneration.current) return;
       if (!set)
         throw new InterfaceError("talk.thisSetIsNoLongerAvailableChoose");
+      if (expected !== undefined && set.revision !== expected)
+        throw new InterfaceError("setFirst.changed");
       if (!set.words.length)
         throw new InterfaceError("talk.thisSetIsEmptyAddWordsIn");
       if (set.words.length > 20)
@@ -320,9 +345,17 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       clearSet();
       if (!preserveConversation) localStorage.removeItem(conversationKey);
       setNamedSet(set);
+      if (!preserveConversation)
+        activeSet.adopt(
+          set as import("@/lib/vocabulary-sets").VocabularySetView,
+        );
       setError("");
-      if (sessionStorage.getItem(namedKey) === value)
-        sessionStorage.removeItem(namedKey);
+      try {
+        if (
+          JSON.parse(sessionStorage.getItem(namedKey) || "null")?.id === value
+        )
+          sessionStorage.removeItem(namedKey);
+      } catch {}
     } catch (e) {
       if (mounted.current && current === namedGeneration.current)
         setNamedError(e as Error);
@@ -332,7 +365,16 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     }
   }
   useEffect(() => {
-    if (namedPointer) void chooseSet(namedPointer);
+    if (namedPointer)
+      void chooseSet(
+        namedPointer,
+        false,
+        handoff?.id === namedPointer
+          ? handoff.revision
+          : activeSet.pointer?.id === namedPointer
+            ? activeSet.pointer.revision
+            : undefined,
+      );
     return () => {
       namedGeneration.current++;
     };
@@ -400,19 +442,16 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     setMessages([]);
     setError("");
     localStorage.removeItem(conversationKey);
+    if (activeSet.set)
+      void chooseSet(activeSet.set.id, false, activeSet.set.revision);
+    else {
+      setNamedSet(null);
+      setNamedPointer("");
+    }
     composer.current?.focus();
   }
 
   useEffect(() => {
-    const focus =
-      sessionStorage.getItem(focusKey) ||
-      sessionStorage.getItem("wordgrove-lesson-focus");
-    if (focus && focusWords.some((w) => w.id === focus)) {
-      setFocusWordId(focus);
-      sessionStorage.setItem(focusKey, focus);
-      if (sessionStorage.getItem("wordgrove-lesson-focus") === focus)
-        sessionStorage.removeItem("wordgrove-lesson-focus");
-    }
     const own = localStorage.getItem(conversationKey),
       old = localStorage.getItem("wordgrove-conversation"),
       stored = own || old;
@@ -529,6 +568,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   }
   async function send() {
     if (
+      !namedSet ||
       !text.trim() ||
       historyPending.current ||
       (mode === "live" && !state.liveConfigured) ||
@@ -550,7 +590,11 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       if (!activeId) {
         const created = await api<{ id: string; mode: "demo" | "live" }>(
           "new-conversation",
-          { mode },
+          {
+            mode,
+            vocabularySetId: namedSet.id,
+            expectedRevision: namedSet.revision,
+          },
         );
         if (!mounted.current || current !== operation.current) return;
         activeId = created.id;
@@ -561,8 +605,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       const result = await api<{ reply: string; messageId: string }>("tutor", {
         id: activeId,
         text,
-        ...(focusWordId && !namedSet ? { focusWordId } : {}),
-        ...(lessonSetId ? { setId: lessonSetId } : {}),
+
         ...(namedSet
           ? {
               vocabularySetId: namedSet.id,
@@ -594,7 +637,9 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         if (
           namedSet &&
           e instanceof ApiError &&
-          e.code === "TALK_CONTEXT_INVALID"
+          ["TALK_CONTEXT_INVALID", "LEARNING_SET_INVALID"].includes(
+            e.code || "",
+          )
         )
           setNamedError(e);
         else setError(e as Error);
@@ -624,74 +669,22 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             <Plus size={16} aria-hidden="true" />
             {t("talk.newChat_812da")}
           </button>
-          <button
-            className="tutor-options-button"
-            aria-label={t("talk.chatOptionsAndHistory")}
-            aria-expanded={optionsOpen}
-            aria-controls="tutor-options"
-            onClick={() => setOptionsOpen((v) => !v)}
-          >
-            <SlidersHorizontal size={18} aria-hidden="true" />
-            <span>{t("legacyLesson.options")}</span>
-          </button>
+          {state.conversations.length > 0 && (
+            <button
+              className="tutor-options-button"
+              aria-label={t("setFirst.history")}
+              aria-expanded={optionsOpen}
+              aria-controls="tutor-options"
+              onClick={() => setOptionsOpen((v) => !v)}
+            >
+              <History size={18} aria-hidden="true" />
+              <span>{t("setFirst.history")}</span>
+            </button>
+          )}
         </div>
       </header>
-      {optionsOpen && (
+      {optionsOpen && state.conversations.length > 0 && (
         <div className="tutor-options" id="tutor-options">
-          <div className="tutor-mode-line">
-            {!id && (
-              <label>
-                {t("talk.mode")}{" "}
-                <select
-                  disabled={changingBlocked}
-                  value={mode}
-                  onChange={(e) => {
-                    if (!changingBlocked)
-                      setMode(e.target.value as typeof mode);
-                  }}
-                >
-                  <option value="demo">
-                    {t("talk.sampleConversation_5c773")}
-                  </option>
-                  <option value="live" disabled={!state.liveConfigured}>
-                    {t("talk.aiConversation")}
-                  </option>
-                </select>
-              </label>
-            )}
-            {id && (
-              <span>
-                {mode === "demo"
-                  ? t("talk.sampleConversation_5c773")
-                  : t("talk.aiConversation_73f8d")}
-              </span>
-            )}
-            <span className="tutor-local-note">
-              {t("talk.savedOnThisDevice")}
-            </span>
-          </div>
-
-          {!namedSet && !lessonSetId && (
-            <label>
-              {t("talk.focusWordOptional")}
-              <select
-                value={focusWordId}
-                disabled={
-                  changingBlocked || Boolean(namedSet) || Boolean(lessonSetId)
-                }
-                onChange={(e) => {
-                  if (!changingBlocked) setFocusWordId(e.target.value);
-                }}
-              >
-                <option value="">{t("talk.chooseASavedWord")}</option>
-                {focusWords.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.term}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           {state.conversations.length > 0 && (
             <label>
               {t("talk.continueAConversation")}
@@ -714,9 +707,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               </select>
             </label>
           )}
-          <p className="hint">
-            {t("talk.aiGuidanceCanBeInaccurateSampleConversations")}
-          </p>
         </div>
       )}
       <div className="tutor-context">
@@ -730,21 +720,17 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               ref={contextRetry}
               onKeyDown={recoveryKey}
               onClick={(event) => {
-                if (event.detail <= 1) void chooseSet(namedPointer, true);
+                if (event.detail <= 1) {
+                  if (id) newChat();
+                  else void chooseSet(namedPointer, true);
+                }
               }}
             >
-              {t("talk.reloadSet")}
-            </button>
-            <button
-              className="silver-link"
-              disabled={changingBlocked}
-              onClick={() => void chooseSet("")}
-            >
-              {t("talk.useGeneralChatInstead")}
+              {id ? t("talk.newChat") : t("talk.reloadSet")}
             </button>
           </div>
         )}
-        {namedSet && (
+        {id && namedSet && (
           <details>
             <summary>
               {namedSet.title} · {namedSet.words.length}
@@ -753,49 +739,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             <p>{namedSet.words.map((word) => word.term).join(" · ")}</p>
           </details>
         )}
-        {contextState === "pending" && (
-          <p role="status">{t("talk.loadingYourCompleteVocabularySet")}</p>
-        )}
-        {contextState === "failed" && (
-          <div role="alert">
-            <p>{t("talk.yourSetContextCouldNotLoadYour")}</p>
-            <button
-              className="silver-secondary"
-              disabled={changingBlocked}
-              onClick={() => void loadContext(setPointer)}
-            >
-              {t("talk.retryContext")}
-            </button>
-          </div>
-        )}
-        {contextState === "ready" && (
-          <details>
-            <summary>
-              {t("talk.contextCount", { count: setTerms.length })}
-            </summary>
-            <p className="tutor-set-terms">{setTerms.join(" · ")}</p>
-          </details>
-        )}
-        {setPointer && (
-          <button
-            className="silver-link"
-            disabled={changingBlocked}
-            onClick={() => {
-              if (!changingBlocked) clearSet();
-            }}
-          >
-            {t("talk.useGeneralChatInstead")}
-          </button>
-        )}
-        {!setPointer && focusWordId && (
-          <p>
-            {t("talk.focus")}{" "}
-            <strong>
-              {focusWords.find((w) => w.id === focusWordId)?.term}
-            </strong>
-          </p>
-        )}
       </div>
+      {id && !namedSet && <p role="status">{t("setFirst.historyReadOnly")}</p>}
       <div className="talk-context-choice">
         {setsError && (
           <div>
@@ -827,10 +772,10 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 event.preventDefault();
             }}
             value={namedPointer}
-            disabled={changingBlocked || namedLoading}
+            disabled={changingBlocked || namedLoading || Boolean(id)}
             onChange={(event) => void chooseSet(event.target.value)}
           >
-            <option value="">{t("talk.generalConversation")}</option>
+            <option value="">{t("setFirst.choose")}</option>
             {namedSet && !sets.some((set) => set.id === namedSet.id) && (
               <option value={namedSet.id}>
                 {namedSet.title} · {namedSet.words.length}
@@ -944,6 +889,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             <ReplyVoice
               controller={voice}
               configured={state.liveConfigured}
+              generationAllowed={Boolean(id && namedSet)}
               blocked={changingBlocked || contextBlocked || namedBlocked}
             />
           )}
@@ -1091,6 +1037,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               disabled={
                 busy ||
                 dictating ||
+                !namedSet ||
                 !text.trim() ||
                 historyBlocked ||
                 (mode === "live" && !state.liveConfigured) ||

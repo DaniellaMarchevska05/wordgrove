@@ -1,3 +1,10 @@
+import {
+  reserveNamedLesson,
+  namedLessonContext,
+  NamedLessonNotReserved,
+  preOwnerFailure,
+} from "@/lib/named-lessons";
+import { LearningContextError, ownedLearningSet } from "@/lib/learning-context";
 import { generateVoice } from "@/lib/reply-voice";
 import { voiceOwner, voiceStatus, validAudio } from "@/lib/reply-voice-store";
 import { TalkContextError } from "@/lib/tutor-vocabulary";
@@ -123,6 +130,18 @@ async function handle(request: Request, mutation: boolean) {
       if (profileHeader && !exempt) assertProfile(db, id.parse(profileHeader));
     };
     assertAccepted();
+    if (
+      [
+        "practice",
+        "answer",
+        "set-start",
+        "set-definitions",
+        "new-conversation",
+        "tutor",
+      ].includes(path || "") &&
+      !profileHeader
+    )
+      throw new HttpError(400, "Choose a learning profile.");
     if (["reply-voice", "reply-voice-audio"].includes(path || "")) {
       if (!profileHeader)
         throw new HttpError(400, "Choose a learning profile.");
@@ -205,8 +224,27 @@ async function handle(request: Request, mutation: boolean) {
       if (path === "set-lesson") {
         const p = requestPair,
           requested = new URL(request.url).searchParams.get("id"),
-          value = requested ? id.parse(requested) : activeSet(db, p)?.id;
-        return reply(value ? readSet(db, value, p) : null);
+          requestId = new URL(request.url).searchParams.get("requestId"),
+          value = requestId
+            ? (
+                db
+                  .prepare(
+                    "SELECT id FROM lesson_runs WHERE request_id=? AND learning=? AND native=?",
+                  )
+                  .get(id.parse(requestId), p.learning, p.native) as
+                  { id: string } | undefined
+              )?.id
+            : requested
+              ? id.parse(requested)
+              : activeSet(db, p)?.id;
+        return reply(
+          value
+            ? {
+                ...readSet(db, value, p),
+                namedContext: namedLessonContext(db, value, p),
+              }
+            : null,
+        );
       }
       if (path === "lesson") {
         const p = requestPair,
@@ -344,10 +382,20 @@ async function handle(request: Request, mutation: boolean) {
     }
     if (path === "set-definitions") {
       const v = z
-        .object({ wordIds: z.array(id).min(1).max(20) })
+        .object({
+          vocabularySetId: id,
+          expectedRevision: z.number().int().positive(),
+        })
         .strict()
         .parse(body);
-      return reply(previewDefinitions(db, requestPair, v.wordIds));
+      const set = ownedLearningSet(db, requestPair, v, 20);
+      return reply(
+        previewDefinitions(
+          db,
+          requestPair,
+          set.words.map((w) => w.id),
+        ),
+      );
     }
     if (path === "set-worksheet") {
       const v = z
@@ -378,6 +426,58 @@ async function handle(request: Request, mutation: boolean) {
       );
     }
     if (path === "set-start") {
+      if ((body as { contract?: unknown }).contract === "named-set-v1") {
+        const requestIdentity = id.parse(
+          (body as { requestId: unknown }).requestId,
+        );
+        const parsed = z
+          .object({
+            contract: z.literal("named-set-v1"),
+            requestId: id,
+            mode: z.enum(["free", "live"]),
+            vocabularySetId: id,
+            expectedRevision: z.number().int().positive(),
+            manualDefinitions: z
+              .array(
+                z
+                  .object({
+                    wordId: id,
+                    generation: z.number().int().nonnegative(),
+                    revision: z.number().int().nonnegative(),
+                    definition: z.string().trim().min(8).max(180),
+                  })
+                  .strict(),
+              )
+              .max(20)
+              .default([]),
+          })
+          .strict()
+          .safeParse(body);
+        if (!parsed.success)
+          preOwnerFailure(
+            db,
+            requestIdentity,
+            new HttpError(
+              400,
+              "Check the supplied lesson inputs before starting.",
+            ),
+          );
+        const v = parsed.data!;
+        const saved = reserveNamedLesson(db, requestPair, v, requestLevel);
+        const result = await startSet(
+          v.requestId,
+          v.mode,
+          requestPair,
+          saved.wordIds,
+          saved.name,
+          saved.manualDefinitions,
+          requestLevel,
+        );
+        return reply({
+          ...result,
+          namedContext: namedLessonContext(db, saved.id, requestPair),
+        });
+      }
       const v = z
           .object({
             requestId: id,
@@ -401,6 +501,20 @@ async function handle(request: Request, mutation: boolean) {
           .strict()
           .parse(body),
         p = requestPair;
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM lesson_runs WHERE request_id=? AND learning=? AND native=?",
+          )
+          .get(v.requestId, p.learning, p.native) ||
+        db
+          .prepare("SELECT 1 FROM named_lesson_bindings WHERE request_id=?")
+          .get(v.requestId)
+      )
+        throw new LearningContextError(
+          409,
+          "Choose a named set to start a new lesson.",
+        );
       return reply(
         await startSet(
           v.requestId,
@@ -506,6 +620,17 @@ async function handle(request: Request, mutation: boolean) {
         .strict()
         .parse(body);
       const pair = requestPair;
+      if (
+        !db
+          .prepare(
+            "SELECT 1 FROM lesson_runs WHERE request_id=? AND learning=? AND native=?",
+          )
+          .get(v.requestId, pair.learning, pair.native)
+      )
+        throw new LearningContextError(
+          409,
+          "Choose a named set to start a new lesson.",
+        );
       return reply(await startLesson(v.requestId, v.mode, pair, requestLevel));
     }
     if (path === "lesson-answer") {
@@ -762,10 +887,14 @@ async function handle(request: Request, mutation: boolean) {
     }
     if (path === "practice") {
       const v = z
-        .object({ kind: z.enum(["review", "quiz"]) })
+        .object({
+          kind: z.enum(["review", "quiz"]),
+          vocabularySetId: id,
+          expectedRevision: z.number().int().positive(),
+        })
         .strict()
         .parse(body);
-      return reply(startPractice(v.kind));
+      return reply(startPractice(v.kind, Date.now(), v, requestPair));
     }
     if (path === "answer") {
       const v = z
@@ -781,10 +910,14 @@ async function handle(request: Request, mutation: boolean) {
     }
     if (path === "new-conversation") {
       const v = z
-        .object({ mode: z.enum(["demo", "live"]) })
+        .object({
+          mode: z.enum(["demo", "live"]),
+          vocabularySetId: id,
+          expectedRevision: z.number().int().positive(),
+        })
         .strict()
         .parse(body);
-      return reply(newConversation(v.mode, requestPair));
+      return reply(newConversation(v.mode, requestPair, v));
     }
     if (path === "tutor") {
       const v = z
@@ -822,6 +955,10 @@ async function handle(request: Request, mutation: boolean) {
     }
     throw new HttpError(404, "Route not found.");
   } catch (error) {
+    if (error instanceof NamedLessonNotReserved)
+      return reply({ error: error.message, code: error.code }, error.status);
+    if (error instanceof LearningContextError)
+      return reply({ error: error.message, code: error.code }, error.status);
     if (error instanceof TalkContextError)
       return reply({ error: error.message, code: error.code }, error.status);
     if (error instanceof ProfileChangedError)

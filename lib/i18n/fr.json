@@ -969,5 +969,21 @@
     "other": "Ajouter {count} mots"
   },
   "meaningSettings.automatic": "Suggérer automatiquement des sens",
-  "meaningSettings.shortNotice": "Sélectionner un champ vide peut envoyer le mot à OpenAI. Les nouvelles recherches entraînent des frais API."
+  "meaningSettings.shortNotice": "Sélectionner un champ vide peut envoyer le mot à OpenAI. Les nouvelles recherches entraînent des frais API.",
+  "setFirst.set": "Ensemble",
+  "setFirst.choose": "Choisir un ensemble",
+  "setFirst.unavailable": "Ensemble indisponible",
+  "setFirst.changed": "Cet ensemble a changé ou est indisponible. Sélectionnez à nouveau un ensemble avant de commencer.",
+  "setFirst.limit": "Les leçons et conversations utilisent des ensembles complets de 20 mots maximum. Modifiez cet ensemble ou choisissez-en un plus petit.",
+  "setFirst.practiceBatch": "Jusqu’à 10 mots par séance, uniquement dans cet ensemble.",
+  "setFirst.editSet": "Modifier l’ensemble",
+  "setFirst.history": "Historique",
+  "setFirst.loadFailed": "Impossible de charger vos ensembles. Consultez-les à nouveau avant de commencer.",
+  "setFirst.unconfirmed": "Le résultat n’est pas confirmé. Consultez son état enregistré sans lancer une autre demande.",
+  "setFirst.historyReadOnly": "Cette ancienne conversation est en lecture seule. Commencez une nouvelle conversation avec un ensemble nommé.",
+  "setFirst.chooseToStart": "Choisissez un ensemble nommé avant de commencer.",
+  "setFirst.boundConversation": "Cette conversation appartient à son ensemble d’origine. Commencez une nouvelle conversation pour changer d’ensemble.",
+  "setFirst.requestConflict": "Cette demande appartient déjà à un autre contexte enregistré. Consultez son état d’origine.",
+  "setFirst.oneDefinition": "Chaque mot ne peut avoir qu’une seule définition.",
+  "setFirst.notStarted": "Aucune leçon n’a été commencée. Vérifiez l’ensemble et les définitions, puis recommencez."
 }

@@ -1,3 +1,4 @@
+import { namedSetFixture } from "./fixtures/named-set";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -277,7 +278,7 @@ test("one bounded live generation persists validated content; malformed/refused/
   }
 });
 
-test("large valid library keeps tutor tool payload bounded, focus first and current meanings only; tokenizer runs offline", async () => {
+test("large library exposes only explicit named-set members in bounded Tutor tools; tokenizer runs offline", async () => {
   const { turnTools } = await import("../lib/tutor");
   const { ChatOpenAI } = await import("@langchain/openai");
   const longPair = { learning: "French", native: "German" } as const;
@@ -309,11 +310,20 @@ test("large valid library keeps tutor tool payload bounded, focus first and curr
         Date.now() - 1000,
         Date.now() - 1000,
       );
-  const tools = turnTools(longPair, focus.id),
+  const context = namedSetFixture(db, longPair, [focus.id, selected[0].id]);
+  const tools = turnTools(longPair, undefined, undefined, context),
     payload = await Promise.all(tools.map((t) => t.invoke({}))),
     serialized = JSON.stringify(payload);
   assert(Buffer.byteLength(serialized) < 5000);
-  assert.equal(JSON.parse(String(payload[0]))[0].term, focus.term);
+  const vocabulary = JSON.parse(
+    String(
+      payload[tools.findIndex((tool) => tool.name === "saved_vocabulary")],
+    ),
+  );
+  assert.deepEqual(
+    vocabulary.map((word: { term: string }) => word.term),
+    [focus.term, selected[0].term],
+  );
   assert(!serialized.includes(focus.id));
   assert(!serialized.includes("last_seen"));
   assert(!serialized.includes("learning"));

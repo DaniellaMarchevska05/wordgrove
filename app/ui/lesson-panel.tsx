@@ -333,57 +333,8 @@ export default function LessonPanel(props: PanelProps) {
             <p role="status">{t("legacyLesson.loadingYourSavedLesson")}</p>
           ) : !lesson ? (
             <>
-              <h2>{t("legacyLesson.aLittleContextThenPractice")}</h2>
-
-              {!state.progress.total ? (
-                <>
-                  <h3>{t("legacyLesson.createASetToBegin")}</h3>
-                  <QuickAdd {...props} />
-                </>
-              ) : (
-                <>
-                  <details className="settings-details">
-                    <summary>{t("legacyLesson.options")}</summary>
-                    <label htmlFor="lesson-mode">
-                      {t("legacyLesson.lessonContent")}
-                    </label>
-                    <select
-                      id="lesson-mode"
-                      value={mode}
-                      disabled={busy}
-                      onChange={(e) =>
-                        setMode(e.target.value as "free" | "live")
-                      }
-                    >
-                      <option value="free">
-                        {t("legacyLesson.savedContent")}
-                      </option>
-                      <option value="live" disabled={!state.liveConfigured}>
-                        {t("legacyLesson.aiContent")}
-                      </option>
-                    </select>
-                  </details>
-                  {mode === "live" && (
-                    <p className="hint">
-                      {t("legacyLesson.startLessonSendsTheSelectedWordsTo")}
-                    </p>
-                  )}
-                  {!state.liveConfigured && (
-                    <p className="hint">
-                      {t("legacyLesson.aiContentIsUnavailableUseSavedContent")}
-                    </p>
-                  )}
-                  <button
-                    className="silver-primary"
-                    disabled={busy}
-                    onClick={() => void start()}
-                  >
-                    {busy
-                      ? t("legacyLesson.preparing")
-                      : t("legacyLesson.startLesson")}
-                  </button>
-                </>
-              )}
+              <h2>{t("setFirst.chooseToStart")}</h2>
+              <button onClick={() => go("Library")}>{t("nav.sets")}</button>
             </>
           ) : (
             <>

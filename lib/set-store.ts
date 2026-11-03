@@ -464,8 +464,28 @@ export function readSet(db: Db, id: string, p: Preferences) {
       "SELECT state FROM paid_jobs WHERE owner_id=? AND operation='generate' LIMIT 1",
     )
     .get(id) as { state: string } | undefined;
+  const bound = db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='named_lesson_bindings'",
+    )
+    .get()
+    ? (db
+        .prepare(
+          "SELECT set_id,revision,title FROM named_lesson_bindings WHERE lesson_id=?",
+        )
+        .get(id) as
+        { set_id: string; revision: number; title: string } | undefined)
+    : undefined;
   return {
     id,
+    requestId: row.request_id,
+    namedContext: bound
+      ? {
+          vocabularySetId: bound.set_id,
+          expectedRevision: bound.revision,
+          title: bound.title,
+        }
+      : null,
     levelContext: savedLevel(db, id),
     format: setFormat,
     matchingContract: definitionManifest(db, id).matching_contract,

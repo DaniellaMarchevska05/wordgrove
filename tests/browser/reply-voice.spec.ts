@@ -33,6 +33,28 @@ async function setup(page: Page) {
       },
     });
   });
+  const setId = "22222222-2222-4222-8222-222222222222";
+  await page.route("**/api/vocabulary-sets", (r) =>
+    r.fulfill({
+      json: [{ id: setId, title: "Voice fixture", revision: 1, wordCount: 1 }],
+    }),
+  );
+  await page.route(`**/api/vocabulary-set?id=${setId}`, (r) =>
+    r.fulfill({
+      json: {
+        id: setId,
+        title: "Voice fixture",
+        revision: 1,
+        words: [
+          {
+            id: "33333333-3333-4333-8333-333333333333",
+            term: "hello",
+            translation: "привіт",
+          },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/new-conversation", (route) =>
     route.fulfill({ json: { id: crypto.randomUUID(), mode: "demo" } }),
   );
@@ -49,9 +71,19 @@ async function setup(page: Page) {
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("button", { name: "Talk", exact: true })
     .click();
+  await expect(
+    page.getByRole("button", { name: "History", exact: true }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("combobox", { name: "Practise a set", exact: true })
+    .selectOption(setId);
+  await expect(page.locator(".tutor-context details")).toHaveCount(0);
   await page.getByLabel("Message tutor", { exact: true }).fill("Hello");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.locator(".talk-latest")).toContainText("Hello there.");
+  await expect(page.locator(".tutor-context details")).toContainText(
+    "Voice fixture",
+  );
 }
 for (const width of [320, 390, 1440])
   test(`explicit paid voice and free media callbacks fit ${width}`, async ({

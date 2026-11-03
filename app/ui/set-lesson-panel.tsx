@@ -2,17 +2,25 @@
 import { message, type MessageValue } from "@/lib/i18n/messages";
 import { useI18n } from "./i18n/provider";
 
+import { useActiveSet, SetChoice } from "./active-set";
+import type { NamedLessonRequest } from "@/lib/named-lessons";
 import { createSet } from "./quick-add";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useRef, useState } from "react";
 import type { readSet } from "@/lib/set-store";
 import type { FrozenDefinition, ManualDefinition } from "@/lib/definitions";
 import type { SetAnswer, SetReceipt } from "@/lib/set-types";
-import { type PanelProps } from "./types";
+import { ApiError, type PanelProps } from "./types";
 import Pippa from "./pippa";
 import LegacyLesson from "./lesson-panel";
 import { useBrowserVoice } from "./browser-speech";
-type SetView = ReturnType<typeof readSet>;
+type SetView = ReturnType<typeof readSet> & {
+  namedContext?: {
+    vocabularySetId: string;
+    expectedRevision: number;
+    title: string;
+  } | null;
+};
 type BatchPayload = {
   lessonId: string;
   stageId: string;
@@ -30,60 +38,36 @@ export default function SetLessonPanel(props: PanelProps) {
   const api = useProfileApi();
   const { state, go } = props,
     pair = state.preferences;
-  const words = state.words.filter(
-    (w) => w.learning === pair.learning && w.native === pair.native,
+  const activeSet = useActiveSet();
+  const words = activeSet.set?.words ?? [];
+  const selected = words.map((w) => w.id);
+  const [mode, setMode] = useState<"free" | "live">(
+    state.liveConfigured ? "live" : "free",
   );
-  const [handoff] = useState<{ wordIds: string[]; name: string } | null>(() => {
-    try {
-      const value = JSON.parse(
-        sessionStorage.getItem(
-          `wordgrove-lesson-selection:${state.profile.id}`,
-        ) || "null",
-      );
-      if (
-        value?.profileId === state.profile.id &&
-        Array.isArray(value.wordIds) &&
-        value.wordIds.length >= 1 &&
-        value.wordIds.length <= 20 &&
-        new Set(value.wordIds).size === value.wordIds.length &&
-        value.wordIds.every(
-          (id: unknown) =>
-            typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id),
-        ) &&
-        typeof value.name === "string" &&
-        value.name.length <= 80
-      )
-        return { wordIds: value.wordIds, name: value.name };
-    } catch {}
-    return null;
-  });
+  const handoffMissing =
+    !activeSet.set || activeSet.loading || words.length > 20;
+  const startKey = `wordgrove-named-lesson-request:${state.profile.id}`;
+  const frozenStart = useRef<NamedLessonRequest | null>(null);
+  const [startUncertain, setStartUncertain] = useState(false);
   useEffect(() => {
-    sessionStorage.removeItem(`wordgrove-lesson-selection:${state.profile.id}`);
-  }, []);
-  const [selected, setSelected] = useState<string[]>(
-      () => handoff?.wordIds ?? words.slice(0, 10).map((w) => w.id),
-    ),
-    [name, setName] = useState(handoff?.name ?? ""),
-    [nameOpen, setNameOpen] = useState(Boolean(handoff?.name)),
-    [mode, setMode] = useState<"free" | "live">(
-      state.liveConfigured ? "live" : "free",
-    );
-  // A named-set handoff is an explicit frozen option bank, not a library filter.
-  // Keep its original options even when the learner deselects an item.
-  const handoffMissing = !!handoff?.wordIds.some(
-    (id) => !words.some((word) => word.id === id),
-  );
-  const selectionWords = handoff
-    ? handoff.wordIds.map(
-        (id) =>
-          words.find((word) => word.id === id) ?? {
-            id,
-            term: "Word no longer available",
-            translation: "",
-            unavailable: true,
-          },
-      )
-    : words;
+    try {
+      const saved = JSON.parse(localStorage.getItem(startKey) || "null");
+      if (
+        saved?.contract === "named-set-v1" &&
+        typeof saved.requestId === "string"
+      ) {
+        frozenStart.current = saved;
+        setStartUncertain(true);
+      }
+    } catch {}
+  }, [startKey]);
+  function acceptStartOwner(owner: SetView) {
+    if (frozenStart.current?.requestId === owner.requestId) {
+      frozenStart.current = null;
+      setStartUncertain(false);
+      localStorage.removeItem(startKey);
+    }
+  }
   const [definitionPreview, setDefinitionPreview] = useState<
       FrozenDefinition[]
     >([]),
@@ -128,11 +112,14 @@ export default function SetLessonPanel(props: PanelProps) {
     setDefinitionsLoading(true);
     setDefinitionsError("");
     setDefinitionPreview([]);
-    if (!selected.length) {
+    if (!activeSet.set || !selected.length || selected.length > 20) {
       setDefinitionsLoading(false);
       return;
     }
-    api<FrozenDefinition[]>("set-definitions", { wordIds: selected })
+    api<FrozenDefinition[]>("set-definitions", {
+      vocabularySetId: activeSet.set.id,
+      expectedRevision: activeSet.set.revision,
+    })
       .then((d) => {
         if (active) setDefinitionPreview(d);
       })
@@ -145,14 +132,28 @@ export default function SetLessonPanel(props: PanelProps) {
     return () => {
       active = false;
     };
-  }, [selected, pair.learning, pair.native, definitionRetry]);
+  }, [
+    activeSet.set?.id,
+    activeSet.set?.revision,
+    pair.learning,
+    pair.native,
+    definitionRetry,
+  ]);
   useEffect(() => {
     let active = true;
     setLoading(true);
     setSavedError("");
-    Promise.all([api<SetView | null>("set-lesson"), api<unknown>("lesson")])
+    Promise.all([
+      api<SetView | null>(
+        frozenStart.current
+          ? `set-lesson?requestId=${encodeURIComponent(frozenStart.current.requestId)}`
+          : "set-lesson",
+      ),
+      api<unknown>("lesson"),
+    ])
       .then(([set, old]) => {
         if (active) {
+          if (set) acceptStartOwner(set);
           setLesson(set);
           setHasLegacy(!!old);
         }
@@ -284,33 +285,66 @@ export default function SetLessonPanel(props: PanelProps) {
     setError("");
     request.current ??= crypto.randomUUID();
     try {
-      setLesson(
-        await api<SetView>("set-start", {
-          requestId: request.current,
-          mode,
-          wordIds: selected,
-          name,
-          manualDefinitions: definitionPreview
-            .filter((d) => !d.definition)
-            .filter((d) => manual[d.wordId]?.trim())
-            .map(
-              (d) =>
-                ({
-                  wordId: d.wordId,
-                  generation: d.generation,
-                  revision: d.revision,
-                  definition: manual[d.wordId].trim(),
-                }) satisfies ManualDefinition,
-            ),
-        }),
-      );
+      if (frozenStart.current) {
+        const saved = await api<SetView | null>(
+          `set-lesson?requestId=${encodeURIComponent(frozenStart.current.requestId)}`,
+        );
+        if (saved) {
+          setLesson(saved);
+          setStartUncertain(false);
+          localStorage.removeItem(startKey);
+          frozenStart.current = null;
+        } else setError(message("setFirst.unconfirmed"));
+        return;
+      }
+      if (
+        !activeSet.set ||
+        activeSet.loading ||
+        !words.length ||
+        words.length > 20
+      )
+        return;
+      const payload: NamedLessonRequest = {
+        contract: "named-set-v1",
+        requestId: request.current,
+        mode,
+        vocabularySetId: activeSet.set.id,
+        expectedRevision: activeSet.set.revision,
+        manualDefinitions: definitionPreview
+          .filter((d) => !d.definition && manual[d.wordId]?.trim())
+          .map((d) => ({
+            wordId: d.wordId,
+            generation: d.generation,
+            revision: d.revision,
+            definition: manual[d.wordId].trim(),
+          })),
+      };
+      frozenStart.current = payload;
+      setStartUncertain(true);
+      try {
+        localStorage.setItem(startKey, JSON.stringify(payload));
+      } catch {}
+      setLesson(await api<SetView>("set-start", payload));
+      frozenStart.current = null;
+      setStartUncertain(false);
+      localStorage.removeItem(startKey);
       setOpen(true);
     } catch (e) {
       setError(e as Error);
-      const active = await api<SetView | null>("set-lesson").catch(() => null);
-      if (active) {
-        setLesson(active);
-        setOpen(false);
+      if (e instanceof ApiError && e.code === "NAMED_LESSON_NOT_RESERVED") {
+        frozenStart.current = null;
+        setStartUncertain(false);
+        request.current = null;
+        localStorage.removeItem(startKey);
+      } else if (frozenStart.current) {
+        const owner = await api<SetView | null>(
+          `set-lesson?requestId=${encodeURIComponent(frozenStart.current.requestId)}`,
+        ).catch(() => null);
+        if (owner) {
+          acceptStartOwner(owner);
+          setLesson(owner);
+          setOpen(false);
+        }
       }
     } finally {
       pending.current = false;
@@ -329,6 +363,11 @@ export default function SetLessonPanel(props: PanelProps) {
       });
       setLesson(action === "abandon" ? null : result);
       if (action === "abandon") {
+        if (frozenStart.current?.requestId === lesson.requestId) {
+          frozenStart.current = null;
+          setStartUncertain(false);
+          localStorage.removeItem(startKey);
+        }
         setOpen(false);
         request.current = null;
         retry.current = null;
@@ -642,99 +681,20 @@ export default function SetLessonPanel(props: PanelProps) {
         <div className="set-selection">
           <h2>{t("lesson.learnAVocabularySet")}</h2>
 
-          {handoffMissing && (
-            <p role="alert">{t("lesson.aSelectedWordIsNoLongerAvailable")}</p>
-          )}
-          {selectionWords.length > 20 && (
-            <p>{t("lesson.chooseUpToTwentyWordsNoSmaller")}</p>
-          )}
-          <details className="lesson-word-options" open={!handoff}>
-            <summary>
-              {t("lesson.selectedCount", { count: selected.length })}
-            </summary>
-
-            <div className="set-select-list">
-              {selectionWords.map((w) => (
-                <label key={w.id}>
-                  <input
-                    type="checkbox"
-                    value={w.id}
-                    checked={selected.includes(w.id)}
-                    disabled={
-                      busy ||
-                      ("unavailable" in w && w.unavailable) ||
-                      (!selected.includes(w.id) && selected.length === 20)
-                    }
-                    onChange={(e) =>
-                      setSelected((ids) =>
-                        e.target.checked
-                          ? [...ids, w.id]
-                          : ids.filter((id) => id !== w.id),
-                      )
-                    }
-                  />
-                  <span>
-                    <b>
-                      {"unavailable" in w && w.unavailable
-                        ? t("lesson.wordUnavailable")
-                        : w.term}
-                    </b>
-                    <span>{w.translation}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </details>
-          {!words.length && (
-            <button
-              className="silver-primary"
-              onClick={() => createSet({ state, go })}
-            >
+          <SetChoice disabled={busy || startUncertain} limit={20} />
+          {!activeSet.list.length && (
+            <button onClick={() => createSet({ state, go })}>
               {t("importer.createSet")}
             </button>
           )}
-          <details className="settings-details">
-            <summary>{t("legacyLesson.options")}</summary>
-            <label>
-              {t("lesson.content")}
-              <select
-                value={mode}
-                disabled={busy}
-                onChange={(e) => setMode(e.target.value as "free" | "live")}
-              >
-                <option value="free">{t("legacyLesson.savedContent")}</option>
-                <option value="live" disabled={!state.liveConfigured}>
-                  {t("legacyLesson.aiContent")}
-                </option>
-              </select>
-            </label>
-          </details>
-          {mode === "live" && (
-            <p className="hint">
-              {t("lesson.startLessonSendsTheSelectedWordsTo")}
-            </p>
-          )}
           {!state.liveConfigured && (
-            <p className="hint">
-              {t("legacyLesson.aiContentIsUnavailableUseSavedContent")}
-            </p>
+            <p>{t("legacyLesson.aiContentIsUnavailableUseSavedContent")}</p>
           )}
-          <details
-            className="lesson-name-options"
-            open={nameOpen}
-            onToggle={(event) => setNameOpen(event.currentTarget.open)}
-          >
-            <summary>{t("lesson.nameThisLessonOptional")}</summary>
-            <label>
-              {t("lesson.lessonNameOptional")}
-              <input
-                maxLength={80}
-                value={name}
-                disabled={busy}
-                onChange={(e) => setName(e.target.value)}
-              />
-            </label>
-          </details>
+          {startUncertain && (
+            <button onClick={() => void start()} disabled={busy}>
+              {t("replyVoice.checkStatus")}
+            </button>
+          )}
           <div className="set-definitions">
             <p>
               {t("lesson.matchingDefinitionLanguage", {
@@ -769,7 +729,7 @@ export default function SetLessonPanel(props: PanelProps) {
                   <input
                     maxLength={180}
                     value={manual[d.wordId] || ""}
-                    disabled={busy}
+                    disabled={busy || startUncertain}
                     onChange={(e) => {
                       setManual((v) => ({ ...v, [d.wordId]: e.target.value }));
                       request.current = null;
@@ -786,6 +746,7 @@ export default function SetLessonPanel(props: PanelProps) {
             className="silver-primary"
             disabled={
               busy ||
+              startUncertain ||
               handoffMissing ||
               !selected.length ||
               definitionsLoading ||
@@ -910,10 +871,15 @@ export default function SetLessonPanel(props: PanelProps) {
                   : t("lesson.setPreparationSaved")}
               </h2>
               <p>{t("lesson.sentRequestsAreNeverAutomaticallyBilledAgain")}</p>
+              {lesson.mode === "live" && !state.liveConfigured && (
+                <p>{t("legacyLesson.aiContentIsUnavailableUseSavedContent")}</p>
+              )}
               {lesson.preparation === "resume" && (
                 <button
                   className="silver-primary"
-                  disabled={busy}
+                  disabled={
+                    busy || (lesson.mode === "live" && !state.liveConfigured)
+                  }
                   onClick={() => void prepare()}
                 >
                   {t("legacyLesson.resumePreparation")}
@@ -949,14 +915,14 @@ export default function SetLessonPanel(props: PanelProps) {
               <button
                 className="silver-primary"
                 onClick={() => {
-                  sessionStorage.setItem(
-                    profileKey(
-                      "wordgrove-set-focus",
-                      state.profile?.id ??
-                        `${state.preferences.learning}:${state.preferences.native}`,
-                    ),
-                    lesson.id,
-                  );
+                  if (lesson.namedContext)
+                    sessionStorage.setItem(
+                      profileKey("wordgrove-talk-set", state.profile.id),
+                      JSON.stringify({
+                        id: lesson.namedContext.vocabularySetId,
+                        revision: lesson.namedContext.expectedRevision,
+                      }),
+                    );
                   go("Tutor");
                 }}
               >
