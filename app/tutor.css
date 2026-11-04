@@ -391,12 +391,6 @@
   image-rendering: pixelated;
   transition: transform 180ms var(--silver-ease);
 }
-.talk-stage[data-state="listening"] .talk-pippa img {
-  transform: rotate(-3deg) translateY(-4px);
-}
-.talk-stage[data-state="speaking"] .talk-pippa img {
-  animation: talk-speaking 240ms steps(1, end) 1;
-}
 @keyframes talk-speaking {
   0%,
   100% {
@@ -642,4 +636,41 @@
 .talk-call .muted {
   max-width: 46ch;
   margin: 12px auto 0;
+}
+
+/* Live energy moves only decorative rings; Pippa stays centered. */
+.call-orb {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--silver-line);
+  box-shadow:
+    0 0 0 4px var(--silver-paper),
+    0 0 0 5px var(--silver-line);
+}
+.call-orb img {
+  position: relative;
+  width: 85%;
+  height: 85%;
+}
+.call-orb-ring {
+  position: absolute;
+  inset: -6px;
+  border: 2px solid var(--silver-sage);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+.call-orb-output {
+  inset: -10px;
+  border-width: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .call-orb-ring {
+    transform: none !important;
+    opacity: 0 !important;
+  }
+  .call-orb[data-call-phase="listening"],
+  .call-orb[data-call-phase="speaking"] {
+    border-color: var(--silver-sage);
+  }
 }

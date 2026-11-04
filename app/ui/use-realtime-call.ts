@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createCallAudioMeter, type CallActivity } from "./call-audio-meter";
 
 type Status = {
   requestId: string;
@@ -50,6 +51,8 @@ async function request<T>(
   return (await response.json()) as T;
 }
 export function useRealtimeCall(profile: string, allowed: () => boolean) {
+  const activity = useRef<CallActivity | null>(null);
+  const meter = useRef<ReturnType<typeof createCallAudioMeter> | null>(null);
   const latest = useRef(allowed);
   latest.current = allowed;
   const currentProfile = useRef(profile);
@@ -93,6 +96,8 @@ export function useRealtimeCall(profile: string, allowed: () => boolean) {
     ++epoch.current;
     ++checking.current;
     connected.current = false;
+    meter.current?.close();
+    meter.current = null;
     setup.current?.abort();
     setup.current = null;
     if (deadline.current) clearTimeout(deadline.current);
@@ -304,6 +309,24 @@ export function useRealtimeCall(profile: string, allowed: () => boolean) {
           await end(false, "unsupported");
           return;
         }
+        meter.current = createCallAudioMeter(
+          () => ({
+            input:
+              valid() &&
+              connected.current &&
+              !muteIntent.current &&
+              speech.current.size > 0,
+            output:
+              valid() &&
+              connected.current &&
+              Boolean(output.current) &&
+              playing.current &&
+              !audio.current?.muted &&
+              speech.current.size === 0 &&
+              !retiredOutput.current.has(output.current!),
+          }),
+          (input, output) => activity.current?.(input, output),
+        );
         const media = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
@@ -316,6 +339,7 @@ export function useRealtimeCall(profile: string, allowed: () => boolean) {
           return;
         }
         stream.current = media;
+        meter.current?.mic(media);
         media.getAudioTracks().forEach((track) => {
           track.enabled = false;
           track.onended = () => {
@@ -351,7 +375,9 @@ export function useRealtimeCall(profile: string, allowed: () => boolean) {
           event.track.onended = () => {
             if (valid()) void end(false, "interrupted");
           };
-          sink.srcObject = event.streams[0] || new MediaStream([event.track]);
+          const remote = event.streams[0] || new MediaStream([event.track]);
+          sink.srcObject = remote;
+          meter.current?.remote(remote);
           void sink.play().catch(() => {
             if (valid()) void end(false, "playback");
           });
@@ -519,6 +545,7 @@ export function useRealtimeCall(profile: string, allowed: () => boolean) {
     setMuted(muteIntent.current);
   }, []);
   return {
+    activity,
     phase,
     muted,
     status,
