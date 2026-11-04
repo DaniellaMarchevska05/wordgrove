@@ -63,6 +63,9 @@ async function media(
         playing: 0,
         errors: 0,
         permissionResolve: null as null | (() => void),
+        contexts: [] as AudioContext[],
+        micGain: null as GainNode | null,
+        remoteGain: null as GainNode | null,
         channelHeld,
       };
       (window as any).__rtc = fixture;
@@ -70,7 +73,22 @@ async function media(
       const source = audioContext.createOscillator();
       source.frequency.value = 220;
       const destination = audioContext.createMediaStreamDestination();
-      source.connect(destination);
+      const micGain = audioContext.createGain();
+      micGain.gain.value = 0.12;
+      source.connect(micGain).connect(destination);
+      const remoteDestination = audioContext.createMediaStreamDestination();
+      const remoteGain = audioContext.createGain();
+      remoteGain.gain.value = 0.12;
+      source.connect(remoteGain).connect(remoteDestination);
+      fixture.micGain = micGain;
+      fixture.remoteGain = remoteGain;
+      const NativeContext = window.AudioContext;
+      window.AudioContext = class extends NativeContext {
+        constructor(...args: ConstructorParameters<typeof AudioContext>) {
+          super(...args);
+          fixture.contexts.push(this);
+        }
+      };
       source.start();
       Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
         value: async () => {
@@ -129,8 +147,8 @@ async function media(
         }
         async setRemoteDescription() {
           this.ontrack?.({
-            streams: [destination.stream],
-            track: destination.stream.getAudioTracks()[0],
+            streams: [remoteDestination.stream],
+            track: remoteDestination.stream.getAudioTracks()[0],
           });
           await audioContext.resume();
           if (!fixture.channelHeld) {
@@ -692,4 +710,323 @@ test("cached voice and typed send remain compatible; call blocks cached play and
   expect(generations).toBe(0);
   expect(blobs).toBe(0);
   expect(turns).toBe(1);
+});
+
+for (const bound of [true, false])
+  test(`idle chooser detaches ${bound ? "bound" : "unbound"} restored history only on explicit selection after held discovery`, async ({
+    page,
+    request,
+  }) => {
+    const a = await fixture(request),
+      b = await fixture(request);
+    const created = await request.post("/api/new-conversation", {
+      headers: a.headers,
+      data: {
+        mode: "demo",
+        vocabularySetId: a.set.id,
+        expectedRevision: a.set.revision,
+      },
+    });
+    const saved = await created.json();
+    const id = saved.id;
+    expect(created.ok()).toBeTruthy();
+    await request.post("/api/tutor", {
+      headers: a.headers,
+      data: {
+        id,
+        text: "Practise nurture",
+        vocabularySetId: a.set.id,
+        expectedRevision: a.set.revision,
+      },
+    });
+    const before = await (
+      await request.get(`/api/conversation?id=${id}`, { headers: a.headers })
+    ).json();
+    await page.addInitScript(
+      ({ profile, id }) => {
+        localStorage.setItem(`wordgrove-conversation:profile:${profile}`, id);
+        localStorage.setItem(
+          `wordgrove-tutor-draft:profile:${profile}`,
+          "Do not lose my draft",
+        );
+        localStorage.setItem("wordgrove-automatic-meanings", "off");
+      },
+      { profile: a.profile, id },
+    );
+    let entered = false,
+      release!: () => void,
+      posts = 0;
+    const gate = new Promise<void>((r) => (release = r));
+    await page.route("**/api/voice-call", async (r) => {
+      entered = true;
+      await gate;
+      await r.fulfill({ json: null });
+    });
+    await page.route("**/api/state", async (r) => {
+      const response = await r.fetch();
+      await r.fulfill({
+        response,
+        json: { ...(await response.json()), liveConfigured: true },
+      });
+    });
+    if (!bound)
+      await page.route("**/api/conversation?*", async (r) => {
+        const response = await r.fetch();
+        await r.fulfill({
+          response,
+          json: { ...(await response.json()), vocabularyContext: null },
+        });
+      });
+    page.on("request", (r) => {
+      if (r.method() === "POST") posts++;
+    });
+    await page.goto("/");
+    await nav(page, "Talk").click();
+    const picker = page.getByRole("combobox", {
+      name: "Practise a set",
+      exact: true,
+    });
+    await expect(page.locator(".talk-latest")).toBeVisible();
+    await expect.poll(() => entered).toBe(true);
+    await expect(picker).toBeDisabled();
+    const response = page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/api/voice-call",
+    );
+    release();
+    await (await response).finished();
+    await expect(picker).toBeEnabled();
+    await page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r)),
+        ),
+    );
+    await expect(page.locator(".talk-latest")).toBeVisible();
+    await expect(page.locator(".tutor-title")).toContainText(
+      "Sample conversation",
+    );
+    expect(
+      await page.evaluate(
+        (profile) =>
+          localStorage.getItem(`wordgrove-conversation:profile:${profile}`),
+        a.profile,
+      ),
+    ).toBe(id);
+    await picker.selectOption(b.set.id);
+    await expect(
+      page.getByRole("button", { name: "Start call", exact: true }),
+    ).toBeEnabled();
+    await expect(page.locator(".talk-latest")).toHaveCount(0);
+    await expect(page.getByLabel("Message tutor", { exact: true })).toHaveValue(
+      "Do not lose my draft",
+    );
+    expect(
+      await page.evaluate(
+        (profile) =>
+          localStorage.getItem(`wordgrove-conversation:profile:${profile}`),
+        a.profile,
+      ),
+    ).toBeNull();
+    expect(
+      await (
+        await request.get(`/api/conversation?id=${id}`, { headers: a.headers })
+      ).json(),
+    ).toEqual(before);
+    expect(posts).toBe(0);
+  });
+
+test("remembered set waits for discovery, stale target blocks actions, and uncertain owner locks chooser", async ({
+  page,
+  request,
+}) => {
+  const f = await fixture(request),
+    other = await fixture(request);
+  await page.addInitScript(
+    ({ profile, set }) => {
+      localStorage.setItem(
+        `wordgrove-active-set:${profile}`,
+        JSON.stringify({ id: set.id, revision: set.revision }),
+      );
+      localStorage.setItem("wordgrove-automatic-meanings", "off");
+    },
+    { profile: f.profile, set: f.set },
+  );
+  await page.route("**/api/state", async (r) => {
+    const response = await r.fetch();
+    await r.fulfill({
+      response,
+      json: { ...(await response.json()), liveConfigured: true },
+    });
+  });
+  let entered = false,
+    release!: () => void,
+    uncertain = false,
+    posts = 0;
+  const gate = new Promise<void>((r) => (release = r));
+  await page.route("**/api/voice-call", async (r) => {
+    entered = true;
+    await gate;
+    await r.fulfill({ json: uncertain ? baseStatus("pending-owner") : null });
+  });
+  page.on("request", (r) => {
+    if (r.method() === "POST") posts++;
+  });
+  await page.goto("/");
+  await nav(page, "Talk").click();
+  const picker = page.getByRole("combobox", {
+    name: "Practise a set",
+    exact: true,
+  });
+  await expect.poll(() => entered).toBe(true);
+  await expect(picker).toBeDisabled();
+  release();
+  await expect(picker).toBeEnabled();
+  await expect(picker).toHaveValue(f.set.id);
+  const start = page.getByRole("button", { name: "Start call", exact: true });
+  await expect(start).toBeEnabled();
+  await page.route(`**/api/vocabulary-set?id=${other.set.id}`, (r) =>
+    r.fulfill({ json: null }),
+  );
+  await picker.selectOption(other.set.id);
+  await expect(page.locator(".tutor-context").getByRole("alert")).toBeVisible();
+  await expect(start).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Send message", exact: true }),
+  ).toBeDisabled();
+  await expect(picker).toBeEnabled();
+  await picker.selectOption(f.set.id);
+  await expect(start).toBeEnabled();
+  expect(posts).toBe(0);
+  uncertain = true;
+  await page.reload();
+  await nav(page, "Talk").click();
+  await expect(
+    page.getByRole("button", { name: "Check status", exact: true }),
+  ).toBeVisible();
+  await expect(picker).toBeDisabled();
+  expect(posts).toBe(0);
+  // Remove mocked active owner before leaving so test cleanup cannot issue a real End.
+  await page.route("**/api/voice-call-end", (r) =>
+    r.fulfill({ json: baseStatus("pending-owner", false) }),
+  );
+});
+
+test("orb measures real input and output energy, silence and barge gates, reduced motion and cleanup", async ({
+  page,
+  request,
+}) => {
+  const f = await setup(page, request);
+  const shots = "test-artifacts/call-orb-qa";
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `${shots}/idle-${width}.png` });
+  }
+  const opacity = (which: string) =>
+    page
+      .locator(`.call-orb-${which}`)
+      .evaluate((el) => Number(getComputedStyle(el).opacity));
+  await page.evaluate(() => {
+    (window as any).__rtc.micGain.gain.value = 0;
+    (window as any).__rtc.remoteGain.gain.value = 0;
+  });
+  await page.getByRole("button", { name: "Start call", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Mute", exact: true }),
+  ).toBeVisible();
+  const picker = page.getByRole("combobox", {
+    name: "Practise a set",
+    exact: true,
+  });
+  await expect(picker).toBeDisabled();
+  await emit(page, {
+    type: "input_audio_buffer.speech_started",
+    item_id: "input",
+  });
+  await page.evaluate(
+    () =>
+      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  expect(await opacity("input")).toBe(0); // VAD alone is not measured speech.
+  await page.evaluate(() => ((window as any).__rtc.micGain.gain.value = 0.12));
+  await expect.poll(() => opacity("input")).toBeGreaterThan(0.15);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `${shots}/input-${width}.png` });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  await page.getByRole("button", { name: "Mute", exact: true }).click();
+  await expect.poll(() => opacity("input")).toBe(0);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `${shots}/muted-${width}.png` });
+  }
+  await page.getByRole("button", { name: "Unmute", exact: true }).click();
+  await expect.poll(() => opacity("input")).toBeGreaterThan(0.15);
+  await page.evaluate(() => ((window as any).__rtc.micGain.gain.value = 0));
+  await expect.poll(() => opacity("input")).toBeLessThan(0.001);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.screenshot({ path: `${shots}/quiet-after-input-390.png` });
+  await emit(page, {
+    type: "input_audio_buffer.speech_stopped",
+    item_id: "input",
+  });
+  await emit(page, { type: "response.created", response: { id: "A" } });
+  await emit(page, { type: "output_audio_buffer.started", response_id: "A" });
+  await page.evaluate(
+    () =>
+      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  expect(await opacity("output")).toBe(0);
+  await page.evaluate(
+    () => ((window as any).__rtc.remoteGain.gain.value = 0.12),
+  );
+  await expect.poll(() => opacity("output")).toBeGreaterThan(0.15);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `${shots}/output-${width}.png` });
+  }
+  await emit(page, {
+    type: "input_audio_buffer.speech_started",
+    item_id: "barge",
+  });
+  await expect.poll(() => opacity("output")).toBe(0);
+  await emit(page, { type: "output_audio_buffer.started", response_id: "A" });
+  await page.evaluate(
+    () =>
+      new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  expect(await opacity("output")).toBe(0);
+  await emit(page, {
+    type: "input_audio_buffer.speech_stopped",
+    item_id: "barge",
+  });
+  await emit(page, { type: "response.created", response: { id: "B" } });
+  await emit(page, { type: "output_audio_buffer.started", response_id: "B" });
+  await expect.poll(() => opacity("output")).toBeGreaterThan(0.15);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => opacity("output")).toBe(0);
+  expect(
+    await page
+      .locator(".call-orb-output")
+      .evaluate((el) => getComputedStyle(el).transform),
+  ).toBe("none");
+  await page.getByRole("button", { name: "End call", exact: true }).click();
+  await expect(picker).toBeEnabled();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as any).__rtc.contexts.map((c: AudioContext) => c.state),
+      ),
+    )
+    .toEqual(["closed"]);
+  expect(await opacity("input")).toBe(0);
+  expect(await opacity("output")).toBe(0);
+  expect(f.posts).toHaveLength(1);
+  expect(f.ends).toHaveLength(1);
 });

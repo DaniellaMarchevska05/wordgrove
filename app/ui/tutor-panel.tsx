@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Plus, History } from "lucide-react";
 import { useRealtimeCall } from "./use-realtime-call";
 import RealtimeCallControls from "./realtime-call-controls";
+import CallOrb from "./call-orb";
 import { ApiError, type PanelProps } from "./types";
 type Message = { id?: string; role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh, go }: PanelProps) {
@@ -77,6 +78,19 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       (localStorage.getItem(conversationKey)
         ? ""
         : activeSet.pointer?.id || ""),
+  );
+  const [initialSelection] = useState(() =>
+    namedPointer
+      ? {
+          id: namedPointer,
+          revision:
+            handoff?.id === namedPointer
+              ? handoff.revision
+              : activeSet.pointer?.id === namedPointer
+                ? activeSet.pointer.revision
+                : undefined,
+        }
+      : null,
   );
   const [namedLoading, setNamedLoading] = useState(Boolean(namedPointer));
   const [namedError, setNamedError] = useState<MessageValue>("");
@@ -226,7 +240,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       if (event.key === "Enter") heldEnter.current = true;
     }
   }
-  const changingBlocked = busy || calling || namedLoading;
+  const changingBlocked = busy || calling || namedLoading || !call.discovered;
   const namedBlocked = Boolean(
     namedLoading || namedError || (namedPointer && !namedSet),
   );
@@ -263,8 +277,14 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     preserveConversation = false,
     expected?: number,
   ) {
-    if (loading.current || call.isActive() || (preserveConversation && id))
+    if (
+      !call.discovered ||
+      loading.current ||
+      call.isActive() ||
+      (preserveConversation && id)
+    )
       return;
+    restoredSelection.current = true;
     voice.stop();
     setReplyAcknowledged(false);
     const current = ++namedGeneration.current;
@@ -345,21 +365,26 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         setNamedLoading(false);
     }
   }
+  const restoredSelection = useRef(false);
   useEffect(() => {
-    if (namedPointer)
-      void chooseSet(
-        namedPointer,
-        false,
-        handoff?.id === namedPointer
-          ? handoff.revision
-          : activeSet.pointer?.id === namedPointer
-            ? activeSet.pointer.revision
-            : undefined,
-      );
-    return () => {
+    if (
+      !initialSelection ||
+      restoredSelection.current ||
+      !call.discovered ||
+      call.isActive() ||
+      loading.current
+    )
+      return;
+    void chooseSet(initialSelection.id, false, initialSelection.revision);
+    // Only the initial handoff/readiness intent may restore; history is a separate owner.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call.discovered, call.phase, busy]);
+  useEffect(
+    () => () => {
       namedGeneration.current++;
-    };
-  }, []);
+    },
+    [],
+  );
   const latestReply = [...messages]
     .reverse()
     .find((message) => message.role === "assistant")?.content;
@@ -494,6 +519,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   }
   async function load(value: string, explicit = false) {
     if (loading.current || call.isActive() || namedLoading) return;
+    restoredSelection.current = true;
     historyPending.current = true;
     historyIntent.current = value;
     setHistoryBlocked(true);
@@ -758,7 +784,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 event.preventDefault();
             }}
             value={namedPointer}
-            disabled={changingBlocked || namedLoading || Boolean(id)}
+            disabled={changingBlocked}
             onChange={(event) => void chooseSet(event.target.value)}
           >
             <option value="">{t("setFirst.choose")}</option>
@@ -788,16 +814,13 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
                 : "ready"
         }
       >
-        <div className="talk-pippa">
-          <img
-            src={`/illustrations/pippa-pixel/${state.companion.selected}.png`}
-            width={192}
-            height={192}
-            alt={t("talk.pippa")}
-            className={replyAcknowledged ? "talk-ack" : ""}
-            draggable={false}
-          />
-        </div>
+        <CallOrb
+          outfit={state.companion.selected}
+          label={t("talk.pippa")}
+          activity={call.activity}
+          phase={call.phase}
+          acknowledged={replyAcknowledged}
+        />
         <p className="talk-state" role="status">
           {talkState}
         </p>
