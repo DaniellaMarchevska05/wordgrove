@@ -11,8 +11,9 @@ import { createSet } from "./quick-add";
 import ReplyVoice, { useReplyVoice } from "./reply-voice";
 import { profileKey, useProfileApi } from "./profile-context";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Mic, Plus, Square, History } from "lucide-react";
-import { useDictation } from "./browser-speech";
+import { ArrowUp, Plus, History } from "lucide-react";
+import { useRealtimeCall } from "./use-realtime-call";
+import RealtimeCallControls from "./realtime-call-controls";
 import { ApiError, type PanelProps } from "./types";
 type Message = { id?: string; role: "user" | "assistant"; content: string };
 export default function TutorPanel({ state, refresh, go }: PanelProps) {
@@ -132,13 +133,17 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       else localStorage.removeItem(draftKey);
     } catch {}
   }, [text, draftKey]);
-  const [transcriptSource, setTranscriptSource] = useState(false);
-  const dictation = useDictation(state.preferences.learning, (transcript) => {
-    setText((previous) =>
-      previous ? previous + " " + transcript : transcript,
-    );
-    setTranscriptSource(true);
-  });
+  const call = useRealtimeCall(scope, () =>
+    Boolean(
+      state.liveConfigured &&
+      namedSet &&
+      !loading.current &&
+      !historyPending.current &&
+      !contextBlocked &&
+      !namedBlocked &&
+      !namedLoading,
+    ),
+  );
   const latestMessage = [...messages]
     .reverse()
     .find((message) => message.role === "assistant");
@@ -146,7 +151,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     scope,
     latestMessage?.id,
     () =>
-      dictation.isActive() ||
+      call.isActive() ||
       loading.current ||
       changingBlocked ||
       contextBlocked ||
@@ -164,25 +169,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     heldEnter = useRef(false),
     nearBottom = useRef(true),
     followNext = useRef(false);
-  const dictating = dictation.listening || dictation.finalizing;
-  const finishIntent = useRef<{
-    epoch: number;
-    initiator: Element | null;
-  } | null>(null);
-  useEffect(() => {
-    if (!dictating && finishIntent.current) {
-      const intent = finishIntent.current;
-      finishIntent.current = null;
-      if (
-        mounted.current &&
-        !busy &&
-        intent.epoch === operation.current &&
-        (document.activeElement === intent.initiator ||
-          document.activeElement === document.body)
-      )
-        composer.current?.focus();
-    }
-  }, [dictating, busy]);
+  const calling = call.phase !== "idle";
   useEffect(() => {
     const moved = (event: Event) => {
       if (
@@ -191,12 +178,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         (event.type === "pointerdown" || event.target !== document.body)
       )
         recoveryIntent.current = null;
-      if (
-        finishIntent.current &&
-        event.target !== finishIntent.current.initiator &&
-        event.target !== document.body
-      )
-        finishIntent.current = null;
     };
     window.addEventListener("pointerdown", moved);
     window.addEventListener("focusin", moved);
@@ -245,7 +226,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       if (event.key === "Enter") heldEnter.current = true;
     }
   }
-  const changingBlocked = busy || dictating || namedLoading;
+  const changingBlocked = busy || calling || namedLoading;
   const namedBlocked = Boolean(
     namedLoading || namedError || (namedPointer && !namedSet),
   );
@@ -282,7 +263,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     preserveConversation = false,
     expected?: number,
   ) {
-    if (loading.current || dictation.isActive() || (preserveConversation && id))
+    if (loading.current || call.isActive() || (preserveConversation && id))
       return;
     voice.stop();
     setReplyAcknowledged(false);
@@ -382,18 +363,19 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
   const latestReply = [...messages]
     .reverse()
     .find((message) => message.role === "assistant")?.content;
-  const talkState = dictation.finalizing
-    ? t("talk.finalizing")
-    : dictation.listening
-      ? t("talk.listening")
-      : busy
-        ? loadingHistory
-          ? t("talk.opening")
-          : t("talk.thinking")
-        : voice.speaking
-          ? t("talk.speaking")
-          : text.trim()
-            ? t("talk.yourTurn")
+  const talkState =
+    call.phase === "connecting" ||
+    call.phase === "ending" ||
+    call.phase === "uncertain"
+      ? t(`call.${call.phase}`)
+      : call.phase === "speaking" || voice.speaking
+        ? t("talk.speaking")
+        : call.phase === "listening"
+          ? t("talk.listening")
+          : busy
+            ? loadingHistory
+              ? t("talk.opening")
+              : t("talk.thinking")
             : t("talk.ready");
   useEffect(() => {
     const update = () => {
@@ -430,7 +412,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
     };
   }, []);
   function newChat() {
-    if (loading.current || dictation.isActive() || namedLoading) return;
+    if (loading.current || call.isActive() || namedLoading) return;
     voice.stop();
     setReplyAcknowledged(false);
     historyPending.current = false;
@@ -511,7 +493,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       sessionStorage.removeItem("wordgrove-set-focus");
   }
   async function load(value: string, explicit = false) {
-    if (loading.current || dictation.isActive() || namedLoading) return;
+    if (loading.current || call.isActive() || namedLoading) return;
     historyPending.current = true;
     historyIntent.current = value;
     setHistoryBlocked(true);
@@ -573,7 +555,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       historyPending.current ||
       (mode === "live" && !state.liveConfigured) ||
       loading.current ||
-      dictation.isActive() ||
+      call.isActive() ||
       contextBlocked ||
       namedBlocked
     )
@@ -656,7 +638,11 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
           <h1 id="tutor-title">{t("talk.talkWithPippa")}</h1>
           <p>
             {language(state.preferences.learning)}
-            {mode === "demo" ? t("talk.sampleConversation") : ""}
+            {calling
+              ? ` · ${t(call.phase === "uncertain" ? "call.uncertain" : "call.title")}`
+              : mode === "demo"
+                ? t("talk.sampleConversation")
+                : ""}
           </p>
         </div>
         <div className="tutor-header-actions">
@@ -733,8 +719,8 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
         {id && namedSet && (
           <details>
             <summary>
-              {namedSet.title} · {namedSet.words.length}
-              {t("talk.words")}
+              {namedSet.title} ·{" "}
+              {t("sets.wordCount", { count: namedSet.words.length })}
             </summary>
             <p>{namedSet.words.map((word) => word.term).join(" · ")}</p>
           </details>
@@ -778,14 +764,13 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             <option value="">{t("setFirst.choose")}</option>
             {namedSet && !sets.some((set) => set.id === namedSet.id) && (
               <option value={namedSet.id}>
-                {namedSet.title} · {namedSet.words.length}
-                {t("talk.words")}
+                {namedSet.title} ·{" "}
+                {t("sets.wordCount", { count: namedSet.words.length })}
               </option>
             )}
             {sets.map((set) => (
               <option key={set.id} value={set.id}>
-                {set.title} · {set.wordCount}
-                {t("talk.words")}
+                {set.title} · {t("sets.wordCount", { count: set.wordCount })}
               </option>
             ))}
           </select>
@@ -794,9 +779,9 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       <div
         className="talk-stage"
         data-state={
-          dictation.listening
+          call.phase === "listening"
             ? "listening"
-            : voice.speaking
+            : call.phase === "speaking" || voice.speaking
               ? "speaking"
               : busy
                 ? "thinking"
@@ -824,57 +809,23 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             {t("importer.createSet")}
           </button>
         )}
-        {(state.progress.total > 0 || namedSet || lessonSetId) && (
-          <button
-            className="silver-primary talk-voice"
-            aria-label={
-              dictation.finalizing
-                ? t("importer.finishingDictation")
-                : dictation.listening
-                  ? t("talk.stopDictation")
-                  : dictation.supported
-                    ? t("talk.dictateMessage")
-                    : t("talk.typeToPippa")
-            }
-            aria-pressed={dictation.listening}
-            aria-describedby="tutor-mic-privacy"
-            disabled={
-              busy || dictation.finalizing || contextBlocked || namedBlocked
-            }
-            onClick={() => {
+        <RealtimeCallControls
+          call={call}
+          configured={state.liveConfigured}
+          canStart={
+            Boolean(namedSet) &&
+            !busy &&
+            !contextBlocked &&
+            !namedBlocked &&
+            !namedLoading
+          }
+          onStart={() => {
+            if (namedSet) {
               voice.stop();
-              if (!dictation.supported) {
-                composer.current?.focus();
-                return;
-              }
-              if (dictation.listening) {
-                finishIntent.current = {
-                  epoch: operation.current,
-                  initiator: document.activeElement,
-                };
-                dictation.stop();
-              } else {
-                finishIntent.current = null;
-                dictation.start();
-              }
-            }}
-          >
-            {!dictation.supported ? (
-              <ArrowUp size={22} aria-hidden="true" />
-            ) : dictation.listening ? (
-              <Square size={22} aria-hidden="true" />
-            ) : (
-              <Mic size={22} aria-hidden="true" />
-            )}
-            {dictation.finalizing
-              ? t("talk.finishing")
-              : dictation.listening
-                ? t("talk.doneSpeaking")
-                : dictation.supported
-                  ? t("talk.talkToPippa")
-                  : t("talk.typeToPippa")}
-          </button>
-        )}
+              void call.start(namedSet);
+            }
+          }}
+        />
       </div>
       {latestReply && (
         <article
@@ -961,12 +912,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
       >
         {present(announcement)}
       </p>
-      <div className="tutor-composer-area">
-        {mode === "live" && !id && (
-          <p className="tutor-paid-note">
-            {t("talk.sendSharesYourMessageAndSelectedContext")}
-          </p>
-        )}
+      <div className="tutor-composer-area" hidden={calling}>
         {!state.liveConfigured && (!id || mode === "live") && (
           <p className="hint">
             {t("talk.aiConversationIsUnavailableConfigureAiIn")}
@@ -1010,7 +956,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              setTranscriptSource(false);
             }}
             placeholder={t("talk.orTypeToPippa")}
             onKeyDown={(e) => {
@@ -1036,7 +981,7 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
               aria-label={t("talk.sendMessage")}
               disabled={
                 busy ||
-                dictating ||
+                calling ||
                 !namedSet ||
                 !text.trim() ||
                 historyBlocked ||
@@ -1050,18 +995,6 @@ export default function TutorPanel({ state, refresh, go }: PanelProps) {
             </button>
           </div>
         </form>
-        <p id="tutor-mic-privacy" className="tutor-mic-privacy">
-          {transcriptSource
-            ? t("talk.browserTranscriptEditable")
-            : dictation.supported
-              ? t("talk.dictationMayUseYourBrowserVendorS")
-              : t("talk.microphoneTranscriptionUnavailableTypeInstead")}
-        </p>
-        {dictation.error && (
-          <p className="tutor-voice-status" role="status">
-            {present(dictation.error)}
-          </p>
-        )}
         <div ref={end} />
       </div>
     </section>

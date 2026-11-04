@@ -268,7 +268,7 @@ for (const locale of ["en", "uk", "es", "fr", "de", "pl", "cs"])
     page.on("request", (r) => {
       if (
         r.method() === "POST" &&
-        /\/(practice|set-start|tutor|new-conversation|reply-voice)$/.test(
+        /\/(practice|set-start|tutor|new-conversation|reply-voice|voice-call)$/.test(
           new URL(r.url()).pathname,
         )
       )
@@ -313,6 +313,12 @@ for (const locale of ["en", "uk", "es", "fr", "de", "pl", "cs"])
     await expect(
       page.getByRole("button", { name: t["talk.sendMessage"], exact: true }),
     ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: t["call.start"], exact: true }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: t["talk.dictateMessage"], exact: true }),
+    ).toHaveCount(0);
     expect(starts).toBe(0);
     expect(
       await page.evaluate(

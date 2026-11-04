@@ -1,3 +1,10 @@
+import { callRuntime } from "@/lib/realtime-calls";
+import {
+  CallError,
+  callCaps,
+  callStatus,
+  activeCallStatus,
+} from "@/lib/realtime-call-store";
 import {
   reserveNamedLesson,
   namedLessonContext,
@@ -120,6 +127,65 @@ async function handle(request: Request, mutation: boolean) {
     const path = new URL(request.url).pathname.split("/").at(-1);
     const requestPair = preferences();
     const profileHeader = request.headers.get("X-Wordgrove-Profile");
+    // Status and End retain the captured owner profile after a profile switch.
+    // Start alone requires the currently active profile, both before and after body parsing.
+    if (path === "voice-call" || path === "voice-call-end") {
+      if (!profileHeader)
+        throw new CallError(400, "Choose a learning profile.");
+      const profile = id.parse(profileHeader);
+      const privateReply = (value: unknown) =>
+        Response.json(value, {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      if (!mutation) {
+        if (path !== "voice-call")
+          throw new CallError(405, "Read call status only.");
+        const requested = new URL(request.url).searchParams.get("requestId");
+        return privateReply(
+          requested === null
+            ? activeCallStatus(db, profile)
+            : callStatus(db, profile, id.parse(requested)),
+        );
+      }
+      if (path === "voice-call-end") {
+        const v = z
+          .object({ requestId: id, abandon: z.boolean().optional() })
+          .strict()
+          .parse(await jsonBody(request));
+        return privateReply(
+          await callRuntime().end(profile, v.requestId, v.abandon),
+        );
+      }
+      assertProfile(db, profile);
+      const v = z
+        .object({
+          requestId: id,
+          vocabularySetId: id,
+          expectedRevision: z.number().int().positive(),
+          sdp: z.string().min(1).max(callCaps.offerBytes),
+          consent: z.literal(true),
+        })
+        .strict()
+        .parse(await jsonBody(request));
+      assertProfile(db, profile);
+      if (
+        !v.sdp.startsWith("v=0") ||
+        v.sdp.includes("\0") ||
+        Buffer.byteLength(v.sdp) > callCaps.offerBytes
+      )
+        throw new CallError(400, "Voice connection offer is invalid.");
+      return privateReply(
+        await callRuntime().start(
+          profile,
+          v.requestId,
+          {
+            vocabularySetId: v.vocabularySetId,
+            expectedRevision: v.expectedRevision,
+          },
+          v.sdp,
+        ),
+      );
+    }
     const exempt =
       path === "state" ||
       (mutation &&
@@ -955,6 +1021,14 @@ async function handle(request: Request, mutation: boolean) {
     }
     throw new HttpError(404, "Route not found.");
   } catch (error) {
+    if (error instanceof CallError)
+      return Response.json(
+        { error: error.message, code: error.code },
+        {
+          status: error.status,
+          headers: { "Cache-Control": "private, no-store" },
+        },
+      );
     if (error instanceof NamedLessonNotReserved)
       return reply({ error: error.message, code: error.code }, error.status);
     if (error instanceof LearningContextError)

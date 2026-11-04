@@ -66,7 +66,7 @@ for (const width of [320, 390, 1440])
       "/illustrations/pippa-pixel/bonnet.png",
     );
     const voice = await page
-      .getByRole("button", { name: "Dictate message", exact: true })
+      .getByRole("button", { name: "Start call", exact: true })
       .boundingBox();
     expect(voice!.y + voice!.height).toBeLessThanOrEqual(844);
     const composer = await page.locator(".tutor-composer").boundingBox();
@@ -82,63 +82,7 @@ for (const width of [320, 390, 1440])
     ).toBe(width);
   });
 
-test("browser dictation remains explicit and hands finalized draft to typing", async ({
-  page,
-}) => {
-  await voices(page);
-  await fixture(page);
-  let posts = 0;
-  await page.route("**/api/new-conversation", (route) =>
-    route.fulfill({ json: { id: crypto.randomUUID(), mode: "demo" } }),
-  );
-  await page.route("**/api/tutor", (route) => {
-    posts++;
-    return route.fulfill({ json: { reply: `A useful reply ${posts}.` } });
-  });
-  await page.goto("/");
-  await talk(page).click();
-  await page
-    .getByRole("button", { name: "Dictate message", exact: true })
-    .click();
-  await expect(page.locator(".talk-stage")).toHaveAttribute(
-    "data-state",
-    "listening",
-  );
-  await page
-    .getByRole("button", { name: "Stop dictation", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Send message", exact: true }),
-  ).toBeDisabled();
-  await page.evaluate(() => {
-    const w = window as unknown as Record<string, any>;
-    w.voiceEvents.recognition.onresult({
-      resultIndex: 0,
-      results: [
-        { isFinal: true, 0: { transcript: "Can we practise garden words?" } },
-      ],
-    });
-    w.voiceEvents.recognition.onend();
-  });
-  await expect(page.getByLabel("Message tutor", { exact: true })).toHaveValue(
-    "Can we practise garden words?",
-  );
-  await expect(page.getByLabel("Message tutor", { exact: true })).toBeFocused();
-  expect(posts).toBe(0);
-  await page.getByRole("button", { name: "Send message", exact: true }).click();
-  await expect(page.locator(".talk-latest")).toContainText("A useful reply 1.");
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as Record<string, any>).voiceEvents.spoken.length,
-    ),
-  ).toBe(0);
-  await expect(
-    page.getByLabel("Hear Pippa’s replies", { exact: true }),
-  ).toHaveCount(0);
-  expect(posts).toBe(1);
-});
-
+// Removed Talk dictation is covered by continuous-call lifecycle tests in realtime-call.spec.ts.
 test("Words opens Talk with the exact named set; returning restores its checkpoint context and conversation", async ({
   page,
   request,

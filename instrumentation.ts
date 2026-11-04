@@ -1,4 +1,8 @@
 export async function register() {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { initializeRealtimeCalls } = await import("./lib/realtime-calls");
+    await initializeRealtimeCalls();
+  }
   if (
     process.env.NEXT_RUNTIME !== "nodejs" ||
     !process.env.LANGFUSE_PUBLIC_KEY ||

@@ -625,3 +625,21 @@
     margin-top: 8px;
   }
 }
+
+/* Preserve the typed draft while keeping call controls the active surface. */
+.tutor-composer-area[hidden] {
+  display: none;
+}
+.talk-call .button-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.talk-call button {
+  min-height: 48px;
+}
+.talk-call .muted {
+  max-width: 46ch;
+  margin: 12px auto 0;
+}

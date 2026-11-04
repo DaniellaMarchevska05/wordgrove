@@ -207,57 +207,8 @@ test("unknown readback restores cached play and unsent owner resumes explicitly"
   expect(paid).toBe(1);
 });
 
-test("delayed initial status remains actionable after microphone cancellation without POST", async ({
-  page,
-}) => {
-  let release!: () => void;
-  const pending = new Promise<void>((resolve) => (release = resolve));
-  let paid = 0;
-  await page.route("**/api/reply-voice?*", async (route) => {
-    await pending;
-    await route.fulfill({ json: { state: "missing" } });
-  });
-  await page.route("**/api/reply-voice", (route) => {
-    paid++;
-    return route.fulfill({ json: { state: "unknown" } });
-  });
-  await setup(page);
-  await page
-    .getByRole("button", { name: /Type to Pippa|Dictate message/, exact: true })
-    .click();
-  release();
-  await expect(
-    page.getByRole("button", { name: "Create voice", exact: true }),
-  ).toBeVisible();
-  expect(paid).toBe(0);
-});
-
-test("microphone excludes cached playback and generation until finalization ends", async ({
-  page,
-}) => {
-  await page.route("**/api/reply-voice?*", (route) =>
-    route.fulfill({ json: { state: "succeeded", available: true } }),
-  );
-  await setup(page);
-  const play = page.getByRole("button", {
-    name: "Play",
-    exact: true,
-  });
-  await expect(play).toBeEnabled();
-  await page
-    .getByRole("button", { name: "Dictate message", exact: true })
-    .click();
-  await expect(play).toBeDisabled();
-  await expect(page.getByLabel("AI voice", { exact: true })).toBeDisabled();
-  await page
-    .getByRole("button", { name: "Stop dictation", exact: true })
-    .click();
-  await expect(play).toBeDisabled();
-  await page.evaluate(() => (window as any).recognition.onend());
-  await expect(play).toBeEnabled();
-  expect(await page.evaluate(() => (window as any).media.length)).toBe(0);
-});
-
+// Removed Talk dictation is covered by continuous-call lifecycle tests in realtime-call.spec.ts.
+// Removed Talk dictation is covered by continuous-call lifecycle tests in realtime-call.spec.ts.
 test("overlong reply offers reading without paid or recovery loop", async ({
   page,
 }) => {

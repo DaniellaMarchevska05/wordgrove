@@ -34,16 +34,7 @@ export type AppState = {
   companion: ReturnType<typeof companionState>;
   liveConfigured: boolean;
   conversations: { id: string; mode: "demo" | "live"; created: number }[];
-  usage: {
-    id: string;
-    operation: string;
-    model: string;
-    input_tokens: number;
-    output_tokens: number;
-    latency: number;
-    success: number;
-    created: number;
-  }[];
+  usage: import("@/lib/usage-history").UsageEntry[];
 };
 export type Tab =
   | "Garden"
