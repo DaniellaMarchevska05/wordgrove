@@ -15,6 +15,7 @@ export default function Settings({
   state,
   changePreferences,
   changeLevel,
+  refresh,
 }: PanelProps) {
   const { t, present, date, number, language } = useI18n();
   const { preference, choose } = useInterfaceLanguage();
@@ -49,8 +50,11 @@ export default function Settings({
       setBusy(false);
     }
   }
-  const inputTokens = state.usage.reduce((n, u) => n + u.input_tokens, 0),
-    outputTokens = state.usage.reduce((n, u) => n + u.output_tokens, 0);
+  const inputTokens = state.usage.reduce(
+      (n, u) => n + (u.input_tokens ?? 0),
+      0,
+    ),
+    outputTokens = state.usage.reduce((n, u) => n + (u.output_tokens ?? 0), 0);
   return (
     <div className="settings-page">
       <div className="page-heading">
@@ -182,16 +186,32 @@ export default function Settings({
             <div>
               <h2>{t("settings.recentAiUsageAllProfiles")}</h2>
             </div>
-            <span className="pill">{t("settings.last50Calls")}</span>
+            <span className="pill">{t("call.lastEntries")}</span>
           </div>
-          <p>
-            {t("settings.tokenSummary", {
-              input: inputTokens,
-              output: outputTokens,
-            })}
-          </p>
-          <details className="settings-details">
-            <summary>{t("settings.viewCallHistory")}</summary>
+          <details
+            className="settings-details"
+            onToggle={(event) => {
+              if (event.currentTarget.open) void refresh().catch(() => {});
+            }}
+          >
+            <summary>{t("call.history")}</summary>
+            <p>
+              {state.usage.some(
+                (u) =>
+                  u.input_tokens !== null &&
+                  u.output_tokens !== null &&
+                  !(
+                    u.operation === "tutor-voice" &&
+                    u.model === "gpt-4o-mini-tts"
+                  ),
+              )
+                ? t("call.recordedSummary", {
+                    input: inputTokens,
+                    output: outputTokens,
+                  })
+                : t("settings.unavailableAudio")}
+            </p>
+            <p className="hint">{t("call.accountingNotice")}</p>
             {state.usage.length ? (
               <div className="table-scroll">
                 <table>
@@ -207,25 +227,54 @@ export default function Settings({
                     {state.usage.map((u) => (
                       <tr key={u.id}>
                         <td>
-                          {u.operation}
+                          {u.kind === "voice-call"
+                            ? t("call.title")
+                            : u.operation}
                           <small className="block quiet">{u.model}</small>
                         </td>
                         <td>
-                          {u.operation === "tutor-voice" &&
-                          u.model === "gpt-4o-mini-tts"
+                          {u.input_tokens === null ||
+                          u.output_tokens === null ||
+                          (u.operation === "tutor-voice" &&
+                            u.model === "gpt-4o-mini-tts")
                             ? t("settings.unavailableAudio")
-                            : t("settings.text", {
-                                input_tokens: u.input_tokens,
-                                output_tokens: u.output_tokens,
+                            : t("call.recordedSummary", {
+                                input: u.input_tokens,
+                                output: u.output_tokens,
                               })}
+                          {u.kind === "voice-call" && (
+                            <small className="block quiet">
+                              {t("call.responseCount", {
+                                count: u.responseCount,
+                              })}{" "}
+                              ·{" "}
+                              {t(
+                                u.responseUsageComplete
+                                  ? "call.recorded"
+                                  : "call.partial",
+                              )}
+                            </small>
+                          )}
                         </td>
                         <td>
-                          {t("settings.milliseconds", { count: u.latency })}
+                          {u.latency === null
+                            ? "—"
+                            : t("settings.milliseconds", { count: u.latency })}
                         </td>
                         <td>
-                          {u.success
-                            ? t("settings.complete")
-                            : t("settings.failed")}
+                          {u.kind === "voice-call"
+                            ? t(
+                                u.transportState === "closed"
+                                  ? "call.transportEnded"
+                                  : u.transportState === "uncertain"
+                                    ? "call.uncertain"
+                                    : "call.transportOpen",
+                              )
+                            : t(
+                                u.success
+                                  ? "settings.complete"
+                                  : "settings.failed",
+                              )}
                         </td>
                       </tr>
                     ))}

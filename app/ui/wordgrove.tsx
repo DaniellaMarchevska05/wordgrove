@@ -247,6 +247,7 @@ export default function Wordgrove() {
   }, [notice]);
   function go(next: Tab) {
     setTab(next);
+    if (next === "Settings") void refresh().catch((e) => setError(e as Error));
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   function acceptWord(id: string, word: AppState["words"][number] | null) {

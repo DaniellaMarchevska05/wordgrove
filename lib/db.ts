@@ -1,3 +1,5 @@
+import { recentUsage } from "./usage-history";
+import { migrateRealtimeCalls } from "./realtime-call-store";
 import {
   migrateLearningContexts,
   ownedLearningSet,
@@ -75,6 +77,7 @@ migrateManualMeanings(db);
 migrateVocabularySets(db);
 migrateReplyVoice(db);
 migrateLearningContexts(db);
+migrateRealtimeCalls(db);
 export type Word = WordInput & {
   id: string;
   learning: string;
@@ -468,5 +471,4 @@ export function usage(
     Date.now(),
   );
 }
-export const usageList = () =>
-  db.prepare("SELECT * FROM usage ORDER BY created DESC LIMIT 50").all();
+export const usageList = () => recentUsage(db);
